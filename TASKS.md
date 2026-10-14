@@ -25,10 +25,10 @@ provide background; their historical plans do not set task status.
 
 ## Ordered backlog
 
-- [8] Cloud GPU checks on real rentals
-  <!-- hai:{"id":"simple-6497f32cbc441249","updatedAt":"2026-10-03T17:41:23.086Z"} -->
-
 ## Scheduled
+
+- [8] Cloud GPU checks on real rentals
+  <!-- hai:{"id":"simple-6497f32cbc441249","updatedAt":"2026-10-14T21:18:30.018Z"} -->
 
 ## In Progress
 
