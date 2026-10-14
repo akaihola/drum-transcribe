@@ -25,9 +25,6 @@ provide background; their historical plans do not set task status.
 
 ## Ordered backlog
 
-- [5] Block network scanners
-  <!-- hai:{"id":"simple-d9594726c5ac8fca","updatedAt":"2026-10-03T17:40:05.628Z"} -->
-
 - [8] Cloud GPU checks on real rentals
   <!-- hai:{"id":"simple-6497f32cbc441249","updatedAt":"2026-10-03T17:41:23.086Z"} -->
 
@@ -36,6 +33,9 @@ provide background; their historical plans do not set task status.
 ## In Progress
 
 ## Completed / Accepted
+
+- [x] [5] Block network scanners
+  <!-- hai:{"id":"simple-d9594726c5ac8fca","updatedAt":"2026-10-07T04:05:06.729Z"} -->
 
 - [x] [10] Use compact tree and sideways player layouts
   - Depends on: [4]
@@ -63,7 +63,7 @@ provide background; their historical plans do not set task status.
 
 [1]: docs/tasks/1-decide-scope-of-feedback-driven-correction.md
 
-<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10 -->
+<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 -->
 
 [2]: docs/tasks/2-pdf-export.md
 
