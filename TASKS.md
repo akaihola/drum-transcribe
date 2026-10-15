@@ -25,6 +25,9 @@ provide background; their historical plans do not set task status.
 
 ## Ordered backlog
 
+- [22] Stop the deletion guard deleting rentals an hour early
+  <!-- hai:{"id":"simple-fc10f727-9e53-42af-af3b-e84d77d2ef85","createdAt":"2026-10-15T20:35:43.177Z","updatedAt":"2026-10-15T20:35:43.177Z"} -->
+
 ## Scheduled
 
 - [8] Cloud GPU checks on real rentals
@@ -63,7 +66,7 @@ provide background; their historical plans do not set task status.
 
 [1]: docs/tasks/1-decide-scope-of-feedback-driven-correction.md
 
-<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 -->
+<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 -->
 
 [2]: docs/tasks/2-pdf-export.md
 
@@ -82,6 +85,8 @@ provide background; their historical plans do not set task status.
 [9]: docs/tasks/9-robust-gpu-jobs.md
 
 [10]: docs/tasks/10-responsive-player-layouts.md
+
+[22]: docs/tasks/22-stop-the-deletion-guard-deleting-rentals-an-hour-early.md
 
 ## Rules
 
