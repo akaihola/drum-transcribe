@@ -32,10 +32,10 @@ provide background; their historical plans do not set task status.
 
 ## In Progress
 
-- [~] [8] Cloud GPU checks on real rentals
-  <!-- hai:{"id":"simple-6497f32cbc441249","updatedAt":"2026-10-15T12:00:00.000Z"} -->
-
 ## Completed / Accepted
+
+- [ ] [8] Cloud GPU checks on real rentals
+  <!-- hai:{"id":"simple-6497f32cbc441249","updatedAt":"2026-10-16T17:45:00.000Z"} -->
 
 - [x] [5] Block network scanners
   <!-- hai:{"id":"simple-d9594726c5ac8fca","updatedAt":"2026-10-07T04:05:06.729Z"} -->
