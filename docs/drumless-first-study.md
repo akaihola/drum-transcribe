@@ -58,7 +58,9 @@ Five studies ran in parallel on 2026-11-03:
    details.
 4. **A speed test** of our Demucs step on tinni, a desktop computer with
    a 6-core Intel i5-12500T processor and no graphics card, on a
-   3 min 12 s song.
+   3 min 12 s song. The song was generated for the test (drums, bass and
+   chords), since this computer has no real recordings; the time Demucs
+   takes depends on a song's length, not its content.
 5. **Drummers' views and phones:** what drummers praise and complain
    about, Moises's phone flow, and what a web app can do on iPhone and
    Android in 2026.
@@ -119,7 +121,7 @@ uploads everything together.
 The speed test on tinni. The song lasts 192 seconds; "real-time factor"
 is how many times faster than the song itself the split runs.
 
-| Processor threads used (physical cores) | Run 1 | Run 2 | Real-time factor |
+| Logical processors (physical cores) | Run 1 | Run 2 | Real-time factor |
 | --- | --- | --- | --- |
 | 12 (6), torch's own choice of 6 threads | 72.0 s | 71.7 s | 2.7× |
 | 8 (4) | 66.3 s | 68.8 s | 2.8× |
@@ -127,10 +129,15 @@ is how many times faster than the song itself the split runs.
 | 2 (1) | 177.1 s | 172.0 s | 1.1× |
 
 The model and options were the project's own (htdemucs, two tracks),
-on tinni's Intel i5-12500T, a 35-watt desktop processor. Loading the
-model took about 2.5 s of each run; peak memory was 1.7 GB. One 12-thread
-run disturbed by other work (152 s) is left out. Beyond 4 physical cores
-the split gets no faster.
+on tinni's Intel i5-12500T, a 35-watt desktop processor. Starting up and
+loading the model took about 2 s of each run; peak memory was 1.7 GB, so
+a machine with 4 GB is enough. One 12-thread run disturbed by other
+work (152 s) is left out. Beyond 4 physical cores the split gets no
+faster, and the project's settings were already the fastest: shorter
+segments made it 2–4 times slower.
+
+Converting both tracks to the compact Opus format adds about 14 s the
+way the project does it now, or about 4 s with ffmpeg.
 
 **What it means:** Scaleway, where the site already runs, offers
 serverless containers with up to 6 virtual processors. On one of those,
