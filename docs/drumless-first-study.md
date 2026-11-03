@@ -170,9 +170,9 @@ Prices for Moises are its Finnish App Store prices. BandLab's limit
 comes from BandLab's own blog. The pages behind this table are listed
 under [Sources](#sources).
 
-- **People already turned down free.** BandLab and Fadr cost nothing.
-  Our users still chose Moises at €4–7 a month, so they pay for its
-  speed, its practice player and its phone app.
+- **Free options already exist.** BandLab and Fadr cost nothing. People
+  who pay Moises €4–7 a month are paying for its speed, its practice
+  player and its phone app, not for the lowest price.
 - **Selling single songs doesn't work at this price.** Card payments
   carry a fixed fee of €0.25–0.50 each. Services that also handle EU VAT
   for the seller (Paddle, Polar, Lemon Squeezy) take about €0.50–0.70 of
@@ -180,7 +180,7 @@ under [Sources](#sources).
 - **Prices that would clearly undercut Moises:** about €20 a year
   (60 % below Moises's yearly price), or €2.99 a month. A free song a day
   is also possible while the free allowance above lasts.
-- **What only we could offer:**
+- **What could set us apart:**
   - No subscription for someone doing one song a day.
   - A practice player built for drummers. We already find the beats and
     bar lines, so the click can follow the song, and loops and count-ins
