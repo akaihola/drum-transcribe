@@ -50,6 +50,10 @@ bars).
 
 ## Agreed / floated next steps
 
+- **Drumless first** (study 2026-11-03, plan not yet agreed): users left for
+  Moises; the plan makes the drumless track in about two minutes on an
+  ordinary processor and moves notation behind a button. See
+  [drumless-first-study.md](drumless-first-study.md).
 - **"Starting up…" page for the cloud copy** (live since 2026-09-25): a Cloudflare
   Worker in front of plokkaus.vempai.men shows a loading page while the sleeping
   container wakes up. See [loading-page-plan.md](loading-page-plan.md).
