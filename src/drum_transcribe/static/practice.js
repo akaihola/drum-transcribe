@@ -1,0 +1,374 @@
+// The phone's practice player (task 27): the drumless track with the
+// drums mixed back in by a slider, slow-down that keeps the pitch, a loop
+// snapped to bars, and a click and count-in from the beat grid.
+//
+// Two plain <audio> elements, the drumless track (the original until that
+// is made) and the drums, each through a Web Audio gain: iPhones ignore an
+// element's own volume. The browser keeps the pitch when it slows them
+// down. Clicks are scheduled on the audio clock, anchored to the music's
+// own position. Measured in Chromium and WebKit: docs/phone-ease-of-use-study.md,
+// "Trial: slow-down with the drums mixed back in".
+import { BeatGrid } from "./recording-grid.js";
+
+const SLOWEST = 0.5, FASTEST = 1.25, AHEAD = 0.2;  // s of clicks scheduled ahead
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+const HTML = `<audio crossorigin="anonymous" preload="metadata"></audio>
+<audio crossorigin="anonymous" preload="metadata"></audio>
+<div class="pp-wait" hidden><p><b></b> <span></span></p><div class="pp-bar"><i></i></div>
+  <ol><li>Song fetched</li><li>Taking out the drums</li><li>Ready to play</li></ol>
+  <p class="pp-note">Meanwhile ▶ plays the original, and switches to the drumless
+  track by itself. You can also leave: the song waits for you on the front page,
+  and when it is ready this page chimes and its tab says “Ready”.</p></div>
+<div class="pp-ruler" aria-label="Position: tap or drag; drag the loop's edges to change it">
+  <div class="pp-nums"></div><div class="pp-band" hidden></div><div class="pp-head"></div></div>
+<p class="pp-where"><span></span><span></span></p>
+<label class="pp-row"><b>Drums</b><input type="range" min="0" max="1" step="0.05" value="0"><output></output></label>
+<div class="pp-row"><b>Speed</b><button type="button" data-act="slower" aria-label="Slower">−</button>
+  <output></output><button type="button" data-act="faster" aria-label="Faster">+</button></div>
+<div class="pp-toggles"><button type="button" data-act="loop" aria-pressed="false">Loop<small></small></button>
+  <button type="button" data-act="click" aria-pressed="false">Click<small>follows the song</small></button>
+  <button type="button" data-act="countIn" aria-pressed="false">Count-in<small>1 bar</small></button></div>
+<div class="pp-transport"><button type="button" data-act="back">−1<small>bar</small></button>
+  <button type="button" class="pp-play" data-act="toggle"></button>
+  <button type="button" data-act="again">⟲<small>again</small></button></div>`;
+
+export class Practice {
+  constructor(section, before) {
+    section.practice = this;
+    this.s = { speed: 1, drums: 0, loop: null, click: false, countIn: false };  // [from, to) bars
+    this.el = Object.assign(document.createElement("div"), { className: "pp", innerHTML: HTML });
+    before.before(this.el);
+    [this.main, this.drums] = this.el.querySelectorAll("audio");
+    this.beeps = [];
+    this.startedAt = 0;
+    this.el.addEventListener("click", e => this.act(e.target.closest("[data-act]")?.dataset.act));
+    this.el.querySelector("input").oninput = e => this.set({ drums: +e.target.value });
+    this.main.onended = () => this.pause();
+    this.main.onloadedmetadata = () => this.paint();
+    this.ruler();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && this.playing) this.lock();  // dropped while hidden
+    });
+  }
+
+  // ---- what the server says: tracks, beat grid, the wait -------------------
+  update(v) {
+    const was = this.v;
+    this.v = v;
+    this.track(this.main, v.drumless || v.source);
+    this.track(this.drums, v.drumless && v.drums);
+    if (v.tracked && !this.grid && !this.gridAsked) {
+      this.gridAsked = true;
+      fetch(v.beats).then(r => r.json()).then(b => { this.grid = new BeatGrid(b); this.paint(); })
+        .catch(() => { this.gridAsked = false; });  // being written: next refresh
+    }
+    if (was && !was.drumless && v.drumless) this.ready();
+    this.wait(v);
+    this.paint();
+  }
+
+  track(el, url) {  // a new file keeps the place and keeps playing
+    if ((el.dataset.url ?? "") === (url || "")) return;
+    el.dataset.url = url || "";
+    if (!url) return el.removeAttribute("src");
+    const t = this.main.currentTime;
+    el.src = url;
+    el.preservesPitch = true;
+    el.playbackRate = this.s.speed;
+    el.addEventListener("loadedmetadata", () => {
+      el.currentTime = el === this.main ? t : this.main.currentTime;
+      el.playbackRate = this.s.speed;
+      if (this.playing && !this.prerolling) el.play().catch(() => {});
+    }, { once: true });
+  }
+
+  wait(v) {
+    const card = this.el.querySelector(".pp-wait"), tasks = v.progress?.tasks || {};
+    card.hidden = !!v.drumless || !!v.error;
+    if (card.hidden) return;
+    const step = v.source ? 1 : 0, t = tasks[step ? "drums" : "src"] || {};
+    card.querySelectorAll("li").forEach((li, i) => li.className = i < step ? "done" : i === step ? "now" : "");
+    card.querySelector("b").textContent = ["Fetching the song", "Taking out the drums"][step];
+    card.querySelector("span").textContent = t.eta != null ? `· ${minutes(t.eta)} left`
+      : t.state === "queued" ? "· waiting its turn" : t.state === "stopped" ? "· interrupted" : "";
+    card.querySelector("i").style.width = `${t.pct || 0}%`;
+  }
+
+  ready() {  // the drumless track arrived during this visit
+    document.title = `Ready · ${document.title}`;
+    if (this.ctx) [0, 0.15].forEach((d, i) => this.beep(this.ctx.currentTime + d, i ? 2 : 1, 0.25));
+  }
+
+  // ---- sound ------------------------------------------------------------
+  async audio() {
+    if (!this.ctx) {
+      // iPhone: Web Audio is silenced by the ring switch unless this says "playback"
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+      const ctx = this.ctx = new AudioContext();
+      this.gains = [this.main, this.drums].map(el => {
+        const g = ctx.createGain();
+        ctx.createMediaElementSource(el).connect(g).connect(ctx.destination);
+        return g;
+      });
+      this.level();
+    }
+    await this.ctx.resume();
+  }
+
+  level(at) {  // the music's gains: silent through a count-in, else the mix
+    if (!this.ctx) return;
+    const off = this.countTo != null && at === undefined;
+    this.gains.forEach((g, i) => {
+      g.gain.cancelScheduledValues(0);
+      g.gain.setValueAtTime(off ? 0 : i ? this.s.drums : 1, at ?? this.ctx.currentTime);
+    });
+  }
+
+  beep(at, pos, level = 0.5) {  // the recording panel's click: high on "one"
+    const tone = this.ctx.createOscillator(), gain = this.ctx.createGain();
+    tone.frequency.value = pos === 1 ? 1760 : 1320;
+    gain.gain.setValueAtTime(level, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
+    tone.connect(gain).connect(this.ctx.destination);
+    tone.onended = () => this.beeps.splice(this.beeps.indexOf(tone), 1);
+    tone.start(at);
+    tone.stop(at + 0.05);
+    this.beeps.push(tone);
+  }
+
+  // ---- transport ----------------------------------------------------------
+  async play(from = this.main.currentTime) {
+    if (!this.main.src) return;
+    this.playing = true;
+    document.title = document.title.replace(/^Ready · /, "");
+    const loop = this.loopTimes();
+    if (loop && (from < loop[0] || from >= loop[1] - 0.05)) from = loop[0];
+    this.startedAt = from;
+    await this.audio();
+    if (!this.playing) return;  // paused meanwhile
+    this.run(from, this.s.countIn);
+    this.lock();
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: document.getElementById("title").textContent,
+                                                            artist: "drum-transcribe" });
+      navigator.mediaSession.setActionHandler("play", () => this.play());
+      navigator.mediaSession.setActionHandler("pause", () => this.pause());
+      navigator.mediaSession.playbackState = "playing";
+    }
+  }
+
+  // Start at song time `from`, a bar of clicks first when counting in: the
+  // music plays that bar silently (or, before 0:00, waits for it).
+  run(from, countIn) {
+    const g = this.grid;
+    this.stopBeeps();
+    this.countTo = null;
+    let at = from;
+    if (countIn && g) {
+      const { bar } = g.barAt(from + 0.01);
+      at = from - (g.barStart(bar + 1) - g.barStart(bar));
+      this.countTo = from;
+    }
+    this.level();
+    this.seek(Math.max(0, at), at);
+    this.prerolling = at < 0;
+    if (!this.prerolling) this.start();
+    this.timer ??= setInterval(() => this.tick(), 25);
+  }
+
+  seek(t, clicksFrom = t) {
+    for (const el of [this.main, this.drums]) if (el.src) el.currentTime = t;
+    this.seekedTo = t;
+    this.seekedMs = performance.now();
+    this.clickedTo = clicksFrom;
+    this.anchor = this.ctx ? this.ctx.currentTime + 0.1 - clicksFrom / this.s.speed : 0;
+  }
+
+  start() {
+    for (const el of [this.main, this.drums]) if (el.src) el.play().catch(() => {});
+  }
+
+  pause() {
+    this.playing = this.prerolling = false;
+    clearInterval(this.timer);
+    this.timer = null;
+    this.main.pause();
+    this.drums.pause();
+    this.stopBeeps();
+    if (this.countTo != null) {  // stopped while counting in: back to where it would start
+      this.seek(this.countTo);
+      this.countTo = null;
+    }
+    this.level();
+    this.wake?.release().catch(() => {});
+    this.wake = null;
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    this.paint();
+  }
+
+  stopBeeps() {
+    for (const b of this.beeps.splice(0)) b.stop();
+  }
+
+  tick() {
+    const s = this.s, g = this.grid, m = this.main, ctx = this.ctx;
+    if (this.prerolling) {  // before 0:00 the audio clock alone keeps time
+      if ((ctx.currentTime - this.anchor) * s.speed >= -0.02) {
+        this.prerolling = false;
+        this.start();
+      }
+    } else if (!m.paused && m.currentTime > this.seekedTo + 0.02) {
+      const a = ctx.currentTime - m.currentTime / s.speed;  // where 0:00 is on the audio clock
+      if (Math.abs(a - this.anchor) > 0.03) this.anchor = a;
+    } else return;  // the music is starting: its clock can't be read yet
+    const now = (ctx.currentTime - this.anchor) * s.speed, ahead = now + AHEAD * s.speed;
+    if (g) for (const b of g.clicks(this.clickedTo, ahead))
+      if (s.click || (this.countTo != null && b.t < this.countTo - 0.01))
+        this.beep(this.anchor + b.t / s.speed, b.pos);
+    this.clickedTo = Math.max(this.clickedTo, ahead);
+    if (this.countTo != null && ahead >= this.countTo) {
+      const at = this.anchor + this.countTo / s.speed;
+      this.countTo = null;
+      this.level(Math.max(at, ctx.currentTime));
+    }
+    const loop = this.loopTimes();
+    if (loop && now >= loop[1]) return this.run(loop[0], s.countIn);
+    // the drums follow the drumless track (they stayed within 20 ms in the
+    // trial; this only catches a stall)
+    const d = this.drums;
+    if (d.src && !d.paused && performance.now() - this.seekedMs > 1500
+        && Math.abs(d.currentTime - m.currentTime) > 0.1) d.currentTime = m.currentTime;
+    if (++this.ticks % 4 === 0) this.paint();
+  }
+
+  lock() {  // keep the screen on while playing
+    navigator.wakeLock?.request("screen").then(w => { this.wake = w; }).catch(() => {});
+  }
+
+  // ---- controls -------------------------------------------------------------
+  toggle() { return this.playing ? this.pause() : this.play(); }
+
+  move(t) {  // to song time t: playing goes on from there, without a count-in
+    t = Math.max(0, Math.min(t, (this.main.duration || 0) - 0.05));
+    if (this.playing && !this.prerolling) {
+      this.countTo = null;
+      this.level();
+      this.seek(t);
+    } else {
+      if (this.playing) this.pause();
+      this.seek(t);
+    }
+    this.startedAt = t;
+    this.paint();
+  }
+
+  playBar(bar) {  // a tap on the score
+    if (this.grid) this.play(this.grid.barStart(bar));
+  }
+
+  bars(dir) {  // a bar back or forward; 5 s without a beat grid
+    const g = this.grid, t = this.main.currentTime;
+    if (!g) return this.move(t + 5 * dir);
+    const { bar } = g.barAt(t + 0.05);
+    this.move(g.barStart(Math.max(1, bar + dir)));
+  }
+
+  set(change) {
+    Object.assign(this.s, change);
+    for (const el of [this.main, this.drums]) el.playbackRate = this.s.speed;
+    if ("speed" in change && this.ctx && !this.main.paused)
+      this.anchor = this.ctx.currentTime - this.main.currentTime / this.s.speed;
+    if ("drums" in change && this.countTo == null) this.level();
+    this.paint();
+  }
+
+  act(what) {
+    const s = this.s, g = this.grid;
+    if (what === "toggle") this.toggle();
+    if (what === "slower" || what === "faster")
+      this.set({ speed: Math.round(Math.min(FASTEST, Math.max(SLOWEST,
+        s.speed + (what === "faster" ? 0.05 : -0.05))) * 100) / 100 });
+    if (what === "click" || what === "countIn") this.set({ [what]: !s[what] });
+    if (what === "loop" && g) {  // the 4 bars around the playhead
+      const { bar } = g.barAt(this.main.currentTime + 0.05), from = Math.max(1, bar - (bar - 1) % 4);
+      this.set({ loop: s.loop ? null : [from, from + 4] });
+    }
+    if (what === "back") this.bars(-1);
+    if (what === "again") this.move(this.loopTimes()?.[0] ?? this.startedAt);
+  }
+
+  loopTimes() {
+    const l = this.s.loop, g = this.grid;
+    return l && g ? [g.barStart(l[0]), g.barStart(l[1])] : null;
+  }
+
+  // ---- the bar ruler: tap or drag to move, drag the loop's edges ----------
+  ruler() {
+    const ruler = this.el.querySelector(".pp-ruler");
+    ruler.onpointerdown = e => {
+      const r = ruler.getBoundingClientRect(), d = this.main.duration, g = this.grid;
+      if (!d) return;
+      const at = x => Math.max(0, Math.min(d, (x - r.left) / r.width * d));
+      const loop = this.loopTimes(),
+        edge = loop ? [0, 1].find(i => Math.abs(e.clientX - r.left - loop[i] / d * r.width) < 22) : undefined;
+      const go = ev => {
+        const t = at(ev.clientX);
+        if (edge === undefined) return this.move(g ? g.barStart(nearest(g, t)) : t);
+        const l = [...this.s.loop], bar = nearest(g, t);
+        l[edge] = edge ? Math.max(bar, l[0] + 1) : Math.min(bar, l[1] - 1);
+        this.set({ loop: l });
+      };
+      ruler.setPointerCapture(e.pointerId);
+      go(e);
+      ruler.onpointermove = go;
+      ruler.onpointerup = ruler.onpointercancel = () => { ruler.onpointermove = null; };
+    };
+  }
+
+  paint() {
+    const el = this.el, s = this.s, g = this.grid, m = this.main, d = m.duration, t = m.currentTime;
+    const [where, time] = el.querySelectorAll(".pp-where span"), pos = g?.barAt(t + 0.01);
+    where.innerHTML = pos && pos.bar >= 1 ? `Bar <b>${pos.bar}</b> · beat ${pos.beat}` : "";
+    time.textContent = Number.isFinite(d) ? `${clock(t)} / ${clock(d)}` : "";
+    const pct = x => `${Math.min(100, x / d * 100)}%`;
+    if (Number.isFinite(d)) {
+      el.querySelector(".pp-head").style.left = pct(t);
+      const key = `${d}|${!!g}|${el.offsetWidth}`;
+      if (this.numsFor !== key) {  // about one label per 40 px
+        this.numsFor = key;
+        const last = g ? g.barAt(d).bar : Math.floor(d / 30), fit = Math.max(1, el.offsetWidth / 40);
+        const step = [1, 2, 4, 8, 16, 32, 64, 128].find(n => last / n <= fit) || 256;
+        let nums = "";
+        for (let n = g ? 1 : 0; n <= last; n += step)
+          nums += `<span style="left:${pct(g ? g.barStart(n) : n * 30)}">${g ? n : clock(n * 30)}</span>`;
+        el.querySelector(".pp-nums").innerHTML = nums;
+      }
+    }
+    const loop = this.loopTimes(), band = el.querySelector(".pp-band");
+    band.hidden = !loop || !Number.isFinite(d);
+    if (!band.hidden) Object.assign(band.style, { left: pct(loop[0]), width: pct(loop[1] - loop[0]) });
+    const drums = el.querySelector("input"), out = el.querySelector("label output");
+    drums.disabled = !this.drums.src;
+    drums.value = s.drums;
+    out.textContent = !this.drums.src ? "not yet" : s.drums ? `${Math.round(s.drums * 100)} %` : "off";
+    el.querySelector(".pp-row:not(label) output").textContent = `${Math.round(s.speed * 100)} %`;
+    for (const k of ["loop", "click", "countIn"]) {
+      const b = el.querySelector(`[data-act="${k}"]`);
+      b.disabled = !g;
+      b.setAttribute("aria-pressed", k === "loop" ? !!s.loop : s[k]);
+    }
+    el.querySelector('[data-act="loop"] small').textContent = !g ? "needs the beats"
+      : s.loop ? `bars ${s.loop[0]}–${s.loop[1] - 1}` : "4 bars";
+    el.querySelector('[data-act="back"] small').textContent = g ? "bar" : "5 s";
+    const play = el.querySelector(".pp-play");
+    play.disabled = !m.src;
+    play.setAttribute("aria-label", this.playing ? "Pause" : "Play");
+    play.textContent = this.playing ? "❚❚" : "▶";
+  }
+}
+
+function nearest(g, t) {  // the bar whose start is nearest to t
+  const { bar } = g.barAt(t);
+  return t - g.barStart(bar) < g.barStart(bar + 1) - t ? Math.max(1, bar) : bar + 1;
+}

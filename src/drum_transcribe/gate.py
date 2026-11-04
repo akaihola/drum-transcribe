@@ -157,11 +157,14 @@ def results_bucket():
                         aws_secret_access_key=c["secret_key"]), c["bucket"]
 
 
-def presigned(key: str) -> str:
-    """Temporary download link for a bucket object (audio left out of the sync)."""
+def presigned(key: str, save_as: str | None = None) -> str:
+    """Temporary download link for a bucket object (audio left out of the
+    sync); with ``save_as``, the browser saves it under that name."""
     s3, bucket = results_bucket()
-    return s3.generate_presigned_url(
-        "get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=12 * 3600)
+    params = {"Bucket": bucket, "Key": key}
+    if save_as:
+        params["ResponseContentDisposition"] = f'attachment; filename="{save_as}"'
+    return s3.generate_presigned_url("get_object", Params=params, ExpiresIn=12 * 3600)
 
 
 def _mirror(path: Path, key: str) -> None:

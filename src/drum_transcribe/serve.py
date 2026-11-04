@@ -53,12 +53,27 @@ STATIC_ASSETS = {f"/static/{name}" for name in (
     "musescore.svg", "musicxml.png", "local-recording.js",
     "recording-core.js", "recording-worklet.js", "recording-store.js",
     "recording-wav.js", "recording-export.js", "recording-grid.js",
-    "mobile.css", "mobile.js", "track-layout.css", "track-layout.js",
+    "mobile.css", "mobile.js", "practice.js", "track-layout.css", "track-layout.js",
+    "icon-192.png", "icon-512.png",
 )}
+# "Add to Home screen": the icon's name and picture, opening on the front
+# page; once added on Android, the site is in other apps' Share menus, and a
+# shared link arrives as /?url=…&text=…&title=… (the link is often in text).
+MANIFEST = {
+    "name": "drum-transcribe", "short_name": "Drumless", "start_url": "/",
+    "display": "standalone", "background_color": "#FAF9F6", "theme_color": "#FAF9F6",
+    "icons": [{"src": f"/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png",
+               "purpose": "any maskable"} for n in (192, 512)],
+    "share_target": {"action": "/", "method": "GET",
+                     "params": {"title": "title", "text": "text", "url": "url"}},
+}
 
 # Visual language: docs/style-guide.md ("ink on a drumhead"; live specimen
-# at /style). Teal is reserved for "sound happens here".
+# at /style). Teal is reserved for "sound happens here". FONTS also
+# carries the home-screen links every page shares.
 FONTS = """
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
 """
@@ -426,13 +441,17 @@ HELP_HTML = """
 <dialog id="help">
   <button class="close" onclick="document.getElementById('help').close()">×</button>
   <h2>How to use this site</h2>
-  <p><b>On a phone</b> a piece opens with tabs along the bottom: <b>Listen</b>
-  shows each stage of the processing as a pad (tap one to hear it, tap
-  another to hear the same moment through it), <b>Score</b> has the notation
-  with &minus;/+ for its size, <b>Files</b> lists every download by name, and
-  <b>Record</b> appears where recording works. The version is chosen at the
-  top. Everything below also applies; where it says to point at something,
-  the phone shows the same information on the pad or in the Files list.</p>
+  <p><b>On a phone</b> a song opens as a practice player for the track
+  without drums: the bar ruler (tap or drag to move), <b>Drums</b> to bring
+  the drums back in, <b>Speed</b> without changing the pitch, <b>Loop</b>
+  (the 4 bars around the playhead; drag the teal band's edges), <b>Click</b>
+  and <b>Count-in</b> (a bar of clicks before playing and before each loop
+  pass), and the big &#9654;. A Bluetooth pedal's Space and arrow keys work
+  too. <b>&#8943;</b> at the top holds the downloads, the notation, recording
+  yourself, all files, the technical log and this help. A <b>Score</b> tab
+  appears when the song has notation. Everything below also applies; where
+  it says to point at something, the phone shows the same information in
+  the Files list.</p>
 
   <h3>1. Add a song</h3>
   <p>On the front page, paste a public link (YouTube, a direct link to a
@@ -692,6 +711,16 @@ function takeInvite() {
 }
 takeInvite();
 addEventListener("hashchange", takeInvite);
+// A link shared from another app (Android, after Add to Home screen): it
+// waits in the field for one tap, so no other site can start a song here.
+const shared = new URLSearchParams(location.search);
+const link = shared.get("url") ||
+  (shared.get("text") || "").split(/[ \\n]/).find(w => /^https?:/.test(w));
+if (link) {
+  form.url.value = link;
+  history.replaceState(null, "", "/");
+  form.querySelector(".pending").textContent = "Shared link: tap Make drumless track.";
+}
 </script>
 </body></html>
 """
@@ -1112,6 +1141,7 @@ async function build() {
   }
   html += `<div class="tabpanel ${shown ? "" : "active"}" id="v--__add"></div></div>`;
   app.innerHTML = html;
+  for (const v of versions) app.querySelector(`section[data-song="${v.name}"]`).version = v;
   const addform = document.getElementById("addform");
   document.getElementById("v--__add").appendChild(addform);
   addform.hidden = false;
@@ -1235,6 +1265,7 @@ async function refreshVersion(name) {
     }
   }
   const section = panel.querySelector("section[data-song]");
+  section.version = v;
   if (v.source) {
     if (section.recording) section.recording.update(v);
     else new LocalRecording.Recording(section, v, PROJECT);
@@ -1716,6 +1747,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             # never let the browser run one as a page of this site.
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+            if getattr(self, "save_as", None):
+                self.send_header("Content-Disposition", f'attachment; filename="{self.save_as}"')
         super().end_headers()
 
     def translate_path(self, path: str) -> str:
@@ -1764,6 +1797,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 v.name: version_progress(v, v in RUNNING, jobs.known(project, v.name))
                 for v in sorted(pdir.iterdir()) if v.is_dir()}).encode(),
                 "application/json")
+        elif path == "/manifest.webmanifest":
+            self._send(json.dumps(MANIFEST).encode(), "application/manifest+json")
         elif path == "/api/allowance":
             self._send(json.dumps(self._allowance()).encode(), "application/json")
         elif path == "/api/seek":
@@ -1778,15 +1813,19 @@ class AppHandler(SimpleHTTPRequestHandler):
         """Static file with byte-range support. Chromium sends `Range: bytes=0-`
         for media and treats the file as unseekable unless it gets a 206 back
         (seeks then snap to 0:00); stdlib SimpleHTTPRequestHandler only ever
-        serves whole files, so handle ranges here."""
+        serves whole files, so handle ranges here. ``?download=<name>`` saves
+        the file under that name instead of playing it (phones play audio
+        links otherwise)."""
         rng = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         file = Path(self.translate_path(self.path))
+        name = parse_qs(urlparse(self.path).query).get("download", [""])[0]
+        self.save_as = name if re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+", name) else None
         if file.is_file() and file.suffix in AUDIO_EXTS and not file.stat().st_size:
             # empty stand-in left by the cloud container's startup sync: the
             # audio stays in the bucket and the browser fetches it from there
             self.send_response(302)
             self.send_header("Location", gate.presigned(
-                file.relative_to(self.directory).as_posix()))
+                file.relative_to(self.directory).as_posix(), self.save_as))
             self.end_headers()
             return
         if not (rng and file.is_file()):
