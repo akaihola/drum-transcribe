@@ -73,10 +73,15 @@ def _cpus() -> int:
         quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
         return max(1, round(int(quota) / int(period)))
     except (OSError, ValueError):  # no cgroup v2 file, or "max": no quota
-        return os.cpu_count() or 1
+        return len(os.sched_getaffinity(0))
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):  # a health check, or a wake-up call
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_POST(self):
         status, answer = handle(self.headers.get("Authorization", ""),
                                 self.rfile.read(int(self.headers.get("Content-Length", 0))))
