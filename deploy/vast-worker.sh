@@ -2,8 +2,8 @@
 # Runs on a rented GPU host as the instance's onstart command; baked into
 # the drum-transcribe-gpu image. The cloud web app rents the host and sets
 # the env below (src/drum_transcribe/coordinator.py). Processes one song
-# version, uploads the results variant by variant, then deletes its own
-# instance. Vast runs onstart again if it resumes a stopped instance:
+# version: makes and uploads the drums and drumless tracks first, then
+# the variants one by one, then deletes its own instance. Vast runs onstart again if it resumes a stopped instance:
 # every step is repeatable, and the deadline is absolute, so a resume
 # doesn't extend it.
 #
@@ -14,6 +14,7 @@
 #   LINKS                         link to the link list: "<GET|PUT> <path> <link>"
 #                                 lines, paths relative to <SONG>/<VERSION>/
 #   SONG, VERSION, VARIANTS       the song version and the variants to make
+#                                 (none: only the drums and drumless tracks)
 #   GENERATION                    written into <variant>/done once a variant is up
 #   RAW_BARS                      1 = keep the beat tracker's barlines as heard
 #   CLAIM                         attempt id; this run's log is workers/<CLAIM>.log
@@ -30,6 +31,16 @@ stage() { echo "== $* == $(date -u +%FT%TZ)"; }
 link() { awk -v m="$1" -v p="$2" '$1 == m && $2 == p { print $3 }' "$links" 2>/dev/null; }
 # connect and idle timeouts on every transfer; callers add --max-time for slow ones
 fetch() { curl -sf --connect-timeout 10 --speed-limit 1 --speed-time 30 "$@"; }
+upload() {  # each listed file that is here and changed since it went up
+    while read -r method path url; do
+        f="$dest/$path"
+        [ "$method" = PUT ] && [ "$f" -nt "$f.sent" ] || continue
+        case $path in *.ogg) type=audio/ogg ;; *) type=application/octet-stream ;; esac
+        fetch --max-time 600 -H "Content-Type: $type" -T "$f" "$url" \
+            || { echo "uploading $path failed"; exit 6; }
+        touch "$f.sent"
+    done < "$links"
+}
 push_log() {  # a copy: the log grows meanwhile
     cp "$LOG" "$LOG.$BASHPID"
     fetch --max-time 20 -T "$LOG.$BASHPID" "$(link PUT "workers/$CLAIM.log")" >/dev/null 2>&1
@@ -107,6 +118,13 @@ for path in beats_raw.json $(printf '%s/onsets.json ' $VARIANTS); do
 done
 if [ "$RAW_BARS" = 1 ]; then touch "$dest/keep-raw-bars"; else rm -f "$dest/keep-raw-bars"; fi
 
+# The tracks people play along with go up before any notation stage
+# (only while the version has none: else they have no links). The
+# variants need the drums stem anyway, so this costs no extra time.
+/venv/main/bin/drum-transcribe run "$src" --stems-only -o "$dest"
+stage "uploading the drums and drumless tracks"
+upload
+
 for variant in $VARIANTS; do
     if [ "$(fetch --max-time 20 "$(link GET "$variant/done")")" = "$GENERATION" ]; then
         echo "   $variant: already done"
@@ -114,16 +132,7 @@ for variant in $VARIANTS; do
     fi
     /venv/main/bin/drum-transcribe run "$src" --variant "$variant" -o "$dest"
     stage "uploading $variant"
-    # Each listed file that is here and changed since it went up: the
-    # shared ones (beat grid, Opus stems) go with the first variant.
-    while read -r method path url; do
-        f="$dest/$path"
-        [ "$method" = PUT ] && [ "$f" -nt "$f.sent" ] || continue
-        case $path in *.ogg) type=audio/ogg ;; *) type=application/octet-stream ;; esac
-        fetch --max-time 600 -H "Content-Type: $type" -T "$f" "$url" \
-            || { echo "uploading $path failed"; exit 6; }
-        touch "$f.sent"
-    done < "$links"
+    upload  # the beat grids go with the first variant
     # last, so the marker means a complete upload of this generation
     fetch --max-time 30 -X PUT -H "Content-Type: text/plain" --data-binary "$GENERATION" \
         "$(link PUT "$variant/done")"
