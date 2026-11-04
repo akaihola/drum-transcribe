@@ -3,8 +3,9 @@
 The pipeline runs fine on a laptop CPU, but the mdx23c variant takes ~10×
 the song length there. A rented cloud GPU does a whole song in a few
 minutes for well under €0.01. This doc covers the pieces that make that
-work and how to run one. Skim the Overview; read a numbered section only
-when working on that piece.
+work and how to run one, and (§6) the separation services that can make
+the drums and drumless tracks instead. Skim the Overview; read a numbered
+section only when working on that piece.
 
 ## Overview
 
@@ -21,9 +22,11 @@ laptop  <--rclone sync--  bucket
 output/<song>/<version>/
 ```
 
-Only the cloud web app rents (since 2026-10-03): a song is submitted
-through its form with "process on a rented cloud GPU", and the laptop
-pulls finished results with `rclone sync`. Local `output/` stays
+Only the cloud web app rents (since 2026-10-03): every song submitted
+through its form is a cloud job, and the laptop pulls finished results
+with `rclone sync`. Since 2026-11-04 a rental is made only for work a
+GPU has: the drums and drumless tracks when `SEPARATOR` is `vast` (the
+default), and the notation when someone asks for it (§6). Local `output/` stays
 canonical (git-committed, served by the laptop's review web app). The
 bucket is transport; GPU hosts never see the repo, git, or any
 credentials, only links to their own song's files (§3). How the web app
@@ -36,7 +39,8 @@ restarts:
 `deploy/Dockerfile.gpu` → `ghcr.io/akaihola/drum-transcribe-gpu`
 (public, so Vast hosts pull anonymously with no rate limits; tags:
 `2026-10-06`, `latest`, the only ones since 2026-10-15; ~8 GB
-compressed). Since 2026-09-25 `latest` also contains MuseScore for the
+compressed; `2026-11-04`, the stems-first worker, once Antti has built
+it). Since 2026-09-25 `latest` also contains MuseScore for the
 .mscz export (see [notation-musescore.md](notation-musescore.md)).
 
 Design decisions, each of which broke something before it was made:
@@ -75,7 +79,7 @@ cp -al .cache/torch .cache/hf .build-ctx-gpu/.cache/
 cp -al .models src .build-ctx-gpu/
 cp deploy/Dockerfile.gpu deploy/vast-worker.sh .build-ctx-gpu/deploy/
 cp pyproject.toml .build-ctx-gpu/
-TAG=2026-10-06  # must match coordinator.IMAGE
+TAG=2026-11-04  # must match coordinator.IMAGE
 podman build -f .build-ctx-gpu/deploy/Dockerfile.gpu \
   -t ghcr.io/akaihola/drum-transcribe-gpu:$TAG \
   -t ghcr.io/akaihola/drum-transcribe-gpu:latest .build-ctx-gpu
@@ -89,7 +93,7 @@ can contain your network's location. Before using the rebuilt image, check
 that this prints nothing:
 
 ```bash
-podman run --rm --entrypoint find ghcr.io/akaihola/drum-transcribe-gpu:2026-10-06 /app -name '.wrangler*'
+podman run --rm --entrypoint find ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04 /app -name '.wrangler*'
 ```
 
 Pushing needs `podman login ghcr.io -u akaihola` with a *classic* GitHub
@@ -132,12 +136,17 @@ bucket links (§3); the host gets no bucket key. In order:
    before any GPU work;
 3. restores `beats_raw.json` and any `<variant>/onsets.json` from an
    earlier host, sets or clears `keep-raw-bars`;
-4. per variant, unless `<variant>/done` already holds this generation:
+4. makes the drums and drumless tracks (`drum-transcribe run --stems-only`)
+   and uploads their Opus copies before any notation stage. Only a
+   version without them has links for them; otherwise the run only
+   leaves the drums stem the variants need. With `VARIANTS` empty
+   (notation not asked for) the worker stops here;
+5. per variant, unless `<variant>/done` already holds this generation:
    runs the pipeline, uploads every file on its list that is new or
    changed (the beat grids, the Opus copies of the Demucs stems and the
    variant's files; nothing else has a link), then writes
    `<variant>/done` with the generation;
-5. on success, failure or the deadline (everything runs under
+6. on success, failure or the deadline (everything runs under
    `timeout`), deletes its own instance through Vast's API with the
    per-instance `CONTAINER_API_KEY`, up to three tries.
 
@@ -166,9 +175,10 @@ absolute.
   worker may fetch or upload, all expiring 10 min after the rental's
   deadline (`coordinator._Job.links`). GET: the recording under
   each audio ending (it may not be there yet), the beat grid and hits an
-  earlier host left. PUT: the version's files under the names the app
+  earlier host left. PUT: the two Opus tracks (`coordinator.STEMS`) while
+  the version has none, the notation's files under the names the app
   expects (`coordinator.SHARED`, `RESULTS` per variant, done markers
-  included) and the rental's own log. So a host can't read other songs,
+  included) if notation was asked for, and the rental's own log. So a host can't read other songs,
   write any other name, touch another version's done markers or the
   anonymous-limit `created` markers, or delete anything. The list
   (≈45 links of ~340 characters) is too long for the instance's env,
@@ -199,8 +209,8 @@ absolute.
 
 The cloud web app's coordinator (`src/drum_transcribe/coordinator.py`)
 rents through Vast's REST API (`vast.py`; the `vastai` CLI exits 0 even
-on HTTP errors, so its exit code proves nothing). Spot ("interruptible")
-RTX 3090s cost ~$0.11–0.17/h with the bid below. Each rental is labelled
+on HTTP errors, so its exit code proves nothing). Every rental is at the
+fixed (on-demand) price, within the limit in §5. Each rental is labelled
 `drum-transcribe/<job>/<claim>`; only that namespace is the coordinator's
 to clean up, so manual rentals with other labels are left alone.
 
@@ -221,12 +231,12 @@ Rules, each paid for by a real failure:
   `machine_id notin [...]` for broken boxes and stuck pulls,
   `public_ipaddr notin [...]` for slow routes to the bucket (one site can
   hold several machines).
-- **Bid 1.25× over the floor, with `cancel_unavail`** — 1.15× got outbid
-  between image load and container start, and without `cancel_unavail` a
-  bid that can't start at once is parked as `stopped` (still billing
-  storage); with it Vast refuses the bid (HTTP 410) and nothing is
-  created. Tries 1–4 bid; try 5 rents at the fixed on-demand price,
-  which can't be outbid.
+- **Rent at the fixed (on-demand) price, with `cancel_unavail`** (since
+  2026-11-04). Bids were outbid between image load and container start:
+  1.15× the floor often, and 7 of 12 October rentals even at 1.25×.
+  A fixed-price rental can't be outbid; `cancel_unavail` makes Vast refuse
+  (HTTP 410) an offer that can't start at once, instead of parking it as
+  `stopped` while it bills storage.
 - **Give up on an instance that won't run**: Vast says it is
   stopped/exited/unknown/offline or its status message reports an
   error, or it hasn't started running 15 min after renting (stuck
@@ -319,14 +329,14 @@ the image pull another 8.5. The progress bars' GPU estimates
 (`progress.py`) come from this run. Since 2026-10-03 the stems go up as
 Opus, about a quarter of those bytes.
 
-Spot pause/outbid is safe: the worker's caches and per-variant uploads
+A paused or lost host is safe: the worker's caches and per-variant uploads
 let the next host carry on where the last one stopped.
 
 ## 5. Costs (2026-09 figures, limits from 2026-10-03)
 
 | item | cost |
 |---|---|
-| RTX 3090 spot | floor ~$0.09–0.15/h; we bid 1.25× → pay $0.12–0.18/h with the disk |
+| RTX 3090 | fixed price, taken up to $0.18/h with the disk (until 2026-11-04 bids at 1.25× the $0.09–0.15/h floor) |
 | one song, all 3 variants | **$0.02–0.03 all-in** (measured, see below) |
 | GHCR public image | €0 (storage and bandwidth free) |
 | bucket storage | ~€0.01/GB/month; a song's results ≈ 50 MB |
@@ -359,8 +369,8 @@ the hardening rules in §4 exist to keep these rare):
 Limits the web app enforces (`coordinator.py`, decided 2026-10-03):
 
 - offers up to **$0.18/h** with the disk (plus our own ~0.2 GB of
-  transfers on hosts that bill bandwidth); a pricier fifth, fixed-price
-  try waits instead;
+  transfers on hosts that bill bandwidth); while none is cheaper, the
+  job waits;
 - **5 rentals per generation** of a version, **30 per UTC day** in all;
 - a rental must be running 15 min after it was rented, and its worker
   stops and deletes the instance 30 min after it was rented.
@@ -375,8 +385,71 @@ theory; realistic failure days stay around a dollar. Measured on
 2026-10-03: 2.2 ¢ for a 4.6-min song on one host, 3.3 ¢ for a song whose
 first two hosts were killed on purpose.
 
-Alternatives considered and rejected on price or fit: Scaleway serverless
-CPU (adtof-only viable at ~€0.03/song, mdx23c ~2 h/€0.60), managed L4 at
+Alternatives considered and rejected on price or fit for the notation:
+Scaleway serverless CPU (adtof-only viable at ~€0.03/song, mdx23c
+~2 h/€0.60; the separation alone fits it, §6), managed L4 at
 €0.79/h (fine for batches, ~9× spot price), hosted APIs (Music.AI,
 Klangio: $0.40–3.60/song, black boxes — no intermediates for the review
 loop).
+
+## 6. Separation services (`SEPARATOR`)
+
+The drums and drumless tracks are what most people wait for
+([drumless-first-study.md](drumless-first-study.md)), and they need no
+rented GPU. The cloud web app's env var `SEPARATOR` chooses who makes
+them (decided 2026-11-04, task 25):
+
+| `SEPARATOR` | Where the tracks are made |
+|---|---|
+| `vast` (default) | the rented GPU, first thing (§2 step 4), on its own rental if no notation was asked for |
+| `scaleway` | `deploy/separator.py` as a Scaleway serverless container, ordinary processors |
+| `modal` | the same service as a Modal web endpoint on a T4 GPU (`deploy/modal_separator.py`) |
+| `replicate` | Replicate's hosted htdemucs (`ryan5453/demucs` v1.0.0, version id in `REPLICATE_VERSION`) |
+
+Our service has one contract on both platforms: `POST` with
+`Authorization: Bearer $SEPARATOR_TOKEN` and the JSON
+`{"source": …, "drums": …, "no_drums": …}`, three presigned links (fetch
+the recording; upload `stems/htdemucs/source/drums.ogg` and
+`no_drums.ogg`). It runs Demucs with the project's options (htdemucs, two
+stems, `--other-method add`), encodes both as Opus with ffmpeg (48 kHz,
+220 kbit/s, like the project's own copies) and uploads them, then answers
+`{"seconds": N}`; a failure answers 500 with what went wrong. It holds no
+bucket key. Its image has torch, Demucs and ffmpeg only, not the notation
+software. Modal ends an HTTP request at 150 s with a redirect that the
+client follows (Python's urllib follows four, so 12.5 min in all); a T4
+needs seconds for a song. For `replicate` the web app itself calls the
+API with `REPLICATE_API_TOKEN`, downloads the FLAC tracks, makes them
+Opus with ffmpeg (the web image has it) and uploads them through the same
+links (`src/drum_transcribe/split.py`).
+
+How the coordinator runs it (`coordinator._Job.split`):
+
+- Once the recording is published, one call at a time in a thread of
+  its own, so the once-a-minute loop never waits on it; the thread wakes
+  the loop when it ends.
+- At most `SPLIT_TRIES` (3) calls per generation, each counted in the
+  job record (`splits`, with its start time) before it starts, so a
+  container restart can't retry forever; then the job fails with
+  "could not make the drumless track on <backend>: <the last error>",
+  shown on the page, and **Try again** starts a new round.
+- The tracks count as done once both objects are in the bucket (each
+  upload is whole or absent); a call cut short by a restart that still
+  uploads them counts too. The coordinator then copies them into the page
+  at once, whoever made them, and records when (`stems`). With `vast`, it
+  looks every 10 s instead of every minute while a rental may upload them.
+- Notation, when asked for, starts after a service's tracks are in: one
+  rental for the three variants, whose worker gets no links for the
+  tracks, so it can't replace them.
+- For measuring the 2.5-minute goal: the record's `created` (submitted),
+  `splits[].started` and `stems` (tracks in); the version's log has
+  "drums and drumless track ready" with "N s after submitting", and the
+  service's own time ("scaleway made the tracks in N s").
+
+Measured on tinni (2026-11-04, the generated 192 s test song, real
+Demucs, the service on localhost with a stand-in bucket): 70.1 s per
+request on 12 logical processors, of which Demucs and the encoding took
+about 68 s and the two uploads 2 s; 86.6 s pinned to 6 logical processors
+(3 cores with their hyperthreads, a stand-in for Scaleway's 6 vCPUs).
+Scaleway's own speed,
+start-up and the full trip from a phone are still to be measured there
+(task 25's "Done when").

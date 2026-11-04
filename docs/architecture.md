@@ -2,6 +2,9 @@
 
 Goal: **note-exact forensic transcription** — preserve what was played, no
 musical simplification; every intermediate inspectable and re-runnable.
+Since 2026-11 the drumless track comes first: stage 1 runs on its own
+(`run --stems-only`) and its tracks are playable at once; stages 2–5, the
+notation, run only when the user asks for it ([drumless-first-study.md](drumless-first-study.md)).
 
 ## Stages
 
@@ -12,8 +15,14 @@ musical simplification; every intermediate inspectable and re-runnable.
    plus a stereo Opus copy of each (`drums.ogg`, `no_drums.ogg`, 48 kHz)
    that the web app plays and offers for download; a GPU host uploads only
    the Opus copies (about 7× smaller). A `done` file written after all four
-   marks the stage finished, since Demucs writes its FLACs in place. The
-   stage runs only when a variant's hits (`onsets.json`) must be found: a
+   marks the stage finished, since Demucs writes its FLACs in place. Every
+   job runs this stage first, by itself, and the drums and drumless tracks
+   are published before any notation stage; a variant run then finds them
+   cached. In the cloud the stage can instead run on a separation service
+   (`deploy/separator.py` on Scaleway or Modal, or Replicate's hosted
+   htdemucs; `SEPARATOR`, [gpu-workers.md](gpu-workers.md)) with the same
+   options, which makes only the two Opus copies. Within a variant run the
+   stage is needed only when the hits (`onsets.json`) must be found: a
    rerun with cached hits never needs the stems.
 2. **beat_this** → `beats_raw.json` (tracker output) + `beats.json` (the
    effective grid everything else uses): beat times + position-in-bar. Bar

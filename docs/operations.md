@@ -115,11 +115,12 @@ viewed from anywhere without the laptop being on:
 - What it is: the same web pages as the local server, serving whatever is in
   the `drum-transcribe-results` bucket (see [gpu-workers.md](gpu-workers.md)).
   Local (in-container) processing does not work — the image has no ML
-  dependencies — but adding songs/versions **with the "process on a rented
-  cloud GPU" checkbox works** (the checkbox appears only here, ticked by
-  default): the request saves a job record and returns, and the
-  coordinator thread (`coordinator.py`) fetches the recording, rents a
-  Vast.ai instance and collects the results (see
+  dependencies — so every song or version added there is a cloud job: the
+  request saves a job record and returns, and the coordinator thread
+  (`coordinator.py`) fetches the recording, has the drums and drumless
+  tracks made where `SEPARATOR` says (below, "Separation service"), rents
+  a Vast.ai instance for the notation if "Also make the drum notation"
+  was ticked (now or later), and collects the results (see
   [gpu-workers.md](gpu-workers.md) and
   [gpu-resilience-handoff.md](gpu-resilience-handoff.md)).
   New songs are limited and changing existing results (feedback, meter
@@ -165,20 +166,25 @@ viewed from anywhere without the laptop being on:
   which salt); TOKEN_SECRET must stay fixed there — changing it revokes
   every bypass cookie.
 - Secrets: **`scw container container update secret-environment-variables.*`
-  REPLACES the container's whole secret map** — always pass all seven
+  REPLACES the container's whole secret map** — always pass all twelve
   secrets in one update, or startup crashes on the missing S3 keys
-  (learned 2026-09-21). The seven (2026-10-03): `S3_ACCESS_KEY`/
+  (learned 2026-09-21). The first seven (2026-10-03): `S3_ACCESS_KEY`/
   `S3_SECRET_KEY` (worker key, `.secrets.worker-s3.json`),
   `JOBS_ACCESS_KEY`/`JOBS_SECRET_KEY` (the web app's own key for the
   job-record bucket, `.secrets.jobs-s3.json`), `VAST_API_KEY`
-  (`~/.config/vastai/vast_api_key`), `CREATE_PASSWORDS`, `TOKEN_SECRET`.
-  A new secret joins the same command as an eighth pair.
+  (`~/.config/vastai/vast_api_key`), `CREATE_PASSWORDS`, `TOKEN_SECRET`;
+  since 2026-11-04 also the five separation settings from
+  `.secrets.separator.env` (below, "Separation service": `SEPARATOR`,
+  `SEPARATOR_URL`, `SEPARATOR_TOKEN`, `REPLICATE_API_TOKEN`,
+  `REPLICATE_VERSION`). Two of those aren't secret, but plain env vars
+  have a map of their own that an update would replace just the same.
+  A new secret joins the same command as a thirteenth pair.
   `deploy/container-start.sh` writes the worker key into
   `.secrets.worker-s3.json` for the bucket code; the rest is read from
   the environment. The update, from the repo root on atom, all read from
   their files:
   ```bash
-  set -a; . ./.secrets.throttle.env; set +a
+  set -a; . ./.secrets.throttle.env; . ./.secrets.separator.env; set +a
   C=9a37c1c8-6bf7-4a65-bee0-44db504fd1d3
   , scw container container update "$C" region=fr-par --profile drum-transcribe \
     secret-environment-variables.0.key=S3_ACCESS_KEY \
@@ -195,6 +201,16 @@ viewed from anywhere without the laptop being on:
     secret-environment-variables.5.value="$CREATE_PASSWORDS" \
     secret-environment-variables.6.key=TOKEN_SECRET \
     secret-environment-variables.6.value="$TOKEN_SECRET" \
+    secret-environment-variables.7.key=SEPARATOR \
+    secret-environment-variables.7.value="$SEPARATOR" \
+    secret-environment-variables.8.key=SEPARATOR_URL \
+    secret-environment-variables.8.value="$SEPARATOR_URL" \
+    secret-environment-variables.9.key=SEPARATOR_TOKEN \
+    secret-environment-variables.9.value="$SEPARATOR_TOKEN" \
+    secret-environment-variables.10.key=REPLICATE_API_TOKEN \
+    secret-environment-variables.10.value="$REPLICATE_API_TOKEN" \
+    secret-environment-variables.11.key=REPLICATE_VERSION \
+    secret-environment-variables.11.value="$REPLICATE_VERSION" \
     > /dev/null && echo "secrets updated"
   ```
   Then redeploy the container (the last command under "How it's built").
@@ -256,6 +272,109 @@ viewed from anywhere without the laptop being on:
   `drum-transcribe-worker` (policy `drum-transcribe-worker-s3`) and
   `drum-transcribe-webapp` (policy `drum-transcribe-webapp-s3`), both
   objects-only on project dallape.
+
+## Separation service (the drums and drumless tracks)
+
+Since 2026-11-04 the cloud site's `SEPARATOR` chooses where the drums and
+drumless tracks are made ([gpu-workers.md](gpu-workers.md) §6): `vast`
+(the default and the value when unset: the rented GPU, as before),
+`scaleway` (our service on Scaleway's ordinary processors), `modal` (the
+same service on a Modal T4 graphics card) or `replicate` (Replicate's
+hosted Demucs). The settings live in the gitignored
+`.secrets.separator.env` at the repo root on atom and reach the web
+container through the secret update above; a value the chosen backend
+doesn't use can be `none`:
+
+| variable | value |
+|---|---|
+| `SEPARATOR` | `vast`, `scaleway`, `modal` or `replicate` |
+| `SEPARATOR_URL` | the `scaleway` or `modal` service's address, ending in `/` |
+| `SEPARATOR_TOKEN` | a long random string the web app and the service share |
+| `REPLICATE_API_TOKEN` | Replicate's API token |
+| `REPLICATE_VERSION` | the 64-character id of `ryan5453/demucs` v1.0.0 (short id `ff5ad47d`) |
+
+Make the file once, from the repo root on atom:
+
+```bash
+cat > .secrets.separator.env <<EOF
+SEPARATOR=vast
+SEPARATOR_URL=none
+SEPARATOR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+REPLICATE_API_TOKEN=none
+REPLICATE_VERSION=none
+EOF
+```
+
+**Scaleway** (container `separator` in the `drum-transcribe` namespace):
+the largest processor size, since the split's speed follows the
+processors (tinni: 70 s on 12 logical processors, 87 s on 6, 2026-11-04);
+it needs 1.7 GB of memory. The limits page allows 70–6000 mvCPU and
+128–12 228 MB per container; if Scaleway refuses the pair below, take the
+largest processor size its console offers with at least 4096 MB. The
+image is about 1.5 GB (torch, Demucs, ffmpeg, the htdemucs weights), over
+Scaleway's recommended 1 GB, so a cold start may take a while: measure
+it. One song at a time per instance; `timeout=900s` covers a slow cold
+start plus the split (the default is 300 s).
+
+```bash
+set -a; . ./.secrets.separator.env; set +a
+rm -rf .build-ctx-sep && mkdir .build-ctx-sep && cp deploy/separator.py .build-ctx-sep/
+podman build -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcribe/separator:latest .build-ctx-sep
+rm -rf .build-ctx-sep
+, scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
+podman push rg.fr-par.scw.cloud/drum-transcribe/separator:latest
+NS=$(, scw container namespace list name=drum-transcribe region=fr-par --profile drum-transcribe -o json | , jq -r '.[0].id')
+, scw container container create namespace-id="$NS" name=separator region=fr-par --profile drum-transcribe \
+  registry-image=rg.fr-par.scw.cloud/drum-transcribe/separator:latest \
+  cpu-limit=6000 memory-limit=12228 min-scale=0 max-scale=3 timeout=900s port=8080 \
+  secret-environment-variables.0.key=SEPARATOR_TOKEN \
+  secret-environment-variables.0.value="$SEPARATOR_TOKEN" \
+  deploy=true -o json | , jq -r '"id " + .id + "\nSEPARATOR_URL=https://" + .domain_name + "/"'
+```
+
+Put the printed `SEPARATOR_URL` line and `SEPARATOR=scaleway` into
+`.secrets.separator.env`, and note the id here. Once the container is
+ready, `curl -s -o /dev/null -w '%{http_code}\n' "$SEPARATOR_URL"` prints
+200 (the first request wakes it). After a change to `separator.py`, build
+and push again, then `, scw container container redeploy <id> --profile drum-transcribe`.
+
+**Modal** (app `drum-transcribe-separator`, its token in the Modal secret
+of the same name):
+
+```bash
+set -a; . ./.secrets.separator.env; set +a
+uvx modal setup   # once: links this machine to the Modal account (opens a browser)
+uvx modal secret create drum-transcribe-separator SEPARATOR_TOKEN="$SEPARATOR_TOKEN"
+uvx --with fastapi modal deploy deploy/modal_separator.py
+```
+
+The deploy prints the endpoint,
+`https://<workspace>--drum-transcribe-separator-separate.modal.run`; put
+it, with a `/` at the end, as `SEPARATOR_URL` and `SEPARATOR=modal` into
+`.secrets.separator.env`. Deploying again replaces the app.
+
+**Replicate**: make a token at https://replicate.com/account/api-tokens,
+put it as `REPLICATE_API_TOKEN` into `.secrets.separator.env`, then look
+up the version id:
+
+```bash
+set -a; . ./.secrets.separator.env; set +a
+curl -s -H "Authorization: Bearer $REPLICATE_API_TOKEN" \
+  https://api.replicate.com/v1/models/ryan5453/demucs/versions \
+  | , jq -r '.results[] | .id + "  " + .created_at' | head -3
+```
+
+The id starting with `ff5ad47d` is v1.0.0, whose inputs `split.py`
+sends; put it as `REPLICATE_VERSION` and `SEPARATOR=replicate` into the
+file. A newer version may take other inputs: check its "API" tab before
+moving to it.
+
+**Switching** backends is an edit of `.secrets.separator.env`, the
+secret update above and a redeploy of the web container. Jobs already
+waiting finish on the new backend. The version's pipeline log shows each
+try and "drums and drumless track ready … N s after submitting"; the job
+records keep `created`, `splits[].started` and `stems` for measuring the
+2.5-minute goal.
 
 ## GPU workers
 

@@ -31,13 +31,14 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `GET /player-layouts` | three interactive compact-node proposals, with existing recordings and a portrait preview |
 | `GET /p/<project>[/<version>]` | project page: version tabs, players, scores, feedback; opens `<version>`'s tab (else the first), and switching tabs rewrites the address (`history.replaceState`) |
 | `GET /api/index` | JSON of projects → versions → variants (from `scan_output`) |
-| `POST /api/create` | `{project, version, url, gpu?}` → slugify, start a background job (with `gpu` in the cloud: save the job record first, 503 if that fails); answers the slugs `{project, version}` so the form can open the new tab |
-| `PUT /api/upload?project&version&filename&gpu=1?` | raw file body (no multipart) → job; a body shorter than its Content-Length is refused (400); with `gpu` in the cloud the original is stored in the bucket before the job is accepted; same answer |
+| `POST /api/create` | `{project, version, url, notation?}` → slugify, start a background job (in the cloud always a cloud job: save the job record first, 503 if that fails); answers the slugs `{project, version}` so the form can open the new tab |
+| `PUT /api/upload?project&version&filename&notation=1?` | raw file body (no multipart) → job; a body shorter than its Content-Length is refused (400); in the cloud the original is stored in the bucket before the job is accepted; same answer |
 | `POST /api/unlock` | `{password}` → scrypt check → bypass cookie (see Throttling) |
 | `POST /api/feedback` | set/delete one feedback entry, returns variant's map (gated) |
 | `POST /api/rawbars` | `{project, version, raw}` → flip `keep-raw-bars` flag, re-run here, or for a cloud GPU version start a new generation on a GPU; refused while the version has work or an unsettled rental, and for cloud versions made before job records (gated) |
 | `POST /api/delete` | `{project, version}` → remove the version dir, and in the cloud its bucket objects, inputs and job record (`gate.forget`, else the next cold start re-syncs them); refused while it has work or an unsettled rental (gated) |
-| `POST /api/retry` | `{project, version}` → a failed cloud GPU job starts over (new generation, five more rentals) once its rentals are settled (gated) |
+| `POST /api/retry` | `{project, version}` → a failed cloud job starts over (new generation: three more separation calls, five more rentals) once its rentals are settled (gated) |
+| `POST /api/notation` | `{project, version}` → notation for a version made without it: in the cloud sets the record's `notation` (reopening a finished job; the coordinator rents for it, also while the drumless track is still being made); on the laptop writes the `notation` flag and starts the variants, refused while a job runs. Nothing new if notation was already asked for (gated) |
 | `POST /api/seek` | `{bar}` from the MuseScore plugin → bump seq; same bar twice flips `playing` |
 | `GET /api/seek` | current `{seq, bar, playing}`; pages poll it every 1 s |
 | `GET /api/progress?project=` | per version: `progress.version_progress` (see Live progress); polled every 2 s while a job runs |
@@ -57,8 +58,11 @@ signature so it appears during a running job without reloading the page.
 
 `scan_output` also derives per-version: `error` (why it failed, "" if it
 didn't: a cloud job record's `status`, else the last `ERROR:` line in the
-log's tail), `tracked` (beats.json exists), `progress` (same as
-`/api/progress`), and `irregular`/`raw_bars` — whether `regularize()`
+log's tail), `tracked` (beats.json exists), `notation`
+(`progress.wants_notation`: the record's `notation`; on the laptop the
+`notation` flag file, or any variant's results for versions made before
+notation was optional), `progress` (same as `/api/progress`), and
+`irregular`/`raw_bars` — whether `regularize()`
 would change the raw beat grid (then the meter switch above the score is
 enabled) and whether the `keep-raw-bars` flag file is set. Switching the
 meter option POSTs `/api/rawbars`, which starts `start_rerun_job`: re-runs
@@ -114,7 +118,9 @@ it):
 ## Fetching a new version (ingest.py)
 
 Daemon thread per new version: fetch (by the link's host name: Dallapé or
-yt-dlp for YouTube, gdown for Drive share links, urllib otherwise) → `source.<ext>` → run `python -m drum_transcribe.cli run` per variant
+yt-dlp for YouTube, gdown for Drive share links, urllib otherwise) → `source.<ext>` → `python -m drum_transcribe.cli run --stems-only`
+(the drums and drumless tracks) → if the version's `notation` flag file
+is there (the form's "Also make the drum notation"), `run` per variant
 (adtof first for fast feedback), everything appended to
 `<version>/pipeline.log`. Failures land in the log as `ERROR: …`, and the
 version page shows the reason (`scan_output`'s `error`) with what the
@@ -185,29 +191,44 @@ rebinding (the name is resolved once for the check, again by the fetcher),
 and hops yt-dlp or gdown follow on their own — they only get links to
 YouTube's and Drive's own servers.
 
-The new-version form's "process on a rented cloud GPU" checkbox appears
-only in the cloud web app (`jobs.enabled()`: the job-record key and the
-Vast key are set), ticked by default. Such a job is not a thread:
+The new-version form's "Also make the drum notation" checkbox is off by
+default, on the laptop and in the cloud. In the cloud web app
+(`jobs.enabled()`: the job-record key and the Vast key are set) every new
+version is a cloud job, never a thread (until 2026-11-04 an unticked "process on
+a rented cloud GPU" box started a local job there that couldn't run):
 
 - The request saves a record in the `drum-transcribe-jobs` bucket
-  (`jobs.py`, conditional writes) and wakes the coordinator; an upload's
-  original goes to `sources/<job>/upload.<ext>` first.
+  (`jobs.py`, conditional writes, with `notation` as ticked) and wakes
+  the coordinator; an upload's original goes to
+  `sources/<job>/upload.<ext>` first.
 - The coordinator (`coordinator.py`, one thread, at startup and once a
-  minute) fetches the recording beside the rental (`ingest.prepare`:
-  the same fetchers, each within 15 min) and publishes it as
-  `sources/<job>/source.<ext>`; rents a Vast instance whose onstart runs
-  the worker baked into the GPU image; and copies each variant into
-  `output/` once its `done` marker names the record's generation. A
-  failed rental is replaced, up to five per generation; then the page
-  offers "Try again".
+  minute) fetches the recording (`ingest.prepare`: the same fetchers,
+  each within 15 min) and publishes it as `sources/<job>/source.<ext>`.
+  The drums and drumless tracks come from where `SEPARATOR` says
+  ([gpu-workers.md](gpu-workers.md) §6): a separation service, called
+  once the recording is published, or a rented Vast instance, rented
+  beside the fetch, whose worker uploads them first. They are copied into
+  `output/` as soon as both are in the bucket. With notation, a Vast
+  instance makes the variants (after a service's tracks), and each is
+  copied once its `done` marker names the record's generation. A failed
+  separation call is retried up to three times, a failed rental up to
+  five per generation; then the page says why and offers "Try again".
 - Its stage lines go to the local `pipeline.log`, which the coordinator
   also saves as `<song>/<version>.log` in the job bucket and restores
   after a cold start. The worker's own log arrives as
   `workers/<claim>.log` beside the results.
 
-On the laptop the checkbox is gone: only the cloud web app rents. Submit
-through the cloud form and pull results with `rclone sync`
+Only the cloud web app rents. To process a song on a cloud GPU, submit
+it through the cloud form and pull the results with `rclone sync`
 ([gpu-workers.md](gpu-workers.md) §3).
+
+A version without notation shows no notation pieces at all: no
+sonification rows (desktop), no pipeline choices or arrows in the track
+picker (`track-layout.js` hides a choice whose piece is absent), no
+pipeline pads or Files groups (phones), and no meter switch. Its score
+area holds a **Make the drum notation** checkbox instead; ticking it
+POSTs `/api/notation` and reloads the page, which then shows the
+notation's progress bars.
 
 ## Front-end notes
 
@@ -351,15 +372,19 @@ it, see below).
 ## Live progress (progress.py)
 
 Every stage line in `pipeline.log` is `== what == <UTC time>`
-(`ingest.marker`; `stage` in vast-worker.sh). For a cloud GPU version
-the record replaces the job thread: its state gives running/failed/none,
+(`ingest.marker`; `stage` in vast-worker.sh). Only the tasks a version
+makes are listed: without notation just `src` and `drums` (with
+`drumless`). For a cloud version the record replaces the job thread: its state gives running/failed/none,
 its `done` list which variants are ready, its `status` the cloud GPU
 bar's text while waiting (checking a previous rental, the daily limit,
 no affordable offer), and the current worker's log is read after the
 web app's own. `version_progress` takes
 the current job's part of the log (after the last `all pipelines
 finished`/`ERROR:`), maps each marker to a task (`src`, `gpu`, `drums`,
-`adtof`, `mdx23c`, `fused`) and step via `STEPS`, and estimates:
+`adtof`, `mdx23c`, `fused`) and step via `STEPS`: the web app's own
+lines (a separation service's call included) to `src`, `gpu` or
+`drums`, the `run --stems-only` run (`running pipeline: stems`) to
+`drums`, each variant's run to that variant. It estimates:
 
 - **Expected step time** = fixed + per-song-second, CPU or GPU column,
   measured 2026-09-22 on atom (60 s clip: Demucs 0.34×, MDX23C 6.5×

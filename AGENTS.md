@@ -29,6 +29,7 @@ progress, completion and user acceptance.
 ```bash
 uv sync                                   # CC sandbox: CC=$(readlink -f $(which gcc)) uv sync
 uv run drum-transcribe run SONG.mp3 --variant adtof|mdx23c|fused -o output/PROJECT/VERSION
+uv run drum-transcribe run SONG.mp3 --stems-only -o output/PROJECT/VERSION   # drums + drumless only
 uv run drum-transcribe serve output --port 8765   # must run OUTSIDE the CC sandbox (see below)
 ```
 
@@ -64,14 +65,16 @@ Restart it after editing `serve.py`/`ingest.py`: `systemctl --user restart drum-
 | `serve.py` | web app: pages, API, score feedback |
 | `gate.py` | cloud webapp gate: creation throttle, password unlock, bypass cookie (edits need it too); results-bucket helpers |
 | `jobs.py` | trusted cloud GPU job records in the `drum-transcribe-jobs` bucket (conditional writes) |
-| `coordinator.py` | the cloud web app's one rental owner: reconciles records with Vast and the bucket each minute (gpu-workers.md, gpu-resilience-handoff.md) |
+| `coordinator.py` | the cloud web app's one rental owner: reconciles records with Vast and the bucket each minute; calls the separation service (gpu-workers.md, gpu-resilience-handoff.md) |
+| `split.py` | the web app's side of the `scaleway`/`modal`/`replicate` separation backends (`SEPARATOR`; service in `deploy/separator.py`, gpu-workers.md §6) |
 | `vast.py` | Vast.ai REST calls, failures split into Rejected / Uncertain |
 | `atomic.py` | temp-file-and-rename writes for cached results |
 
 ## Data layout
 
-`output/<project>/<version>/` holds `source.*`, `beats_raw.json` (tracker
-output), `beats.json` (effective grid: barlines repaired unless a
+`output/<project>/<version>/` holds `source.*`, `notation` (laptop flag
+file: make the notation too; cloud versions keep this in their job
+record), `beats_raw.json` (tracker output), `beats.json` (effective grid: barlines repaired unless a
 `keep-raw-bars` flag file is present), `pipeline.log`,
 `stems/htdemucs/source/{drums,no_drums}.flac` (no_drums = without-drums
 accompaniment) with Opus copies `.ogg` for playback and a `done` marker,

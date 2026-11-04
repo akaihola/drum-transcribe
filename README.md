@@ -1,9 +1,14 @@
 # drum-transcribe
 
-Turns a music recording into drum sheet music, automatically. Every
-intermediate result is saved so mistakes can be found, heard, and fixed.
+Turns a music recording into the same song without drums, to play along
+with on your own kit, and, when you ask for it, into drum sheet music,
+automatically. Every intermediate result is saved so mistakes can be
+found, heard, and fixed.
 
 ## What it does, step by step
+
+Step 1 always runs, and its two tracks are ready first. Steps 2–6 make the
+notation and run only when you ask for it.
 
 1. **Isolate the drums.** A neural network ([Demucs][demucs]) separates the drum kit
    from the rest of the music, producing a "drums stem" — the same recording
@@ -72,10 +77,13 @@ link or a direct audio link (Google Drive links only work on the laptop,
 and so do links to your own machines at home — the cloud site fetches only
 links that anyone on the internet could open). YouTube turns away the
 cloud site's own requests, so there the sound of a YouTube link comes
-through [Dallapé](https://dallape.vempai.men), Antti's YouTube audio app. New pieces there are
-processed on a rented cloud graphics card ("process on a rented cloud
-GPU", ticked by default). Files uploaded to the cloud site can be at most
-100 MB.
+through [Dallapé](https://dallape.vempai.men), Antti's YouTube audio app. There the drums stem
+and the track without drums are made first and become playable as soon
+as they are ready, aiming at about two minutes after submitting; the
+site's settings choose where they are made (a separation service in the
+cloud, or a rented graphics card). The drum notation is made only on
+request, on a rented cloud graphics card, which takes about 5–20 minutes
+more. Files uploaded to the cloud site can be at most 100 MB.
 
 You don't need to keep the page open while it processes. The cloud site
 sleeps when nobody uses it: it keeps working for about a quarter of an
@@ -116,8 +124,17 @@ new version instead, on the "+ add a version" tab.
 
 **Main page**: your projects, plus a form to transcribe a new piece — upload
 a sound or video file, or paste a public link (YouTube, a Google Drive share
-link, or a direct URL). Submitting creates the project page and starts all
-pipelines in the background; the project page shows their progress live.
+link, or a direct URL). Submitting creates the project page and starts
+making the drums stem and the track without drums in the background; the
+project page shows the progress live. Tick **Also make the drum
+notation** to get the sheet music too. It takes much longer: minutes on
+the cloud site, up to about ten times the song's length on the laptop.
+You can also ask for it later: a version made without notation has a
+**Make the drum notation** box where its score would be, and ticking it
+starts the notation (on the cloud site this needs the password, like
+other changes). Without notation, a version shows only the original, the
+drums stem and the track without drums, with no empty players or
+progress bars for notation it isn't making.
 
 **Project page**: one piece, with every uploaded/linked version of it (say,
 the backing track and the album recording) in its own tab. Each tab has its
@@ -163,9 +180,10 @@ submitted, the new version's tab opens. Per version:
 - a **progress bar** in place of anything not ready yet, saying what is
   being done and roughly how long is left; a hatched, empty bar is waiting
   its turn. Point at a bar to see the estimated percentage — an estimate
-  from how long each step usually takes, not an exact measurement. With
-  the cloud GPU option, an extra bar at the top shows the rented machine
-  starting up (usually 2–10 minutes), or what it waits for, such as
+  from how long each step usually takes, not an exact measurement. When
+  a rented cloud graphics card does the work, an extra bar at the top
+  shows the machine starting up (usually 2–10 minutes), or what it waits
+  for, such as
   "trying another machine (attempt 2 of 5)". Results swap in by
   themselves as they finish, without reloading. The **pipeline log** is behind the gear
   button (top right);
