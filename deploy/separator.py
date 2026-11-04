@@ -8,10 +8,11 @@ instance. POST with "Authorization: Bearer $SEPARATOR_TOKEN" and the JSON
 {"source": link to fetch the recording, "drums": upload link,
 "no_drums": upload link, "beats": upload link (optional)}. It runs Demucs
 with the project's options (htdemucs, two stems, the drumless track as
-the sum of the rest), encodes both tracks as Opus with ffmpeg and uploads
-them. Then beat_this finds the beats and barlines (the practice player's
-bars, loop and click) and, given a "beats" link, uploads them as the
-project's beats_raw.json. It answers {"seconds": N} once all is up. A
+the sum of the rest). Given a "beats" link, beat_this then finds the beats
+and barlines (the practice player's bars, loop and click) and uploads them
+as the project's beats_raw.json, first: a failure there only leaves the
+song without them. Then it encodes both tracks as Opus with ffmpeg and
+uploads them. It answers {"seconds": N} once all is up. A
 failure answers 500 with what went wrong. One song at a time per
 instance; health checks (GET) are answered meanwhile.
 
@@ -64,14 +65,19 @@ def separate(links: dict) -> dict:
         _run([sys.executable, "-m", "demucs.separate", "--two-stems", "drums",
               "--other-method", "add", "-n", "htdemucs", "-o", tmp, str(src)],
              env=os.environ | {"OMP_NUM_THREADS": str(_cpus())})
+        # the beat grid goes up before the tracks: the web app takes a job
+        # as finished once the tracks are there, and never looks again
+        if "beats" in links:
+            try:
+                _put(links["beats"], json.dumps(beats(src, Path(tmp))).encode(), "application/json")
+            except Exception as e:  # noqa: BLE001 - no grid, but the tracks still count
+                print(f"no beat grid: {e!r}", file=sys.stderr, flush=True)
         for name in ("drums", "no_drums"):
             ogg = Path(tmp) / f"{name}.ogg"
             # 48 kHz, ~110 kbps a channel: the project's own Opus copies
             _run(["ffmpeg", "-v", "error", "-y", "-i", f"{tmp}/htdemucs/source/{name}.wav",
                   "-ar", "48000", "-c:a", "libopus", "-b:a", "220k", str(ogg)])
             _put(links[name], ogg.read_bytes(), "audio/ogg")
-        if "beats" in links:
-            _put(links["beats"], json.dumps(beats(src, Path(tmp))).encode(), "application/json")
     return {"seconds": round(time.monotonic() - started, 1)}
 
 

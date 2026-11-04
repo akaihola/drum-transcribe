@@ -290,9 +290,12 @@ class _Job:
             _seen[o["Key"]] = o["ETag"]
         raw, grid = self.vdir / "beats_raw.json", self.vdir / "beats.json"
         if raw.exists() and not grid.exists():  # a separation service sends only the raw grid
-            g = BeatGrid.load(raw)
-            (g if rec["raw_bars"] else regularize(g)).save(grid)
-            gate.keep(grid, self.vdir.parent.parent)
+            try:
+                g = BeatGrid.load(raw)
+                (g if rec["raw_bars"] else regularize(g)).save(grid)
+                gate.keep(grid, self.vdir.parent.parent)
+            except (ValueError, KeyError) as e:  # no beats found: no bars on the phone
+                self.log(f"   no beat grid: {e!r}")
         tracks = stems and not rec["stems"]
         finished = (stems or rec["stems"]) and (
             not rec["notation"] or set(done) >= set(rec["variants"]))
@@ -567,8 +570,10 @@ class _Job:
                   + [("GET", p, prefix + p) for p in ("beats_raw.json", *(
                       p for p in each if p.endswith(("/onsets.json", "/done"))))]
                   + [("PUT", p, prefix + p) for p in (
-                      *(() if rec["stems"] else STEMS),
-                      *(SHARED if each or not rec["stems"] else ()), *each,
+                      # the beat grids first: the worker uploads in this order, and
+                      # a job counts as finished once the tracks are in
+                      *(SHARED if each or not rec["stems"] else ()),
+                      *(() if rec["stems"] else STEMS), *each,
                       f"workers/{a['claim']}.log")])
         key = f"sources/{rec['job']}/{a['claim']}.links"
         s3.put_object(Bucket=bucket, Key=key, Body="".join(

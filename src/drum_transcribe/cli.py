@@ -140,7 +140,10 @@ def run_pipeline(args: argparse.Namespace) -> int:
     if args.stems_only:  # the beat grid too: the practice player's bars, loop and click
         print(marker("separating drums stem (Demucs htdemucs)"), flush=True)
         print(f"   {separate_drums(source, song_dir)}")
-        _beat_grid(source, song_dir, args.force)
+        try:
+            _beat_grid(source, song_dir, args.force)
+        except Exception as e:  # noqa: BLE001 - no grid, but the tracks are made
+            print(f"   no beat grid: {e!r}", flush=True)
         return 0
 
     from .audition import write_audition_midi
