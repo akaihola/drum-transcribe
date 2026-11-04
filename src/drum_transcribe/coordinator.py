@@ -42,7 +42,7 @@ from . import gate, ingest, jobs, split, vast
 from .beats import BeatGrid, regularize
 from .ingest import AUDIO_EXTS, marker
 
-IMAGE = "ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04"  # the stems-first worker
+IMAGE = "ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04b"  # stems-first, with the beat grid
 LABEL = "drum-transcribe/"  # every rental is <LABEL><job>/<claim>; others aren't ours
 TRIES = 5                   # rentals per generation
 DAILY = 30                  # rentals per UTC day, all songs together

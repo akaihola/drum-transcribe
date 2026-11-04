@@ -39,8 +39,9 @@ restarts:
 `deploy/Dockerfile.gpu` → `ghcr.io/akaihola/drum-transcribe-gpu`
 (public, so Vast hosts pull anonymously with no rate limits; tags:
 `2026-10-06`, `latest`, the only ones since 2026-10-15; ~8 GB
-compressed; `2026-11-04`, the stems-first worker, once Antti has built
-it). Since 2026-09-25 `latest` also contains MuseScore for the
+compressed; `2026-11-04b`, the stems-first worker whose drumless-only
+run also tracks the beats, once Antti has built it; `2026-11-04`, the
+same without the beats, is not needed). Since 2026-09-25 `latest` also contains MuseScore for the
 .mscz export (see [notation-musescore.md](notation-musescore.md)).
 
 Design decisions, each of which broke something before it was made:
@@ -79,7 +80,7 @@ cp -al .cache/torch .cache/hf .build-ctx-gpu/.cache/
 cp -al .models src .build-ctx-gpu/
 cp deploy/Dockerfile.gpu deploy/vast-worker.sh .build-ctx-gpu/deploy/
 cp pyproject.toml .build-ctx-gpu/
-TAG=2026-11-04  # must match coordinator.IMAGE
+TAG=2026-11-04b  # must match coordinator.IMAGE
 podman build -f .build-ctx-gpu/deploy/Dockerfile.gpu \
   -t ghcr.io/akaihola/drum-transcribe-gpu:$TAG \
   -t ghcr.io/akaihola/drum-transcribe-gpu:latest .build-ctx-gpu
@@ -93,7 +94,7 @@ can contain your network's location. Before using the rebuilt image, check
 that this prints nothing:
 
 ```bash
-podman run --rm --entrypoint find ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04 /app -name '.wrangler*'
+podman run --rm --entrypoint find ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04b /app -name '.wrangler*'
 ```
 
 Pushing needs `podman login ghcr.io -u akaihola` with a *classic* GitHub
