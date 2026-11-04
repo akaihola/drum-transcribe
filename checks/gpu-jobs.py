@@ -1,7 +1,7 @@
 """Mocked checks of the cloud GPU job state machine: coordinator.py,
-jobs.py and the web app's job requests (serve.py), against fake buckets
-that do S3's conditional writes and a fake Vast.ai with injectable
-failures.
+jobs.py, split.py and the web app's job requests (serve.py), against fake
+buckets that do S3's conditional writes, a fake Vast.ai with injectable
+failures, and fake separation services and Replicate API on localhost.
 
     uv run --with boto3 python checks/gpu-jobs.py
 
@@ -10,25 +10,28 @@ finishes. What only real rentals can show (Vast's timings, the worker on a
 host) is in gpu-resilience-handoff.md, "Verifying the implementation".
 """
 
+import contextlib
 import hashlib
 import http.client
 import io
 import json
 import os
 import socket
+import subprocess
 import tempfile
 import threading
 import time
 import types
 from functools import partial
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlparse
 
 from botocore.exceptions import ClientError  # ty: ignore[unresolved-import]
 
 os.environ.update(VAST_API_KEY="v", JOBS_ACCESS_KEY="j", JOBS_SECRET_KEY="j",
-                  S3_ACCESS_KEY="w", S3_SECRET_KEY="w")
+                  S3_ACCESS_KEY="w", S3_SECRET_KEY="w", SEPARATOR_TOKEN="t",
+                  REPLICATE_API_TOKEN="r", REPLICATE_VERSION="ff5ad47d")
 os.environ.pop("CREATE_PASSWORDS", None)
 
 from drum_transcribe import (
@@ -38,6 +41,7 @@ from drum_transcribe import (
     jobs,
     progress,
     serve,
+    split,
     vast,
 )
 
@@ -187,8 +191,9 @@ class Vast:
 
 
 class World:
-    def __init__(self):
+    def __init__(self, separator="vast"):
         self.clock = types.SimpleNamespace(now=T0)
+        patch(coordinator, SEPARATOR=separator)
         self.s3, self.vast = S3(), Vast(self.clock)
         self.root = Path(tempfile.mkdtemp())
         self.storage(self.s3)
@@ -198,7 +203,8 @@ class World:
         patch(coordinator, wake=lambda: None, time=types.SimpleNamespace(
             time=lambda: self.clock.now, strftime=time.strftime, gmtime=time.gmtime))
         for state in (coordinator._absent, coordinator._preparing, coordinator._prep_failed,
-                      coordinator._seen, coordinator._pushed):
+                      coordinator._seen, coordinator._pushed, coordinator._splitting,
+                      coordinator._split_failed):
             state.clear()
         patch(ingest, prepare=self.prepare)
         self.bad_inputs = set()
@@ -220,8 +226,8 @@ class World:
             raise RuntimeError("video unavailable")
         self.s3.objs["results", f"sources/{rec['job']}/source.mp3"] = b"audio"
 
-    def submit(self, version="v1", url="https://example.com/a.mp3"):
-        jobs.save(jobs.new(SONG, version, url=url), None)
+    def submit(self, version="v1", url="https://example.com/a.mp3", notation=True):
+        jobs.save(jobs.new(SONG, version, url=url, notation=notation), None)
 
     def rec(self, version="v1") -> dict:
         rec, _ = jobs.load(SONG, version)
@@ -231,13 +237,19 @@ class World:
     def tick(self, minutes=1.0, passes=1):
         for _ in range(passes):
             self.clock.now += minutes * 60
-            coordinator.reconcile(self.root)
-            for t in list(coordinator._preparing.values()):
+            self.soon = coordinator.reconcile(self.root)
+            for t in [*coordinator._preparing.values(), *coordinator._splitting.values()]:
                 t.join()
+
+    def stems_up(self, version="v1"):
+        """The two tracks arrive (a worker's or a service's upload)."""
+        for k in coordinator.STEMS:
+            self.s3.objs["results", f"{SONG}/{version}/{k}"] = b"ogg"
 
     def worker_done(self, variants, gen=1, version="v1", claim=None):
         """What a worker leaves in the results bucket."""
         prefix = f"{SONG}/{version}/"
+        self.stems_up(version)
         self.s3.objs["results", prefix + "source.mp3"] = b"audio"
         for v in variants:
             self.s3.objs["results", f"{prefix}{v}/events.json"] = json.dumps(
@@ -300,7 +312,7 @@ def check_hosts_hold_links_not_the_key():
         a, prefix = attempt(rec), f"{SONG}/{env['VERSION']}/"
         lines = [line.split() for line in w.s3.objs[
             "results", f"sources/{rec['job']}/{a['claim']}.links"].decode().splitlines()]
-        allowed = {*coordinator.SHARED, f"workers/{a['claim']}.log",
+        allowed = {*coordinator.STEMS, *coordinator.SHARED, f"workers/{a['claim']}.log",
                    *(f"{v}/{f}" for v in rec["variants"] for f in coordinator.RESULTS)}
         for method, path, link in lines:
             u = urlparse(link)
@@ -348,8 +360,9 @@ def check_five_rentals_then_failed_and_caps_survive_restart():
     rec = w.rec()
     assert len(w.vast.created) == 5, len(w.vast.created)
     assert rec["state"] == "failed", rec["state"]
-    assert [a["type"] for a in rec["attempts"]] == ["bid"] * 4 + ["fixed"]
-    assert w.vast.created[-1][1]["price"] is None  # fixed price: no bid
+    # every rental at the fixed price: never outbid
+    assert all(payload["price"] is None for _, payload in w.vast.created)
+    assert all(q["type"] == "on-demand" for q in w.vast.queries)
     assert not w.live() and not w.vast.guard_jobs
     w2 = World()  # restart: nothing in memory, same storage
     w2.storage(w.s3)
@@ -532,6 +545,279 @@ def check_progress_reads_the_record():
     assert progress.version_progress(vdir, False, rec)["job"] == "failed"
 
 
+# ---- the drums and drumless tracks first ---------------------------------
+
+def puts_granted(w, rec):
+    a = attempt(rec)
+    text = w.s3.objs["results", f"sources/{rec['job']}/{a['claim']}.links"].decode()
+    return {line.split()[1] for line in text.splitlines() if line.startswith("PUT ")}
+
+
+def check_stems_before_notation():
+    """A rented GPU's tracks are copied as soon as they land, long before
+    any variant; while they may land any moment, passes come often."""
+    w = World()
+    w.submit()
+    w.tick()
+    rec = w.rec()
+    assert w.vast.created[0][1]["env"]["VARIANTS"] == "adtof mdx23c fused"
+    assert set(coordinator.STEMS) <= puts_granted(w, rec)
+    w.vast.run(attempt(rec)["instance"])
+    w.tick()
+    assert w.soon, "no quick look while the tracks may land any moment"
+    w.stems_up()
+    w.tick(minutes=10 / 60)
+    rec, vdir = w.rec(), w.root / SONG / "v1"
+    assert rec["stems"] and rec["state"] == "open" and not rec["done"] and not w.soon
+    assert progress.playback_stem(vdir, "no_drums") and progress.playback_stem(vdir, "drums")
+    tasks = progress.version_progress(vdir, False, rec)["tasks"]
+    assert "drums" not in tasks and "drumless" not in tasks and "adtof" in tasks, tasks
+    assert "drums and drumless track ready" in (vdir / "pipeline.log").read_text()
+    w.worker_done(rec["variants"])
+    w.tick()
+    assert w.rec()["state"] == "done" and len(w.vast.created) == 1
+
+
+class FakeService(BaseHTTPRequestHandler):
+    """deploy/separator.py's contract: records each call, "uploads" both
+    tracks into the fake bucket through their links, or fails as told;
+    with ``redirect``, answers like Modal past 150 s (303, then the result)."""
+
+    def do_POST(self):
+        srv = self.server
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        srv.calls.append((self.headers["Authorization"], body))
+        if srv.fail:
+            srv.fail -= 1
+            return self.answer(500, {"error": "out of memory"})
+        for name in ("drums", "no_drums"):
+            srv.world.s3.objs["results", urlparse(body[name]).path.removeprefix("/results/")] = b"ogg"
+        if srv.redirect:
+            self.send_response(303)
+            self.send_header("Location", "/result?call=1")
+            self.end_headers()
+            return
+        self.answer(200, {"seconds": 70})
+
+    def do_GET(self):  # Modal's result link
+        self.answer(200, {"seconds": 70})
+
+    def answer(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+@contextlib.contextmanager
+def service(w, fail=0, redirect=False):
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeService)
+    httpd.world, httpd.calls, httpd.fail, httpd.redirect = w, [], fail, redirect
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    os.environ["SEPARATOR_URL"] = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    try:
+        yield httpd.calls
+    finally:
+        httpd.shutdown()
+
+
+def check_notation_off_rents_nothing_for_notation():
+    # the rented GPU separating: one rental, allowed only the two tracks
+    w = World()
+    w.submit(notation=False)
+    w.tick()
+    rec, vdir = w.rec(), w.root / SONG / "v1"
+    a = attempt(rec)
+    assert w.vast.created[0][1]["env"]["VARIANTS"] == ""
+    assert puts_granted(w, rec) == {*coordinator.STEMS, f"workers/{a['claim']}.log"}
+    tasks = progress.version_progress(vdir, False, rec)["tasks"]
+    assert not set(tasks) & set(ingest.VARIANTS), tasks  # no bars for notation
+    w.vast.run(a["instance"])
+    w.stems_up()
+    w.tick(passes=3)
+    rec = w.rec()
+    assert rec["state"] == "done" and len(w.vast.created) == 1 and not w.live()
+    assert not progress.version_progress(vdir, False, rec)["tasks"]
+    # a separation service: no rental at all
+    w = World("scaleway")
+    with service(w) as calls:
+        w.submit(notation=False)
+        w.tick(passes=3)
+    rec = w.rec()
+    assert len(calls) == 1 and not w.vast.created and rec["state"] == "done", rec
+    auth, body = calls[0]
+    assert auth == "Bearer t" and set(body) == {"source", "drums", "no_drums"}
+    assert body["source"].startswith(f"https://s3.test/results/{rec['source']}?op=get_object")
+    assert f"/{SONG}/v1/{coordinator.STEMS[1]}?op=put_object" in body["no_drums"]
+    assert serve.scan_output(w.root)["projects"][0]["versions"][0]["notation"] is False
+
+
+def check_notation_ticked_later_runs_once():
+    w = World("scaleway")
+    port = server(w)
+    with service(w) as calls:
+        w.submit(notation=False)
+        w.tick(passes=3)
+        assert w.rec()["state"] == "done" and not w.vast.created
+        for _ in range(2):  # a double click
+            status, d = post(port, "/api/notation", {"project": SONG, "version": "v1"})
+            assert status == 200, d
+        rec = w.rec()
+        assert rec["notation"] and rec["state"] == "open"
+        w.tick()
+        assert len(w.vast.created) == 1 and len(calls) == 1  # the tracks aren't made again
+        rec = w.rec()
+        assert w.vast.created[0][1]["env"]["VARIANTS"] == "adtof mdx23c fused"
+        assert not set(coordinator.STEMS) & puts_granted(w, rec)  # its tracks stay
+        a = attempt(rec)
+        w.vast.run(a["instance"])
+        w.worker_done(rec["variants"], claim=a["claim"])
+        w.tick(passes=3)
+        assert w.rec()["state"] == "done" and not jobs.unsettled(w.rec())
+        status, _ = post(port, "/api/notation", {"project": SONG, "version": "v1"})
+        w.tick(passes=2)
+        assert status == 200 and len(w.vast.created) == 1
+    # ticked while a rented GPU makes only the tracks: one more rental after it
+    w = World()
+    port = server(w)
+    w.submit(notation=False)
+    w.tick()
+    first = attempt(w.rec())
+    assert post(port, "/api/notation", {"project": SONG, "version": "v1"})[0] == 200
+    w.vast.run(first["instance"])
+    w.stems_up()
+    w.tick()
+    assert len(w.vast.created) == 1 and w.rec()["state"] == "open"  # it may finish
+    w.s3.objs["results", f"{SONG}/v1/workers/{first['claim']}.log"] = b"all variants uploaded\n"
+    w.vast.rows.pop(first["instance"])  # the worker deleted itself
+    w.tick(passes=3)
+    assert len(w.vast.created) == 2
+    assert w.vast.created[1][1]["env"]["VARIANTS"] == "adtof mdx23c fused"
+
+
+def check_modal_redirect_followed():
+    w = World("modal")
+    with service(w, redirect=True) as calls:
+        w.submit(notation=False)
+        w.tick(passes=3)
+    assert len(calls) == 1 and w.rec()["state"] == "done"
+
+
+def check_split_retries_then_readable_failure():
+    w = World("scaleway")
+    with service(w, fail=2) as calls:
+        w.submit(notation=False)
+        w.tick(passes=6)
+    rec, log = w.rec(), (w.root / SONG / "v1" / "pipeline.log").read_text()
+    assert len(calls) == 3 and rec["state"] == "done" and len(rec["splits"]) == 3
+    assert log.count("the separation failed: ") == 2 and "out of memory" in log
+    assert "scaleway made the tracks in" in log and "s after submitting" in log
+    w = World("scaleway")
+    with service(w, fail=99) as calls:
+        w.submit(notation=False)
+        w.tick(passes=6)
+    rec = w.rec()
+    assert len(calls) == coordinator.SPLIT_TRIES and rec["state"] == "failed"
+    assert rec["status"].startswith("could not make the drumless track on scaleway"), rec
+    assert "out of memory" in rec["status"] and not w.vast.created
+    # restarts during the calls: the record still counts them; Try again
+    # starts a new round
+    w = World("scaleway")
+    port = server(w)
+    w.submit(notation=False)
+    rec, etag = jobs.load(SONG, "v1")
+    rec["splits"] = [{"generation": 1, "backend": "scaleway", "started": T0}] * 3
+    jobs.save(rec, etag)
+    with service(w) as calls:
+        w.tick(passes=3)
+        assert not calls and "restarted" in w.rec()["status"], w.rec()
+        assert post(port, "/api/retry", {"project": SONG, "version": "v1"})[0] == 200
+        w.tick(passes=2)
+    assert len(calls) == 1 and w.rec()["state"] == "done"
+
+
+class FakeReplicate(BaseHTTPRequestHandler):
+    """Replicate's API for ryan5453/demucs: a prediction that is starting,
+    then processing, then done; its output files; and the bucket's
+    upload links."""
+
+    def do_POST(self):
+        srv = self.server
+        srv.created.append((self.headers["Authorization"], self.headers.get("Prefer"),
+                            json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+        self.answer({"status": "starting", "urls": {"get": f"{srv.url}/v1/predictions/p1"}})
+
+    def do_GET(self):
+        srv = self.server
+        assert self.headers["Authorization"] == "Bearer r", "unauthenticated read"
+        if self.path.startswith("/out/"):
+            body = srv.flac.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        srv.polls += 1
+        if srv.polls < 2:
+            return self.answer({"status": "processing",
+                                "urls": {"get": f"{srv.url}{self.path}"}})
+        if srv.outcome == "failed":
+            return self.answer({"status": "failed", "error": "CUDA out of memory"})
+        self.answer({"status": "succeeded", "output": {
+            n: f"{srv.url}/out/{n}.flac" for n in ("drums", "no_drums")}})
+
+    def do_PUT(self):
+        self.server.puts[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
+        self.answer({})
+
+    def answer(self, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+def check_replicate_call_path():
+    """Our side of Replicate: the pinned version and the project's options,
+    polling, authenticated downloads, Opus made with ffmpeg, both uploads."""
+    tmp = Path(tempfile.mkdtemp())
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeReplicate)
+    httpd.url = f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.flac, httpd.created, httpd.polls, httpd.puts = tmp / "out.flac", [], 0, {}
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=1",
+                    "-ac", "2", "-ar", "44100", str(httpd.flac)], check=True)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    patch(split, REPLICATE=f"{httpd.url}/v1/predictions",
+          time=types.SimpleNamespace(monotonic=time.monotonic, sleep=lambda _: None))
+    try:
+        for outcome in ("succeeded", "failed"):
+            httpd.outcome, httpd.polls = outcome, 0
+            try:
+                split.run("replicate", "https://s3.test/source.mp3",
+                          {n: f"{httpd.url}/put/{n}.ogg" for n in ("drums", "no_drums")})
+                assert outcome == "succeeded", "a failed prediction passed"
+            except RuntimeError as e:
+                assert outcome == "failed" and "CUDA out of memory" in str(e), e
+    finally:
+        httpd.shutdown()
+        patch(split, time=time)
+    auth, prefer, body = httpd.created[0]
+    assert auth == "Bearer r" and prefer == "wait=60"
+    assert body == {"version": "ff5ad47d", "input": {
+        "audio": "https://s3.test/source.mp3", "isolate_stem": "drums", "format": "flac"}}
+    assert set(httpd.puts) == {"/put/drums.ogg", "/put/no_drums.ogg"}
+    assert all(b[:4] == b"OggS" and b"OpusHead" in b[:64] for b in httpd.puts.values())
+
+
 # ---- the web app's requests ----------------------------------------------
 
 def server(w):
@@ -551,10 +837,10 @@ def check_requests():
     w = World()
     port = server(w)
     status, _ = post(port, "/api/create", {"project": SONG, "version": "v1",
-                                           "url": "https://example.com/a.mp3", "gpu": True})
+                                           "url": "https://example.com/a.mp3", "notation": True})
     assert status == 200 and w.rec()["url"] == "https://example.com/a.mp3"
     status, d = post(port, "/api/create", {"project": SONG, "version": "v1",
-                                           "url": "https://example.com/b.mp3", "gpu": True})
+                                           "url": "https://example.com/b.mp3"})
     assert status == 400, d
     for path, body in (("/api/rawbars", {"raw": True}), ("/api/delete", {}),
                        ("/api/retry", {})):
@@ -594,10 +880,10 @@ def check_requests():
     assert " 400 " in reply.split("\r\n")[0], reply
     assert jobs.load(SONG, "cut") == (None, None) and not (w.root / SONG / "cut").exists()
     c = http.client.HTTPConnection("127.0.0.1", port)
-    c.request("PUT", "/api/upload?project=song&version=up&filename=a.mp3&gpu=1", b"x" * 1000)
+    c.request("PUT", "/api/upload?project=song&version=up&filename=a.mp3", b"x" * 1000)
     assert c.getresponse().status == 200
-    rec = w.rec("up")
-    assert w.s3.objs["results", rec["upload"]] == b"x" * 1000
+    rec = w.rec("up")  # the cloud site makes every job a cloud job
+    assert w.s3.objs["results", rec["upload"]] == b"x" * 1000 and not rec["notation"]
 
 
 def main():
