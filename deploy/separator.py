@@ -2,13 +2,15 @@
 for the cloud web app's `scaleway` and `modal` backends
 (src/drum_transcribe/split.py, docs/operations.md).
 
-POST with "Authorization: Bearer $SEPARATOR_TOKEN" and the JSON
+Behind the platform's own access check (a private Scaleway container, a
+Modal endpoint with proxy auth), so strangers can't even start an
+instance. POST with "Authorization: Bearer $SEPARATOR_TOKEN" and the JSON
 {"source": link to fetch the recording, "drums": upload link,
 "no_drums": upload link}. It runs Demucs with the project's options
 (htdemucs, two stems, the drumless track as the sum of the rest), encodes
 both tracks as Opus with ffmpeg, uploads them and answers {"seconds": N}
 once both are up. A failure answers 500 with what went wrong. One song at
-a time per instance.
+a time per instance; health checks (GET) are answered meanwhile.
 
 Standalone on purpose: its image holds torch, demucs and ffmpeg, none of
 the notation software.
@@ -22,21 +24,32 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+MAX_BODY = 64 * 1024  # three links: a few kB
+_ONE = threading.Lock()  # one separation at a time: each takes the instance's processors
+
+
+def authorized(header: str) -> bool:
+    token = os.environ.get("SEPARATOR_TOKEN", "")
+    return bool(token) and hmac.compare_digest(header.encode(), f"Bearer {token}".encode())
 
 
 def handle(authorization: str, body: bytes) -> tuple[int, dict]:
     """(HTTP status, answer) for one request, the same on Scaleway and Modal."""
-    if not hmac.compare_digest(authorization.encode(),
-                               f"Bearer {os.environ['SEPARATOR_TOKEN']}".encode()):
+    if not authorized(authorization):
         return 401, {"error": "wrong token"}
-    try:
-        return 200, separate(json.loads(body))
-    except Exception as e:  # noqa: BLE001 - the caller logs it and tries again
-        return 500, {"error": str(e)[-500:] or repr(e)}
+    if len(body) > MAX_BODY:
+        return 413, {"error": "request too large"}
+    with _ONE:
+        try:
+            return 200, separate(json.loads(body))
+        except Exception as e:  # noqa: BLE001 - the caller logs it and tries again
+            return 500, {"error": str(e)[-500:] or repr(e)}
 
 
 def separate(links: dict) -> dict:
@@ -77,14 +90,21 @@ def _cpus() -> int:
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 60  # s a client may take to send its request: none hogs a thread
+
     def do_GET(self):  # a health check, or a wake-up call
         self.send_response(200)
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_POST(self):
-        status, answer = handle(self.headers.get("Authorization", ""),
-                                self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        auth, length = self.headers.get("Authorization", ""), int(self.headers.get("Content-Length", 0))
+        if not authorized(auth) or length > MAX_BODY:  # refused before its body is read
+            self.close_connection = True
+            return self.answer(413 if authorized(auth) else 401, {"error": "refused"})
+        self.answer(*handle(auth, self.rfile.read(length)))
+
+    def answer(self, status: int, answer: dict) -> None:
         body = json.dumps(answer).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -94,6 +114,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    os.environ["SEPARATOR_TOKEN"]  # refuse to start without one
+    if not os.environ.get("SEPARATOR_TOKEN"):
+        raise SystemExit("SEPARATOR_TOKEN is not set")
     print(f"separator: {_cpus()} processors, port {os.environ.get('PORT', '8080')}", flush=True)
-    HTTPServer(("", int(os.environ.get("PORT", "8080"))), Handler).serve_forever()
+    ThreadingHTTPServer(("", int(os.environ.get("PORT", "8080"))), Handler).serve_forever()

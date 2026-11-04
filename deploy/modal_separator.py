@@ -1,6 +1,8 @@
 """The separation service (separator.py) as a Modal web endpoint on a T4
 graphics card: the cloud web app's `modal` backend. Same request, same
-answer; deploy steps in docs/operations.md:
+answer, plus Modal's proxy auth: a request without the Modal-Key and
+Modal-Secret headers is refused before a container starts. Deploy steps in
+docs/operations.md:
 
     uvx --with fastapi modal deploy deploy/modal_separator.py
 
@@ -25,7 +27,7 @@ app = modal.App("drum-transcribe-separator", image=image)
 
 @app.function(gpu="T4", timeout=900,
               secrets=[modal.Secret.from_name("drum-transcribe-separator")])
-@modal.fastapi_endpoint(method="POST")
+@modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
 async def separate(request: fastapi.Request):
     import separator  # the file added to the image above
 
