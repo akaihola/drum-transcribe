@@ -151,6 +151,11 @@ viewed from anywhere without the laptop being on:
   the machine's own worker deletes it (at its deadline) until the next
   visit; a machine stuck loading the image never starts its worker and
   bills storage (~1 ¢/h) until someone visits.
+- The song list on phones: `PHONE_SONGS` in `deploy/Dockerfile`.
+  `mine-first` (the default, Antti's choice of 2026-11-04) shows a
+  phone's own songs first and everyone's below; `mine` shows a phone only
+  its own songs. Computers always show everyone's. To switch, change that
+  `ENV` line and rebuild and redeploy the web image ("How it's built").
 - Passwords: anonymous visitors together get `THROTTLE_MAX` (default 3)
   new songs per `THROTTLE_HOURS` (default 24; both optional plain env
   vars). Each invited person gets their own password, with their own

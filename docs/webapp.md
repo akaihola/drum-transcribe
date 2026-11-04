@@ -27,7 +27,7 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 
 | route | what |
 |---|---|
-| `GET /` | main page: the create form, then the song list |
+| `GET /` | main page: Your songs (this browser's), the create form, everyone's songs |
 | `GET /player-layouts` | three interactive compact-node proposals, with existing recordings and a portrait preview |
 | `GET /p/<project>[/<version>]` | project page: version tabs, players, scores, feedback; opens `<version>`'s tab (else the first), and switching tabs rewrites the address (`history.replaceState`) |
 | `GET /manifest.webmanifest` | the home-screen manifest (`MANIFEST`): name, the two icons, and a GET `share_target` to `/` with `title`, `text`, `url`; the front page puts the shared link (often inside `text`) in the field and waits for one tap, so a link from another site can't start a song |
@@ -46,6 +46,19 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `GET /api/progress?project=` | per version: `progress.version_progress` (see Live progress); polled every 2 s while a job runs |
 | `GET /static/<asset>` | explicit image and recording-module allowlist, with their content types |
 | `GET /files/**` | static from the output root, sandboxed (see above); `?download=<name>` (`[a-z0-9-]+.ext`) saves it under that name instead of playing it, also through the cloud's bucket redirect |
+
+**Your songs.** The practice player (phones) keeps each version's place
+and settings in `localStorage["practice:<song>/<version>"]` as `{s:
+{speed, drums, loop, click, countIn}, t, at}`, written when the version
+is shown on opening, on every change, every 2 s while playing and on
+`pagehide`. The front page lists the entries whose version still exists in
+`/api/index`, newest `at` first, above the form, with a status chip from
+the index (`error`, `drumless`, the progress `eta`), and refreshes every
+10 s while any song is being made. A row's ▶ opens `/p/<song>/<version>#play`:
+the player restores `s` and `t`, then plays at once if a new
+`AudioContext` starts `running` (Chrome allows that for a site on the
+home screen), else lights its ▶ for a tap. `PHONE_SONGS=mine` (env)
+gives the "Everyone's songs" section the `not-on-phones` class.
 
 **Names.** The form's song and version names are optional, and phones
 don't show them. A missing song name comes from the link (`ingest.title_of`:

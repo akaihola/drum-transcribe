@@ -145,7 +145,19 @@ where its score would be, and ticking it starts the notation (on the
 cloud site this needs the password, like other changes). Without
 notation, a version shows only the original, the drums stem and the
 track without drums, with no empty players or progress bars for notation
-it isn't making. Below the form is the list of songs.
+it isn't making. Below the form is the list of everyone's songs.
+
+**Your songs:** each phone remembers the songs opened on it, and for each
+one where you stopped, the loop, the speed and the drum volume. Once there
+are any, the front page lists them first, newest first: ready ones with
+their settings, songs still being made with how long is left, and failed
+ones with why. A song's **▶** opens it and carries on where you stopped
+with the same settings. On an iPhone, and in a browser tab, that takes one
+more tap on the player's lit ▶; a site added to an Android home screen
+plays at once. The cloud site's settings may hide everyone's songs on
+phones ([operations.md](docs/operations.md), "The song list on phones").
+The memory is the phone browser's own: another browser, a private tab or
+clearing the site's data starts afresh.
 
 **Project page**: one piece, with every uploaded/linked version of it (say,
 the backing track and the album recording) in its own tab. Each tab has its
