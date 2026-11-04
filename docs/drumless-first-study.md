@@ -362,6 +362,22 @@ These still run, but only when someone presses "Make notation":
 
 ## Decisions for Antti
 
+**Answered 2026-11-04:**
+
+- **Q1:** all three, plus today's graphics-card rental, chosen in the
+  cloud site's configuration.
+- **Q2:** fetch YouTube audio the way Dallapé does, possibly through
+  Dallapé's own API (it fetched a test video's audio formats from
+  Scaleway on 2026-11-04).
+- **Q3:** a), personal passwords with a daily allowance.
+- **Q4:** a "make notation" checkbox when submitting, off by default. It
+  can also be ticked later, which starts the notation unless it is
+  already running or done.
+- A second study looks at how the site can be easier to use on phones
+  than Moises (task 29).
+
+The questions as they were asked:
+
 - **Q1, where the split runs:**
   a) a Scaleway container with an ordinary processor (EU, no new
   provider, free at this scale, about 2 minutes);
