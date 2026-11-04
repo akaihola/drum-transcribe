@@ -13,6 +13,7 @@ host) is in gpu-resilience-handoff.md, "Verifying the implementation".
 import contextlib
 import hashlib
 import http.client
+import importlib.util
 import io
 import json
 import os
@@ -22,6 +23,7 @@ import tempfile
 import threading
 import time
 import types
+from datetime import UTC, datetime
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -63,6 +65,7 @@ class S3:
     def __init__(self):
         self.objs: dict[tuple[str, str], bytes] = {}
         self.fail_puts: dict[str, int] = {}  # bucket -> puts that fail next
+        self.modified: dict[tuple[str, str], datetime] = {}  # set by a check; else just now
 
     @staticmethod
     def etag(body: bytes) -> str:
@@ -86,7 +89,9 @@ class S3:
         return {"Body": io.BytesIO(body), "ETag": self.etag(body)}
 
     def list_objects_v2(self, Bucket, Prefix=""):
-        found = [{"Key": k, "ETag": self.etag(b)} for (bk, k), b in sorted(self.objs.items())
+        found = [{"Key": k, "ETag": self.etag(b),
+                  "LastModified": self.modified.get((bk, k), datetime.now(UTC))}
+                 for (bk, k), b in sorted(self.objs.items())
                  if bk == Bucket and k.startswith(Prefix)]
         return {"Contents": found} if found else {}
 
@@ -204,7 +209,7 @@ class World:
             time=lambda: self.clock.now, strftime=time.strftime, gmtime=time.gmtime))
         for state in (coordinator._absent, coordinator._preparing, coordinator._prep_failed,
                       coordinator._seen, coordinator._pushed, coordinator._splitting,
-                      coordinator._split_failed):
+                      coordinator._split_failed, coordinator._split_ok):
             state.clear()
         patch(ingest, prepare=self.prepare)
         self.bad_inputs = set()
@@ -579,18 +584,22 @@ def check_stems_before_notation():
 
 
 class FakeService(BaseHTTPRequestHandler):
-    """deploy/separator.py's contract: records each call, "uploads" both
-    tracks into the fake bucket through their links, or fails as told;
-    with ``redirect``, answers like Modal past 150 s (303, then the result)."""
+    """deploy/separator.py's contract behind a private Scaleway container
+    (403 without its X-Auth-Token): records each call, "uploads" both
+    tracks into the fake bucket through their links, or fails as told; with
+    ``lose``, says done but uploads nothing; with ``redirect``, answers like
+    Modal past 150 s (303, then the result, also only with the header)."""
 
     def do_POST(self):
         srv = self.server
+        if self.headers.get("X-Auth-Token") != "k":
+            return self.answer(403, {"error": "forbidden"})
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         srv.calls.append((self.headers["Authorization"], body))
         if srv.fail:
             srv.fail -= 1
-            return self.answer(500, {"error": "out of memory"})
-        for name in ("drums", "no_drums"):
+            return self.answer(500, {"error": "out of memory (see http://10.0.0.5/debug)"})
+        for name in ("drums", "no_drums") if not srv.lose else ():
             srv.world.s3.objs["results", urlparse(body[name]).path.removeprefix("/results/")] = b"ogg"
         if srv.redirect:
             self.send_response(303)
@@ -600,6 +609,8 @@ class FakeService(BaseHTTPRequestHandler):
         self.answer(200, {"seconds": 70})
 
     def do_GET(self):  # Modal's result link
+        if self.headers.get("X-Auth-Token") != "k":
+            return self.answer(403, {"error": "forbidden"})
         self.answer(200, {"seconds": 70})
 
     def answer(self, status, payload):
@@ -615,11 +626,12 @@ class FakeService(BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def service(w, fail=0, redirect=False):
+def service(w, fail=0, redirect=False, lose=False):
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeService)
-    httpd.world, httpd.calls, httpd.fail, httpd.redirect = w, [], fail, redirect
+    httpd.world, httpd.calls, httpd.fail, httpd.redirect, httpd.lose = w, [], fail, redirect, lose
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     os.environ["SEPARATOR_URL"] = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    os.environ["SEPARATOR_HEADERS"] = '{"X-Auth-Token": "k"}'
     try:
         yield httpd.calls
     finally:
@@ -725,6 +737,8 @@ def check_split_retries_then_readable_failure():
     assert len(calls) == coordinator.SPLIT_TRIES and rec["state"] == "failed"
     assert rec["status"].startswith("could not make the drumless track on scaleway"), rec
     assert "out of memory" in rec["status"] and not w.vast.created
+    shown = rec["status"] + (w.root / SONG / "v1" / "pipeline.log").read_text()
+    assert "127.0.0.1" not in shown and "http" not in shown, shown  # public: no addresses
     # restarts during the calls: the record still counts them; Try again
     # starts a new round
     w = World("scaleway")
@@ -743,8 +757,9 @@ def check_split_retries_then_readable_failure():
 
 class FakeReplicate(BaseHTTPRequestHandler):
     """Replicate's API for ryan5453/demucs: a prediction that is starting,
-    then processing, then done; its output files; and the bucket's
-    upload links."""
+    then processing, then done (or failed, or in a shape we can't use); its
+    output files, on a host of their own (no token wanted there); the
+    bucket's upload links; and a redirect to another host."""
 
     def do_POST(self):
         srv = self.server
@@ -754,22 +769,31 @@ class FakeReplicate(BaseHTTPRequestHandler):
 
     def do_GET(self):
         srv = self.server
-        assert self.headers["Authorization"] == "Bearer r", "unauthenticated read"
+        if self.path == "/hop":
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{srv.server_address[1]}/echo")
+            self.end_headers()
+            return
+        if self.path == "/echo":
+            return self.answer({"auth": self.headers.get("Authorization")})
         if self.path.startswith("/out/"):
+            assert self.headers.get("Authorization") is None, "token sent to an output file"
             body = srv.flac.read_bytes()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
             return
+        assert self.headers["Authorization"] == "Bearer r", "unauthenticated poll"
         srv.polls += 1
         if srv.polls < 2:
             return self.answer({"status": "processing",
                                 "urls": {"get": f"{srv.url}{self.path}"}})
         if srv.outcome == "failed":
             return self.answer({"status": "failed", "error": "CUDA out of memory"})
+        names = ("drums", "no_drums") if srv.outcome == "succeeded" else ("vocals", "other")
         self.answer({"status": "succeeded", "output": {
-            n: f"{srv.url}/out/{n}.flac" for n in ("drums", "no_drums")}})
+            n: f"{srv.url}/out/{n}.flac" for n in names}})
 
     def do_PUT(self):
         self.server.puts[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
@@ -788,7 +812,15 @@ class FakeReplicate(BaseHTTPRequestHandler):
 
 def check_replicate_call_path():
     """Our side of Replicate: the pinned version and the project's options,
-    polling, authenticated downloads, Opus made with ffmpeg, both uploads."""
+    polling with the token, output files fetched without it, Opus made with
+    ffmpeg, both uploads; a failed prediction, a wrong shape (the job fails
+    at once: no more paid predictions), and no token past a redirect."""
+    for url, ours in (("https://api.replicate.com/v1/x", True),
+                      ("https://replicate.delivery/a/drums.flac", True),
+                      ("https://pbxt.replicate.delivery/a", True),
+                      ("http://api.replicate.com/v1/x", False),
+                      ("https://replicate.delivery.example.com/a", False)):
+        assert split._replicates(url) is ours, url
     tmp = Path(tempfile.mkdtemp())
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeReplicate)
     httpd.url = f"http://127.0.0.1:{httpd.server_address[1]}"
@@ -796,27 +828,159 @@ def check_replicate_call_path():
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=1",
                     "-ac", "2", "-ar", "44100", str(httpd.flac)], check=True)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    patch(split, REPLICATE=f"{httpd.url}/v1/predictions",
+    real = split._replicates
+    patch(split, REPLICATE=f"{httpd.url}/v1/predictions",  # its API here; its files elsewhere
+          _replicates=lambda u: u.startswith(f"{httpd.url}/v1/"),
           time=types.SimpleNamespace(monotonic=time.monotonic, sleep=lambda _: None))
     try:
-        for outcome in ("succeeded", "failed"):
+        for outcome in ("succeeded", "failed", "shape"):
             httpd.outcome, httpd.polls = outcome, 0
             try:
                 split.run("replicate", "https://s3.test/source.mp3",
                           {n: f"{httpd.url}/put/{n}.ogg" for n in ("drums", "no_drums")})
-                assert outcome == "succeeded", "a failed prediction passed"
+                assert outcome == "succeeded", f"{outcome} passed"
+            except split.Unusable as e:
+                assert outcome == "shape" and "vocals" in str(e), e
             except RuntimeError as e:
                 assert outcome == "failed" and "CUDA out of memory" in str(e), e
+        assert split._call(f"{httpd.url}/hop", "r") == {"auth": None}, "token followed a redirect"
+        # through the coordinator: a wrong shape fails the job after one prediction
+        w = World("replicate")
+        w.submit(notation=False)
+        httpd.outcome, httpd.polls, httpd.created = "shape", 0, []
+        w.tick(passes=4)
+        rec = w.rec()
+        assert len(httpd.created) == 1 and rec["state"] == "failed", rec
+        assert "no drums and no_drums tracks" in rec["status"], rec["status"]
     finally:
         httpd.shutdown()
-        patch(split, time=time)
+        patch(split, time=time, _replicates=real)
     auth, prefer, body = httpd.created[0]
     assert auth == "Bearer r" and prefer == "wait=60"
-    assert body == {"version": "ff5ad47d", "input": {
-        "audio": "https://s3.test/source.mp3", "isolate_stem": "drums", "format": "flac"}}
+    assert body["version"] == "ff5ad47d" and body["input"]["isolate_stem"] == "drums"
+    assert body["input"]["format"] == "flac"
     assert set(httpd.puts) == {"/put/drums.ogg", "/put/no_drums.ogg"}
     assert all(b[:4] == b"OggS" and b"OpusHead" in b[:64] for b in httpd.puts.values())
 
+
+def check_finished_call_waits_for_its_tracks():
+    """A call that said done isn't repeated while the bucket listing lags;
+    if its tracks never show up, the next try comes after SPLIT_WAIT."""
+    w = World("scaleway")
+    with service(w) as calls:
+        w.submit(notation=False)
+        w.tick(passes=2)  # the recording, then the call
+        late = {k: w.s3.objs.pop(("results", f"{SONG}/v1/{k}")) for k in coordinator.STEMS}
+        w.tick(passes=3)  # the listing doesn't show them yet
+        assert len(calls) == 1, "a second paid call while the first one's tracks were on their way"
+        for k, body in late.items():
+            w.s3.objs["results", f"{SONG}/v1/{k}"] = body
+        w.tick()
+    assert w.rec()["state"] == "done" and len(w.rec()["splits"]) == 1
+    w = World("scaleway")
+    with service(w, lose=True) as calls:
+        w.submit(notation=False)
+        w.tick(passes=3)
+        assert len(calls) == 1
+        w.tick(minutes=coordinator.SPLIT_WAIT / 60 + 1)
+    assert len(calls) == 2 and "never appeared" in (w.root / SONG / "v1" / "pipeline.log").read_text()
+
+
+def check_notation_on_a_failed_job_starts_a_new_round():
+    w = World("scaleway")
+    port = server(w)
+    with service(w, fail=99):
+        w.submit(notation=False)
+        w.tick(passes=6)
+    assert w.rec()["state"] == "failed"
+    with service(w) as calls:
+        assert post(port, "/api/notation", {"project": SONG, "version": "v1"})[0] == 200
+        rec = w.rec()
+        assert rec["notation"] and rec["state"] == "open" and rec["generation"] == 2
+        w.tick(passes=2)  # the tracks, then a rental for the notation
+    assert len(calls) == 1 and len(w.vast.created) == 1
+    assert w.vast.created[0][1]["env"]["VARIANTS"] == "adtof mdx23c fused"
+    # failed while its rental is still being wound up: a clear refusal
+    w = World()
+    port = server(w)
+    w.submit(notation=False)
+    w.tick()
+    rec, etag = jobs.load(SONG, "v1")
+    rec["state"], rec["status"] = "failed", "the host broke"
+    jobs.save(rec, etag)
+    status, d = post(port, "/api/notation", {"project": SONG, "version": "v1"})
+    assert status == 400 and "shut down" in d["error"] and not w.rec()["notation"], d
+
+
+def check_tracks_rental_leaves_the_notation_its_tries():
+    w = World()
+    port = server(w)
+    w.submit(notation=False)
+    w.tick()
+    a = attempt(w.rec())
+    w.vast.run(a["instance"])
+    w.stems_up()
+    w.s3.objs["results", f"{SONG}/v1/workers/{a['claim']}.log"] = b"all variants uploaded\n"
+    w.vast.rows.pop(a["instance"])
+    w.tick(passes=3)
+    assert post(port, "/api/notation", {"project": SONG, "version": "v1"})[0] == 200
+    w.tick()
+    for _ in range(coordinator.TRIES):
+        fail_current(w)
+    rec = w.rec()
+    assert len(w.vast.created) == 1 + coordinator.TRIES, len(w.vast.created)
+    assert rec["state"] == "failed" and "5 cloud GPUs" in rec["status"]
+
+
+def check_older_tracks_are_not_adopted():
+    """Tracks from before the job (a deleted version of the same name)."""
+    w = World()
+    w.submit(notation=False)
+    rec, vdir = w.rec(), w.root / SONG / "v1"
+    w.stems_up()
+    for k in coordinator.STEMS:
+        w.s3.modified["results", f"{SONG}/v1/{k}"] = datetime.fromtimestamp(rec["created"] - 60, UTC)
+    w.tick(passes=2)
+    assert not w.rec()["stems"] and not progress.playback_stem(vdir, "drums")
+    w.s3.modified.clear()  # uploaded again, for this job
+    w.tick()
+    assert w.rec()["stems"] and progress.playback_stem(vdir, "drums")
+
+
+def check_separator_refuses_strangers_cheaply():
+    """deploy/separator.py: no token, no service; a stranger's request is
+    refused before its body is read, and health checks are answered while
+    a client stalls."""
+    spec = importlib.util.spec_from_file_location(
+        "separator", Path(__file__).parents[1] / "deploy" / "separator.py")
+    sep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sep)
+    os.environ["SEPARATOR_TOKEN"] = ""
+    assert not sep.authorized("Bearer ") and sep.handle("Bearer ", b"{}")[0] == 401
+    os.environ["SEPARATOR_TOKEN"] = "t"
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), sep.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    addr = httpd.server_address
+
+    def first_line(head: bytes) -> bytes:
+        with socket.create_connection(addr, timeout=3) as c:
+            c.sendall(head)
+            return c.recv(200).split(b"\r\n")[0]
+
+    try:
+        assert b" 401 " in first_line(b"POST / HTTP/1.1\r\nHost: x\r\n"
+                                      b"Content-Length: 1000000\r\n\r\n")  # body never sent
+        assert b" 413 " in first_line(b"POST / HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t\r\n"
+                                      b"Content-Length: 1000000\r\n\r\n")
+        with socket.create_connection(addr) as stalled:
+            stalled.sendall(b"POST / HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t\r\n"
+                            b"Content-Length: 50\r\n\r\n")  # and never the body
+            assert b" 200 " in first_line(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            stalled.sendall(b"x" * 50)  # not JSON: answered 500, no separation
+            assert b" 500 " in stalled.recv(200)
+        assert sep.Handler.timeout and sep.MAX_BODY <= 1 << 16
+    finally:
+        httpd.shutdown()
 
 # ---- the web app's requests ----------------------------------------------
 
