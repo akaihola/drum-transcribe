@@ -2,7 +2,8 @@
 the front page's one field, picking a file, invite links and the used-up
 allowance; the practice player on generated test tracks (pitch kept when
 slowed down, the drums slider, count-in, loop), the wait while the drums
-are taken out, and the ⋯ menu's downloads. Needs ffmpeg. With --shots DIR
+are taken out, the ⋯ menu's downloads, and Your songs coming back with
+their place and settings. Needs ffmpeg. With --shots DIR
 it saves a screenshot of each screen there.
 
     uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/phone-flow.py [--shots DIR]
@@ -282,9 +283,52 @@ def wait(browser):
     ingest.RUNNING.discard(vdir)
 
 
+def your_songs(browser):
+    context = browser.new_context(**PHONE)
+    page = context.new_page()
+    page.goto(app + "/p/practice-song")
+    page.wait_for_selector(".pp-where b")
+    page.evaluate("""() => { const p = document.querySelector('section[data-song]').practice;
+      p.set({ speed: 0.85, drums: 0.5, loop: [5, 9] }); p.move(10.5); }""")
+    failed = song("live-take", drumless=False)
+    (failed / "pipeline.log").write_text("ERROR: the file has no sound. Pick another.\n")
+    waiting = root / "waiting-song" / "1"
+    ingest.RUNNING.add(waiting)
+    for name in ("waiting-song", "live-take"):
+        page.goto(f"{app}/p/{name}")
+        page.wait_for_selector(".pp")
+    page.goto(app + "/")
+    page.wait_for_selector("#mine:not([hidden])")
+    rows = page.eval_on_selector_all("#mine .song", "rows => rows.map(r => r.innerText.split('\\n'))")
+    assert [r[1] for r in rows] == ["live take", "waiting song", "practice song"], rows
+    assert rows[2][2:] == ["bars 5–8 loop · 85 % · drums 50 % · today", "ready"], rows[2]
+    assert "min left" in rows[1][-1] and rows[0][2:] == ["the file has no sound. Pick another.", "failed"], rows
+    shot(page, "5-your-songs")
+    print("ok  Your songs: newest first, ready ones with their loop, speed and drums")
+
+    page.click('#mine .song:has-text("practice song") .play')
+    page.wait_for_url(app + "/p/practice-song/1")
+    page.wait_for_timeout(1500)
+    s = state(page)
+    assert s["playing"] and 10.5 < s["t"] < 12 and s["anchorOff"] < 0.06, s
+    assert page.evaluate("document.querySelector('section[data-song]').practice.s.loop") == [5, 9]
+    print("ok  its ▶ carries on from the same place with the same settings (2 taps from the front page)")
+    ingest.RUNNING.discard(waiting)
+
+    os.environ["PHONE_SONGS"] = "mine"
+    page.goto(app + "/")
+    page.wait_for_selector("#mine:not([hidden])")
+    assert not page.is_visible("#projects")
+    desktop = browser.new_page(viewport={"width": 1200, "height": 800})
+    desktop.goto(app + "/")
+    assert desktop.is_visible("#projects")
+    del os.environ["PHONE_SONGS"]
+    print("ok  PHONE_SONGS=mine: phones list only their own songs, computers everyone's")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-    for check in (front_page, invite_link, used_up, player, wait):
+    for check in (front_page, invite_link, used_up, player, wait, your_songs):
         check(browser)
     browser.close()
 print("all phone-flow checks passed")
