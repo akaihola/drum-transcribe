@@ -1,5 +1,6 @@
 """Mocked checks of what a newcomer meets on the cloud site: personal
 passwords with their own allowance of new songs (gate.py, serve.py),
+songs named after their file or video, what /api/allowance tells the form,
 YouTube links fetched through a fake Dallapé (ingest.py), and failures
 that say what to do.
 
@@ -9,6 +10,7 @@ that say what to do.
 import hashlib
 import hmac
 import http.client
+import io
 import itertools
 import json
 import os
@@ -90,6 +92,38 @@ def check_allowances():
     print("ok  old cookies still unlock changes; no cookie does not")
 
 
+def check_names_and_allowance():
+    clock.now += 2 * DAY  # every allowance is whole again
+    person, owner = old_cookie(PERSON), old_cookie(OWNER)
+    assert request("GET", "/api/allowance")[1] == {
+        "kind": "anon", "daily": 1, "left": 1, "renews": None}
+    status, d = request("PUT", "/api/upload?filename=01%20H%C3%A4m%C3%A4r%C3%A4%20(live).mp3", b"x")
+    assert (status, d) == (200, {"project": "01-hamara-live", "version": "1"}), d
+    a = request("GET", "/api/allowance")[1]
+    assert a["left"] == 0 and a["renews"] == clock.now + DAY, a
+    print("ok  an upload without names is named after its file; the shared allowance counts it")
+
+    urlopen = ingest.urllib.request.urlopen
+    ingest.urllib.request.urlopen = lambda url, timeout: io.BytesIO(
+        b'{"title": "Deep Purple - Highway Star (Official Audio) [2012 Remaster]"}')
+    check_url, serve.check_url = serve.check_url, lambda url: url  # no DNS here
+    try:
+        for version in ("1", "2"):  # the same song again is its next version
+            status, d = request("POST", "/api/create", json.dumps({"url": YOUTUBE}).encode(), person)
+            assert (status, d) == (200, {"project": "deep-purple-highway-star",
+                                         "version": version}), d
+    finally:
+        ingest.urllib.request.urlopen, serve.check_url = urlopen, check_url
+    assert ingest.title_of("https://example.org/music/My%20Song.flac?x=1") == "My Song"
+    assert ingest.title_of("https://example.org/listen") == "example.org"
+    print("ok  a link is named after its video's title, or its file; versions count up")
+
+    a = request("GET", "/api/allowance", cookie=person)[1]
+    assert a["kind"] == "invite" and (a["daily"], a["left"]) == (2, 0) and a["renews"], a
+    assert request("GET", "/api/allowance", cookie=owner)[1] == {"kind": "owner"}
+    print("ok  /api/allowance tells a person their own songs left, the owner no limit")
+
+
 # ---- YouTube through Dallapé ---------------------------------------------
 
 FORMATS = [{"format_id": "139", "acodec": "mp4a.40.5", "abr": 48.8},
@@ -143,6 +177,7 @@ def fetch(mode: str, url: str = YOUTUBE) -> tuple[bytes | None, str]:
 
 def check_dallape():
     os.environ.pop("CREATE_PASSWORDS")  # laptop rules: no DNS for the links below
+    assert request("GET", "/api/allowance")[1] == {"kind": "open"}
     os.environ["DALLAPE_URL"] = "http://" + serve_on(Dallape)
     assert fetch("ok") == (AUDIO, "")
     (formats, q1), (audio, q2) = ASKED
