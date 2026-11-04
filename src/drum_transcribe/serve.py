@@ -1884,6 +1884,12 @@ class AppHandler(SimpleHTTPRequestHandler):
         if rec["notation"]:
             return
         rec["notation"] = True
+        if rec["state"] == "failed":  # a new round, as Try again starts
+            if jobs.unsettled(rec):
+                raise ValueError("the last cloud machine is still being shut down — "
+                                 "tick this again in a minute")
+            self._regenerate(version_dir, rec, etag)
+            return
         if rec["state"] == "done":
             rec["state"] = "open"
         try:
