@@ -137,7 +137,8 @@ function padHtml(key) {
 
 function padState(section, key) {
   const piece = $(`[data-piece="${key}"]`, section);
-  const media = piece?.querySelector(MEDIA);
+  if (!piece) return { st: "absent" };  // not made: no notation asked for
+  const media = piece.querySelector(MEDIA);
   if (media) return { st: "ready", media };
   const prog = piece?.querySelector(".prog");
   return { st: STATES.find(s => prog?.classList.contains(s)) || "absent",
@@ -323,7 +324,7 @@ function paint() {
   const pos = el ? el.currentTime / duration(el) : 0;
   for (const pad of $$(".pad", section)) {
     const key = pad.dataset.key, p = padState(section, key);
-    pad.hidden = !$(`[data-piece="${key}"]`, section);  // no notation asked for
+    pad.hidden = !$(`[data-piece="${key}"]`, section);  // not made: no notation asked for
     const cls = `pad ${p.st}${p.media && p.media === playing ? " playing" : ""}${
       p.media && key === cur[v] ? " cur" : ""}`;
     if (pad.className !== cls) {
