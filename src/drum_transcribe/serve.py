@@ -26,6 +26,7 @@ from .beats import BeatGrid, regularize
 from .export import PROBLEMS
 from .ingest import (
     AUDIO_EXTS,
+    NOTATION,
     RUNNING,
     VARIANTS,
     check_url,
@@ -33,7 +34,7 @@ from .ingest import (
     start_rerun_job,
     start_version_job,
 )
-from .progress import playback_stem, version_progress
+from .progress import playback_stem, version_progress, wants_notation
 
 DOWNLOADS = [
     ("score.mscz", "MuseScore file"),
@@ -427,19 +428,22 @@ HELP_HTML = """
   <p>On the front page, name the piece and this version of it, then either
   paste a public link (YouTube, a Google Drive share link, or a direct file
   link) or upload a sound/video file. Processing starts immediately in the
-  background and takes from minutes up to ~10&times; the length of the
-  recording. The project page updates by itself: until a result is ready,
-  its player is replaced by a <b>progress bar</b> saying what is being done
-  and roughly how long is left. A hatched, empty bar is waiting its turn.
-  Point at a bar for the estimated percentage — it is an estimate from how
-  long each step usually takes. (The full technical log is behind the
-  gear button, top right.) On the cloud site, <b>process on a rented cloud
-  GPU</b> rents a fast machine for the job (all results in ~5&ndash;20
-  minutes, a few cents); an extra bar at the top shows the machine starting
-  up, which usually takes 2&ndash;10 minutes, and each pipeline's results
-  appear as soon as they are ready. You may close the page: the site keeps
-  working for about a quarter of an hour after the last visit, and picks up
-  where it left off at the next one. A machine that fails is replaced by
+  background. First come the <b>drums stem</b> and the track <b>without
+  drums</b>, in a few minutes. The drum notation is made only if you tick
+  <b>Also make the drum notation</b>, or later <b>Make the drum
+  notation</b> under the version's players; it takes from minutes up to
+  ~10&times; the length of the recording. The project page updates by
+  itself: until a result is ready, its player is replaced by a
+  <b>progress bar</b> saying what is being done and roughly how long is
+  left. A hatched, empty bar is waiting its turn. Point at a bar for the
+  estimated percentage — it is an estimate from how long each step usually
+  takes. (The full technical log is behind the gear button, top right.) On
+  the cloud site the notation is made on a rented cloud graphics card (a
+  few cents); an extra bar at the top shows the machine starting up, which
+  usually takes 2&ndash;10 minutes, and each pipeline's results appear as
+  soon as they are ready. You may close the page: the site keeps working
+  for about a quarter of an hour after the last visit, and picks up where
+  it left off at the next one. A machine that fails is replaced by
   another, up to five; after that the page offers <b>Try again</b>.</p>
 
   <h3>2. Versions and pipelines</h3>
@@ -550,7 +554,8 @@ CREATE_FORM = """
   <input type="text" name="url" placeholder="https://...">
   <label>… or upload a sound/video file</label>
   <input type="file" name="file" accept="audio/*,video/*">
-  __GPU_OPTION__
+  <label><input type="checkbox" name="notation"> Also make the drum notation
+    (sheet music; takes several minutes more, and can be asked for later)</label>
   <label class="unlock" hidden>Visitors without a password have added
     today's few new pieces. Come back after <b class="renews"></b>, or type
     a password from the site owner (this browser remembers it).
@@ -565,7 +570,7 @@ async function submitCreate(form) {
   const version = form.version.value;
   const file = form.file.files[0];
   const url = form.url.value.trim();
-  const gpu = form.gpu?.checked;
+  const notation = form.notation.checked;
   if (!file && !url) { alert("Give a link or choose a file."); return false; }
   try {
     if (form.password.value) {  // throttled earlier: unlock, then proceed
@@ -580,13 +585,13 @@ async function submitCreate(form) {
       resp = await fetch(`/api/upload?project=${encodeURIComponent(project)}` +
                          `&version=${encodeURIComponent(version)}` +
                          `&filename=${encodeURIComponent(file.name)}` +
-                         (gpu ? "&gpu=1" : ""),
+                         (notation ? "&notation=1" : ""),
                          { method: "PUT", body: file });
     } else {
       status.textContent = "starting…";
       resp = await fetch("/api/create", { method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project, version, url, gpu }) });
+        body: JSON.stringify({ project, version, url, notation }) });
     }
     const d = await resp.json();
     if (resp.status === 429) {
@@ -610,15 +615,6 @@ async function submitCreate(form) {
 </script>
 """
 
-GPU_OPTION = """<label><input type="checkbox" name="gpu" checked>
-    Process on a rented cloud GPU (faster, costs a few cents)</label>"""
-
-
-def create_form() -> str:
-    """Only the cloud web app rents GPUs; elsewhere the checkbox would lie."""
-    return CREATE_FORM.replace("__GPU_OPTION__", GPU_OPTION if jobs.enabled() else "")
-
-
 MAIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -626,10 +622,11 @@ MAIN_HTML = """<!DOCTYPE html>
 <body>
 __HELP__
 <h1>drum-transcribe</h1>
-<p>Give a recording; get drum sheet music plus everything needed to check it
-by ear. Processing runs in the background and the project page shows its
-progress live (a 3-minute song takes a few minutes for the first results,
-tens of minutes for everything).</p>
+<p>Give a recording; get it without drums to play along with, and on
+request drum sheet music plus everything needed to check it by ear.
+Processing runs in the background and the project page shows its progress
+live (the track without drums takes a few minutes, the notation tens of
+minutes more).</p>
 <h2>Projects</h2>
 <ul class="projects" id="projects"><li>loading…</li></ul>
 <h2>New piece</h2>
@@ -966,6 +963,16 @@ async function retryVersion(version) {
   else alert("Trying again failed: " + ((await r.json()).error || r.statusText));
 }
 
+async function makeNotation(version, box) {
+  box.disabled = true;
+  const r = await postGated("/api/notation", { project: PROJECT, version });
+  if (r.ok) location.reload();  // the notation's players and bars appear
+  else {
+    box.checked = box.disabled = false;
+    alert("Starting the notation failed: " + ((await r.json()).error || r.statusText));
+  }
+}
+
 async function setRawBars(version, raw) {
   const r = await postGated("/api/rawbars", { project: PROJECT, version, raw });
   if (r.ok) pollProgress();
@@ -994,7 +1001,7 @@ function versionPieces(v) {
                     download="${PROJECT}-${v.name}-without-drums.${v.drumless.split(".").pop()}"
                     title="Save the track to play along away from this page">Download</a>` : ""),
   };
-  for (const name of VARIANTS) pieces[name] = soniRow(v, name);
+  if (v.notation) for (const name of VARIANTS) pieces[name] = soniRow(v, name);
   const scored = VARIANTS.map(n => v.variants.find(x => x.name === n))
     .filter(x => x && x.files["score.musicxml"]);
   let score = `<div class="tabs stabs" data-piece="score"><div class="scorehead">
@@ -1006,15 +1013,20 @@ function versionPieces(v) {
   if (scored.length)
     score += `<button class="comment-toggle" type="button"
       aria-pressed="false">Comment on symbols</button>`;
-  score += meterCtl(v) + `</div>`;
+  score += (v.notation ? meterCtl(v) : "") + `</div>`;
   if (scored.length)
     score += scored.map((x, j) =>
       `<div class="tabpanel ${j ? "" : "active"}" id="s--${v.name}--${x.name}">
        <div class="score" data-url="${x.files["score.musicxml"]}">rendering…</div></div>`
     ).join("");
-  else
+  else if (v.notation)
     score += `<div class="score placeholder">The score appears here when adtof
       finishes.${progBar("adtof")}</div>`;
+  else
+    score += `<div class="score placeholder"><label><input type="checkbox"
+      onchange="makeNotation('${v.name}', this)"> Make the drum notation</label>:
+      sheet music for this version, with a sonification per pipeline to check
+      it by ear. It takes several minutes; this page shows its progress.</div>`;
   pieces.score = score + `</div>`;
   return pieces;
 }
@@ -1042,7 +1054,7 @@ async function build() {
     html += `<div class="tabpanel ${v === shown ? "active" : ""}" id="v--${v.name}">
       <section data-song="${v.name}">${p.err}
       <div class="gpu" hidden>${IC_CLOUD}<b>cloud GPU</b>${progBar("gpu")}</div>
-      <div class="flow">${p.src}${p.drumless}${p.drums}` + VARIANTS.map(n => p[n]).join("") +
+      <div class="flow">${p.src}${p.drumless}${p.drums}` + VARIANTS.map(n => p[n] || "").join("") +
       `</div>${p.score}</section>
       <button class="delver" onclick="deleteVersion('${v.name}')">Delete this version</button></div>`;
   }
@@ -1087,8 +1099,8 @@ function showProgress(vname, prog) {
   if (!panel) return;
   panel.querySelector(".gpu").hidden = !prog.tasks.gpu;
   // a re-run after a meter switch: the old scores stay up meanwhile
-  panel.querySelector(".mbusy").hidden =
-    prog.job !== "running" || !panel.querySelector(".score[data-url]");
+  const busy = panel.querySelector(".mbusy");  // none without notation
+  if (busy) busy.hidden = prog.job !== "running" || !panel.querySelector(".score[data-url]");
   for (const el of panel.querySelectorAll(".prog")) {
     const t = prog.tasks[el.dataset.task] ||
       { state: "absent", pct: 0, eta: null, activity: "" };
@@ -1610,6 +1622,7 @@ def scan_output(root: Path) -> dict:
                 # a failed cloud GPU job can start over once its rentals are settled
                 "retry": bool(rec) and rec["state"] == "failed" and not jobs.unsettled(rec),
                 "tracked": (vdir / "beats.json").exists(),
+                "notation": wants_notation(vdir, rec),
                 "progress": version_progress(vdir, vdir in RUNNING, rec),
                 "variants": variants,
             })
@@ -1660,7 +1673,7 @@ class AppHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
-            html = MAIN_HTML.replace("__CREATE_FORM__", create_form())
+            html = MAIN_HTML.replace("__CREATE_FORM__", CREATE_FORM)
             html = html.replace("__FONTS__", FONTS)
             html = html.replace("__STYLE__", STYLE).replace("__HELP__", HELP_HTML).replace(
                 "__PROJECT_FIELD__",
@@ -1668,7 +1681,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             ).replace("__FORM_TITLE__", "Transcribe a new piece")
             self._send(html.encode(), "text/html; charset=utf-8")
         elif path.startswith("/p/"):
-            html = PROJECT_HTML.replace("__CREATE_FORM__", create_form())
+            html = PROJECT_HTML.replace("__CREATE_FORM__", CREATE_FORM)
             html = (html.replace("__FONTS__", FONTS)
                     .replace("__STYLE__", STYLE)
                     .replace("__HELP__", HELP_HTML)
@@ -1756,14 +1769,16 @@ class AppHandler(SimpleHTTPRequestHandler):
                     return
                 url = check_url(data["url"].strip())
                 version_dir = self._new_version_dir(data["project"], data["version"])
-                gpu = bool(data.get("gpu")) and jobs.enabled()
-                if gpu and not self._save_job(jobs.new(*_slugs(version_dir), url=url)):
+                notation = bool(data.get("notation"))
+                cloud = jobs.enabled()  # there every job goes through the coordinator
+                if cloud and not self._save_job(
+                        jobs.new(*_slugs(version_dir), url=url, notation=notation)):
                     return
                 gate.write_marker(version_dir, who)
                 (link := version_dir / "source-url.txt").write_text(url + "\n")
                 gate.keep(link, self.root)
-                if not gpu:
-                    start_version_job(version_dir, url=url)
+                if not cloud:
+                    start_version_job(version_dir, url=url, notation=notation)
                 self._send_json(200, {"project": version_dir.parent.name,
                                       "version": version_dir.name})
             elif path == "/api/unlock":
@@ -1794,6 +1809,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if not self._may_edit():
                     return
                 self._retry(data)
+                self._send_json(200, {"ok": True})
+            elif path == "/api/notation":
+                if not self._may_edit():
+                    return
+                self._make_notation(data)
                 self._send_json(200, {"ok": True})
             elif path == "/api/seek":
                 bar = int(data["bar"])
@@ -1842,6 +1862,36 @@ class AppHandler(SimpleHTTPRequestHandler):
         if not rec or rec["state"] != "failed" or jobs.unsettled(rec):
             raise ValueError("there is nothing to try again just now")
         self._regenerate(version_dir, rec, etag)
+
+    def _make_notation(self, data: dict) -> None:
+        """Notation for a version made without: in the cloud the coordinator
+        rents for it (also while the drumless track is still being made),
+        here a job thread starts. Nothing new if it was asked for already."""
+        version_dir = self._existing_dir(data["project"], data["version"])
+        if not jobs.enabled():
+            if wants_notation(version_dir, None):
+                return
+            if version_dir in RUNNING:
+                raise ValueError("the drumless track is still being made — "
+                                 "tick this again once it is ready")
+            (version_dir / NOTATION).touch()
+            start_rerun_job(version_dir, notation=True)
+            return
+        rec, etag = jobs.load(*_slugs(version_dir))
+        if not rec:
+            raise ValueError("this version was made before the cloud site kept "
+                             "track of its jobs, so it can't be made here")
+        if rec["notation"]:
+            return
+        rec["notation"] = True
+        if rec["state"] == "done":
+            rec["state"] = "open"
+        try:
+            jobs.save(rec, etag)
+        except jobs.Conflict as e:
+            raise ValueError("it changed meanwhile — reload and try again") from e
+        ingest._log(version_dir, marker("making the notation"))
+        coordinator.wake()
 
     def _regenerate(self, version_dir: Path, rec: dict, etag: str) -> None:
         """Start a new generation: old done markers no longer count."""
@@ -1934,10 +1984,11 @@ class AppHandler(SimpleHTTPRequestHandler):
             shutil.rmtree(version_dir)
             self._send_json(400, {"error": "the upload was cut short, please try again"})
             return
-        if q.get("gpu") == "1" and jobs.enabled():
+        notation = q.get("notation") == "1"
+        if jobs.enabled():
             # the original goes to the bucket before the job is accepted:
             # a restarted container prepares it from there
-            rec = jobs.new(*_slugs(version_dir))
+            rec = jobs.new(*_slugs(version_dir), notation=notation)
             rec["upload"] = f"sources/{rec['job']}/{upload.name}"
             try:
                 gate.upload(upload, rec["upload"])
@@ -1950,7 +2001,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 shutil.rmtree(version_dir)
                 return
         else:
-            start_version_job(version_dir, upload=upload)
+            start_version_job(version_dir, upload=upload, notation=notation)
         gate.write_marker(version_dir, who)
         self._send_json(200, {"project": version_dir.parent.name,
                               "version": version_dir.name})

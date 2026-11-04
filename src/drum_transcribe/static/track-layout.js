@@ -8,14 +8,17 @@ window.TrackLayout = (() => {
   function draw(grid) {
     if (!grid?.offsetWidth) return;
     const base = grid.getBoundingClientRect();
+    const el = key => grid.querySelector(`[data-track="${key}"], [data-key="${key}"]`);
     const box = key => {
-      const r = grid.querySelector(`[data-track="${key}"], [data-key="${key}"]`).getBoundingClientRect();
+      const r = el(key).getBoundingClientRect();
       return {l: r.left - base.left, r: r.right - base.left, t: r.top - base.top,
         b: r.bottom - base.top, x: r.left - base.left + r.width / 2,
         y: r.top - base.top + r.height / 2};
     };
+    // a version without notation has no pipeline tracks to point at
     const links = [['src', 'drumless'], ['src', 'drums'], ['drums', 'adtof'],
-      ['drums', 'mdx23c'], ['adtof', 'fused'], ['mdx23c', 'fused']];
+      ['drums', 'mdx23c'], ['adtof', 'fused'], ['mdx23c', 'fused']]
+      .filter(pair => pair.every(key => !el(key).hidden));
     const sideways = box('src').r < box('drums').l;
     grid.dataset.layout = sideways ? 'sideways' : 'tree';
     grid.setAttribute('role', 'group');
@@ -93,6 +96,7 @@ window.TrackLayout = (() => {
       lastBacking = backing;
       for (const button of grid.querySelectorAll('[data-track]')) {
         const key = button.dataset.track, piece = flow.querySelector(`[data-piece="${key}"]`);
+        button.hidden = !piece;  // not made for this version (no notation)
         const player = media(key), control = player?.querySelector('button');
         const progress = piece?.querySelector('.prog');
         let status = player ? 'Ready' : progress?.querySelector('.act')?.textContent || 'Not available';

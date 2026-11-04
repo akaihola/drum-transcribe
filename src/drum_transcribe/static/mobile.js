@@ -208,6 +208,7 @@ function filesHtml(section) {
     row(drumless.getAttribute("href"), IC.band, "Without drums", drumless.getAttribute("download")),
     "Appears when Demucs has separated the drums.");
   for (const name of Object.keys(PADS).slice(3)) {
+    if (!$(`[data-piece="${name}"]`, section)) continue;  // no notation asked for
     const docs = $$(`[data-piece="${name}"] a.doc`, section);
     const rows = DOWNLOADS.map(([file, label]) => {
       const a = docs.find(d => d.getAttribute("href").endsWith(`/${file}`));
@@ -322,6 +323,7 @@ function paint() {
   const pos = el ? el.currentTime / duration(el) : 0;
   for (const pad of $$(".pad", section)) {
     const key = pad.dataset.key, p = padState(section, key);
+    pad.hidden = !$(`[data-piece="${key}"]`, section);  // no notation asked for
     const cls = `pad ${p.st}${p.media && p.media === playing ? " playing" : ""}${
       p.media && key === cur[v] ? " cur" : ""}`;
     if (pad.className !== cls) {
