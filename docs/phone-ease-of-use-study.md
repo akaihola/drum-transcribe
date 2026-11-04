@@ -516,6 +516,17 @@ note in `docs/`, with what changed because of them.
 
 ## Decisions for Antti
 
+**Answered 2026-11-04:**
+
+- **P1:** b) by default: a phone shows its own songs first and everyone's
+  below. A setting in a configuration file switches to a): only the
+  phone's own songs.
+- **P2:** yes, invite links may carry the password.
+- **P3:** a), Record moves into the ⋯ menu until it has been tried on a
+  real phone.
+
+The questions as they were asked:
+
 - **P1, the song list on the front page:**
   a) phones show only the songs added or opened on that phone, and
   everyone's list stays on computers;
