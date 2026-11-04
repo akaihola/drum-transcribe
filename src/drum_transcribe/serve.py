@@ -406,7 +406,7 @@ STYLE = """
                         background: none; }
   #fbmenu .row button[data-act="save"] { background: var(--teal);
                                          border-color: var(--teal); color: #fff; }
-  /* phones: the base; the drum-pads layout itself is static/mobile.css */
+  /* phones: the base; the phone layout itself is static/mobile.css */
   @media (max-width: 40rem) {
     body { margin: .75rem; }
     form.create { padding: .8rem 1rem; box-sizing: border-box; max-width: none; }
@@ -733,13 +733,14 @@ PROJECT_HTML = """<!DOCTYPE html>
 <script src="/static/track-layout.js"></script>
 <script src="https://www.verovio.org/javascript/latest/verovio-toolkit-wasm.js" defer></script>
 <script>
-// Phones get their own layout (static/mobile.css + .js, "drum pads"); the
+// Phones get their own layout (static/mobile.css + .js, the practice player;
+// bump ?v= when changing them or practice.js: the CDN keeps old copies); the
 // page announces every (re)render of a version with a "rendered" event.
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css">
-    <script type="module" src="/static/mobile.js"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261104-player">
+    <script type="module" src="/static/mobile.js?v=20261104-player"><\\/script>`);
 }
 </script>
 </head>

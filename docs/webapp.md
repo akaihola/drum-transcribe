@@ -370,7 +370,9 @@ at `SCORE_SCALE` (default 45, `localStorage.scoreScale`), as one tall page
 scroll), with the "Percussion"/"Perc" staff labels stripped from the XML.
 
 The phone layout is `static/mobile.css` + `mobile.js` + `practice.js`,
-loaded by a head script only on narrow screens (`html.mobile`). It
+loaded by a head script only on narrow screens (`html.mobile`). Their
+URLs carry `?v=`; bump it with any change to them, since the cloud CDN
+keeps an old copy for hours (as for the recording script below). It
 decorates the desktop DOM rather than replacing it: the page's own players
 stay in the hidden, inert `.flow`, and `build`/`refreshVersion` put each
 version's index entry on its section (`section.version`). Live refresh
