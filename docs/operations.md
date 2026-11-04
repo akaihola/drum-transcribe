@@ -331,7 +331,8 @@ processors (tinni: 70 s on 12 logical processors, 87 s on 6, 2026-11-04);
 it needs 1.7 GB of memory. The limits page allows 70–6000 mvCPU and
 128–12 228 MB per container; if Scaleway refuses the pair below, take the
 largest processor size its console offers with at least 4096 MB. The
-image is about 1.5 GB (torch, Demucs, ffmpeg, the htdemucs weights), over
+image is about 1.5 GB (torch, Demucs, beat_this, ffmpeg, their weights;
+size not measured since beat_this joined on 2026-11-04), over
 Scaleway's recommended 1 GB, so a cold start may take a while: measure
 it. One request per instance (`scaling-option.concurrent-requests-threshold=1`;
 the service also runs one separation at a time); `timeout=900s` covers a
