@@ -1,5 +1,6 @@
 """Names under the output root that this app did not make never reach the
-pages, which put names into HTML as they are (stored XSS). Such names could
+pages, which put names into HTML as they are (stored XSS), and an error
+message from a log is shown as text. Such names could
 come from a rented GPU host, or from anything else that writes there.
 
     uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/hostile-names.py
@@ -36,6 +37,7 @@ result(song, evil(2))
 (song / "stems" / "htdemucs" / evil(3) / "drums.ogg").write_bytes(b"x")
 result(root / "song" / evil(4), "adtof")
 result(root / evil(5) / "v1", "adtof")
+(song / "pipeline.log").write_text(f"ERROR: {evil(6)}\n")  # the page shows why it failed
 
 index = scan_output(root)
 assert [p["name"] for p in index["projects"]] == ["song"], index

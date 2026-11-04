@@ -831,11 +831,13 @@ const FILE_LOGOS = {
   json: `{ }`,
 };
 
+const esc = s => String(s).replace(/[&"<]/g,
+  c => ({"&": "&amp;", '"': "&quot;", "<": "&lt;"})[c]);
+
 // problems: MuseScore's complaints when it only saved the file when forced.
 function docIcon(file, label, url, problems) {
   const warn = problems ? `\n\n⚠ MuseScore found problems and saved the file ` +
-    `anyway, so these bars may look wrong:\n${problems.replace(/[&"<]/g,
-    c => ({"&": "&amp;", '"': "&quot;", "<": "&lt;"})[c])}` : "";
+    `anyway, so these bars may look wrong:\n${esc(problems)}` : "";
   return `<a class="doc${problems ? " warn" : ""}" href="${url}" download
     title="${file}: ${label} — click to download, or drag into a folder${warn}"
     ondragstart="dragFile(event, '${file}', '${url}')"
@@ -976,8 +978,11 @@ async function setRawBars(version, raw) {
 function versionPieces(v) {
   const pieces = {
     err: `<p class="error" data-piece="err" ${v.error ? "" : "hidden"}>Processing
-      failed — the pipeline log (gear button, top right) tells what went wrong.
-      ${v.retry ? `<button onclick="retryVersion('${v.name}')">Try again</button>` : ""}</p>`,
+      failed: ${esc(v.error)}
+      ${v.retry ? `<button onclick="retryVersion('${v.name}')">Try again</button>` : ""}
+      <br>You can add the piece again as a new version on the
+      “+ add a version” tab, for example by uploading its audio file. The
+      pipeline log (gear button, top right) has the details.</p>`,
     src: node("src", "node-src", IC_WAVE, "original", infoBtn(v.name, "original"),
               v.youtube && v.source && !(isSecureContext && window.AudioWorkletNode) ? `<yt-audio video="${v.youtube}"></yt-audio>`
                                     : audioTag(v.source)),
@@ -1535,6 +1540,12 @@ def youtube_id(version_dir: Path) -> str | None:
     return vid if re.fullmatch(r"[\w-]{11}", vid) else None
 
 
+def _last_error(log: Path) -> str:
+    """What the log's last ERROR line says, "" if it has none lately."""
+    tail = log.read_text(errors="replace")[-2000:] if log.exists() else ""
+    return ([""] + re.findall(r"^ERROR: (.*)", tail, re.MULTILINE))[-1]
+
+
 def scan_output(root: Path) -> dict:
     """Index of projects -> versions -> pipeline variants, from the file tree."""
     projects = []
@@ -1594,8 +1605,8 @@ def scan_output(root: Path) -> dict:
                 "drumless": f"{rel}/{drumless.relative_to(vdir)}"
                 if drumless else None,
                 "log": f"{rel}/pipeline.log" if log.exists() else None,
-                "error": rec["state"] == "failed" if rec
-                else log.exists() and "ERROR:" in log.read_text()[-2000:],
+                "error": (rec["status"] if rec["state"] == "failed" else "") if rec
+                else _last_error(log),
                 # a failed cloud GPU job can start over once its rentals are settled
                 "retry": bool(rec) and rec["state"] == "failed" and not jobs.unsettled(rec),
                 "tracked": (vdir / "beats.json").exists(),

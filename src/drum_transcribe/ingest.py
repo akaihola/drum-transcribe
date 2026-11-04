@@ -7,6 +7,7 @@ progress by rescanning which artifacts exist on reload.
 from __future__ import annotations
 
 import http.client
+import importlib.util
 import ipaddress
 import json
 import os
@@ -151,6 +152,9 @@ def check_url(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("only http:// and https:// links can be fetched")
+    if _on(url, "drive.google.com") and not importlib.util.find_spec("gdown"):
+        raise ValueError("Google Drive links work only on the laptop site: "
+                         "download the file from Drive and upload it here")
     if gate.enabled():
         _check_public_host(parsed.hostname)
     return url
