@@ -12,10 +12,13 @@ Record ``<song>/<version>.json``:
   source       bucket key of the published source.<ext>, once prepared
   variants, raw_bars, generation   what to make; markers of other
                generations don't count
+  notation     make the variants at all (else only the drums and drumless tracks)
+  stems        when both tracks were first seen in the bucket, else None
   state        open | done | failed
   done         variants whose <variant>/done marker matches the generation
   status       what the page says while waiting (daily cap, checking a rental…)
   attempts     one per rental, from the claim on (coordinator.py)
+  splits       one per call of a separation service (coordinator.py)
 The container's own log of the version is ``<song>/<version>.log``.
 """
 
@@ -57,13 +60,20 @@ def _s3():
 
 
 def new(song: str, version: str, url: str | None = None,
-        upload: str | None = None, job: str | None = None) -> dict:
+        upload: str | None = None, job: str | None = None,
+        notation: bool = False) -> dict:
     from .ingest import VARIANTS
 
     return {"job": job or uuid.uuid4().hex[:12], "song": song, "version": version,
             "url": url, "upload": upload, "source": None, "variants": list(VARIANTS),
-            "raw_bars": False, "generation": 1, "state": "open", "done": [],
-            "status": "", "created": time.time(), "attempts": []}
+            "raw_bars": False, "generation": 1, "notation": notation, "stems": None,
+            "state": "open", "done": [], "status": "", "created": time.time(),
+            "attempts": [], "splits": []}
+
+
+def _filled(rec: dict) -> dict:
+    """A record made before notation became optional: it had notation."""
+    return {"notation": True, "stems": None, "splits": []} | rec
 
 
 def load(song: str, version: str) -> tuple[dict | None, str | None]:
@@ -76,7 +86,7 @@ def load(song: str, version: str) -> tuple[dict | None, str | None]:
         if e.response["Error"]["Code"] == "NoSuchKey":
             return None, None
         raise
-    return json.loads(r["Body"].read()), r["ETag"]
+    return _filled(json.loads(r["Body"].read())), r["ETag"]
 
 
 def save(rec: dict, etag: str | None) -> str:
@@ -113,7 +123,7 @@ def records() -> list[tuple[dict, str]]:
             _cache[key] = (r["ETag"], r["Body"].read())
     for key in set(_cache) - set(found):
         del _cache[key]
-    recs = [(json.loads(body), etag) for etag, body in _cache.values()]
+    recs = [(_filled(json.loads(body)), etag) for etag, body in _cache.values()]
     global _known
     _known = {(rec["song"], rec["version"]): json.loads(json.dumps(rec)) for rec, _ in recs}
     return recs
