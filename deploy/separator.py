@@ -6,14 +6,17 @@ Behind the platform's own access check (a private Scaleway container, a
 Modal endpoint with proxy auth), so strangers can't even start an
 instance. POST with "Authorization: Bearer $SEPARATOR_TOKEN" and the JSON
 {"source": link to fetch the recording, "drums": upload link,
-"no_drums": upload link}. It runs Demucs with the project's options
-(htdemucs, two stems, the drumless track as the sum of the rest), encodes
-both tracks as Opus with ffmpeg, uploads them and answers {"seconds": N}
-once both are up. A failure answers 500 with what went wrong. One song at
-a time per instance; health checks (GET) are answered meanwhile.
+"no_drums": upload link, "beats": upload link (optional)}. It runs Demucs
+with the project's options (htdemucs, two stems, the drumless track as
+the sum of the rest), encodes both tracks as Opus with ffmpeg and uploads
+them. Then beat_this finds the beats and barlines (the practice player's
+bars, loop and click) and, given a "beats" link, uploads them as the
+project's beats_raw.json. It answers {"seconds": N} once all is up. A
+failure answers 500 with what went wrong. One song at a time per
+instance; health checks (GET) are answered meanwhile.
 
-Standalone on purpose: its image holds torch, demucs and ffmpeg, none of
-the notation software.
+Standalone on purpose: its image holds torch, demucs, beat_this and
+ffmpeg, none of the notation software.
 
     SEPARATOR_TOKEN=... python separator.py     # listens on $PORT (8080)
 """
@@ -66,10 +69,36 @@ def separate(links: dict) -> dict:
             # 48 kHz, ~110 kbps a channel: the project's own Opus copies
             _run(["ffmpeg", "-v", "error", "-y", "-i", f"{tmp}/htdemucs/source/{name}.wav",
                   "-ar", "48000", "-c:a", "libopus", "-b:a", "220k", str(ogg)])
-            urllib.request.urlopen(urllib.request.Request(
-                links[name], data=ogg.read_bytes(), method="PUT",
-                headers={"Content-Type": "audio/ogg"}), timeout=300).close()
+            _put(links[name], ogg.read_bytes(), "audio/ogg")
+        if "beats" in links:
+            _put(links["beats"], json.dumps(beats(src, Path(tmp))).encode(), "application/json")
     return {"seconds": round(time.monotonic() - started, 1)}
+
+
+def beats(src: Path, tmp: Path) -> dict:
+    """The project's beats_raw.json: beat times and each beat's place in its
+    bar (1 = downbeat), as drum_transcribe.beats.track_beats makes them."""
+    from beat_this.inference import File2Beats  # ty: ignore[unresolved-import]
+
+    wav = tmp / "beats.wav"  # beat_this reads WAV; Demucs took any format
+    _run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-ac", "1", str(wav)])
+    times, downbeats = File2Beats(checkpoint_path="final0", device=_device(), dbn=False)(str(wav))
+    down, pos, positions = set(downbeats.tolist()), 0, []
+    for t in times.tolist():
+        pos = 1 if t in down else pos + 1
+        positions.append(pos)
+    return {"times": times.tolist(), "positions": positions}
+
+
+def _device() -> str:
+    import torch  # ty: ignore[unresolved-import]
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def _put(link: str, data: bytes, ctype: str) -> None:
+    urllib.request.urlopen(urllib.request.Request(
+        link, data=data, method="PUT", headers={"Content-Type": ctype}), timeout=300).close()
 
 
 def _run(cmd: list[str], **kw) -> None:

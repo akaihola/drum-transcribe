@@ -45,10 +45,12 @@ _open = urllib.request.build_opener(_CredentialsStayHome).open
 
 
 def run(backend: str, source: str, puts: dict[str, str]) -> None:
-    """``puts``: upload link per track, "drums" and "no_drums" (Opus)."""
+    """``puts``: upload link per track, "drums" and "no_drums" (Opus), and
+    "beats" for the raw beat grid (beats_raw.json), which only our own
+    service makes."""
     try:
         if backend == "replicate":
-            _replicate(source, puts)
+            _replicate(source, {k: v for k, v in puts.items() if k != "beats"})
         else:  # our own service, deploy/separator.py, on Scaleway or Modal
             # SEPARATOR_HEADERS: the platform's own access check (a JSON object)
             _call(os.environ["SEPARATOR_URL"], os.environ["SEPARATOR_TOKEN"],

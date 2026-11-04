@@ -1,14 +1,17 @@
 # The separation service (deploy/separator.py) as a Scaleway serverless
-# container: CPU-only torch, Demucs and ffmpeg, the htdemucs weights baked
-# in, nothing of the notation software. Build steps: docs/operations.md.
+# container: CPU-only torch, Demucs, beat_this and ffmpeg, the htdemucs and
+# beat_this weights baked in, nothing of the notation software. Build
+# steps: docs/operations.md.
 FROM docker.io/python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 # the versions of the speed test on tinni (drumless-first-study.md, Finding 3)
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.14.0 \
-    && pip install --no-cache-dir demucs==4.1.0
+    torchaudio==2.11.1 \
+    && pip install --no-cache-dir demucs==4.1.0 beat-this==1.1.0 soundfile==0.14.0
 ENV TORCH_HOME=/app/torch
-RUN python -c "from demucs.pretrained import get_model; get_model('htdemucs')"
+RUN python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
+    && python -c "from beat_this.inference import File2Beats; File2Beats('final0', device='cpu')"
 WORKDIR /app
 COPY separator.py ./
 ENV PORT=8080

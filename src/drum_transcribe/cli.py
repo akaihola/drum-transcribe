@@ -98,6 +98,32 @@ def main(argv: list[str] | None = None) -> int:
     return run_pipeline(args)
 
 
+def _beat_grid(source: Path, song_dir: Path, force: bool):
+    """The effective beat grid, tracked once and cached.
+
+    beats_raw.json caches the tracker output; beats.json is the effective
+    grid used everywhere: barlines repaired by default, raw if the user
+    asserted (via the web UI's keep-raw-bars flag) that unequal bars are real."""
+    from .beats import BeatGrid, regularize, track_beats
+    from .ingest import marker
+
+    beats_raw = song_dir / "beats_raw.json"
+    beats_json = song_dir / "beats.json"
+    if not beats_raw.exists() and beats_json.exists():
+        shutil.copy2(beats_json, beats_raw)  # pre-repair output: beats.json was raw
+    raw = None if force else _cached(BeatGrid.load, beats_raw)
+    if raw is None:
+        print(marker("tracking beats/downbeats (beat_this)"), flush=True)
+        raw = track_beats(source)
+        raw.save(beats_raw)
+    keep_raw = (song_dir / "keep-raw-bars").exists()
+    grid = raw if keep_raw else regularize(raw)
+    grid.save(beats_json)
+    print(f"   {len(grid.times)} beats, meter {grid.meter}/4"
+          + (" (raw barlines kept)" if keep_raw else ""))
+    return grid
+
+
 def run_pipeline(args: argparse.Namespace) -> int:
     from .ingest import marker
 
@@ -111,13 +137,13 @@ def run_pipeline(args: argparse.Namespace) -> int:
     source = song_dir / f"source{audio.suffix}"
     if not source.exists():
         shutil.copy2(audio, source)
-    if args.stems_only:
+    if args.stems_only:  # the beat grid too: the practice player's bars, loop and click
         print(marker("separating drums stem (Demucs htdemucs)"), flush=True)
         print(f"   {separate_drums(source, song_dir)}")
+        _beat_grid(source, song_dir, args.force)
         return 0
 
     from .audition import write_audition_midi
-    from .beats import BeatGrid, regularize, track_beats
     from .export import PROBLEMS, to_mscz
     from .quantize import quantize, save_events
     from .score import write_musicxml
@@ -137,23 +163,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
         drums_stem = separate_drums(source, song_dir)
         print(f"   {drums_stem}")
 
-    # beats_raw.json caches the tracker output; beats.json is the effective
-    # grid used everywhere: barlines repaired by default, raw if the user
-    # asserted (via the web UI's keep-raw-bars flag) that unequal bars are real.
-    beats_raw = song_dir / "beats_raw.json"
-    beats_json = song_dir / "beats.json"
-    if not beats_raw.exists() and beats_json.exists():
-        shutil.copy2(beats_json, beats_raw)  # pre-repair output: beats.json was raw
-    raw = None if args.force else _cached(BeatGrid.load, beats_raw)
-    if raw is None:
-        print(marker("tracking beats/downbeats (beat_this)"), flush=True)
-        raw = track_beats(source)
-        raw.save(beats_raw)
-    keep_raw = (song_dir / "keep-raw-bars").exists()
-    grid = raw if keep_raw else regularize(raw)
-    grid.save(beats_json)
-    print(f"   {len(grid.times)} beats, meter {grid.meter}/4"
-          + (" (raw barlines kept)" if keep_raw else ""))
+    grid = _beat_grid(source, song_dir, args.force)
 
     if onsets is None:
         onsets = _detect_hits(args.variant, drums_stem, song_dir)

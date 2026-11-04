@@ -39,6 +39,7 @@ import uuid
 from pathlib import Path
 
 from . import gate, ingest, jobs, split, vast
+from .beats import BeatGrid, regularize
 from .ingest import AUDIO_EXTS, marker
 
 IMAGE = "ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04"  # the stems-first worker
@@ -275,7 +276,8 @@ class _Job:
             if (Path(rel).name in LOCAL or rel.endswith("/done") or _seen.get(o["Key"]) == o["ETag"]
                     or (top in rec["variants"] and top not in done)
                     or (top == "stems" and not stems)
-                    or (top not in (*rec["variants"], "workers", "stems") and not done)):
+                    or (top not in (*rec["variants"], "workers", "stems") and not done
+                        and not (top in SHARED and stems and o["Key"] in fresh))):
                 continue
             path = (root / rel).resolve()
             if not path.is_relative_to(root):  # a rented host wrote this name
@@ -286,6 +288,11 @@ class _Job:
             elif not path.exists() or not path.stat().st_size:
                 path.touch()  # a new stand-in, or a newer version of one
             _seen[o["Key"]] = o["ETag"]
+        raw, grid = self.vdir / "beats_raw.json", self.vdir / "beats.json"
+        if raw.exists() and not grid.exists():  # a separation service sends only the raw grid
+            g = BeatGrid.load(raw)
+            (g if rec["raw_bars"] else regularize(g)).save(grid)
+            gate.keep(grid, self.vdir.parent.parent)
         tracks = stems and not rec["stems"]
         finished = (stems or rec["stems"]) and (
             not rec["notation"] or set(done) >= set(rec["variants"]))
@@ -343,6 +350,7 @@ class _Job:
 
         prefix = f"{rec['song']}/{rec['version']}/"
         puts = {Path(k).stem: link("put_object", prefix + k) for k in STEMS}
+        puts["beats"] = link("put_object", prefix + "beats_raw.json")
         thread = threading.Thread(target=_split, daemon=True, args=(
             self.vdir, rec["job"], link("get_object", rec["source"]), puts))
         _splitting[rec["job"]] = thread
@@ -559,7 +567,8 @@ class _Job:
                   + [("GET", p, prefix + p) for p in ("beats_raw.json", *(
                       p for p in each if p.endswith(("/onsets.json", "/done"))))]
                   + [("PUT", p, prefix + p) for p in (
-                      *(() if rec["stems"] else STEMS), *(SHARED if each else ()), *each,
+                      *(() if rec["stems"] else STEMS),
+                      *(SHARED if each or not rec["stems"] else ()), *each,
                       f"workers/{a['claim']}.log")])
         key = f"sources/{rec['job']}/{a['claim']}.links"
         s3.put_object(Bucket=bucket, Key=key, Body="".join(

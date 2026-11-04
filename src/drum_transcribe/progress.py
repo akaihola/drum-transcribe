@@ -55,6 +55,8 @@ STEPS = {
               ("separating drums stem",
                "Demucs is isolating the drums from the rest of the band",
                (2, .34), (8, .045)),
+              # 4.5-12.5 s for a 192 s song on tinni's processor (task 27)
+              ("tracking beats", "Finding the beats and barlines", (1, .03), (10, .05)),
               # the rented GPU's upload (vast-worker.sh); a guess, not measured
               ("uploading the drums", "Sending the two tracks to the site",
                (1, 0), (5, .15))],

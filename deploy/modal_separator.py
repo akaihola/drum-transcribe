@@ -18,9 +18,12 @@ import modal  # ty: ignore[unresolved-import]
 
 image = (modal.Image.debian_slim(python_version="3.12")
          .apt_install("ffmpeg")
-         .pip_install("torch==2.14.0", "demucs==4.1.0", "fastapi[standard]")
+         .pip_install("torch==2.14.0", "torchaudio==2.11.1", "demucs==4.1.0",
+                      "beat-this==1.1.0", "soundfile==0.14.0", "fastapi[standard]")
          .env({"TORCH_HOME": "/models"})
-         .run_commands("python -c \"from demucs.pretrained import get_model; get_model('htdemucs')\"")
+         .run_commands("python -c \"from demucs.pretrained import get_model; get_model('htdemucs')\"",
+                       "python -c \"from beat_this.inference import File2Beats; "
+                       "File2Beats('final0', device='cpu')\"")
          .add_local_file(Path(__file__).with_name("separator.py"), "/root/separator.py"))
 app = modal.App("drum-transcribe-separator", image=image)
 
