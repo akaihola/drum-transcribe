@@ -23,7 +23,11 @@ notation, run only when the user asks for it ([drumless-first-study.md](drumless
    htdemucs; `SEPARATOR`, [gpu-workers.md](gpu-workers.md)) with the same
    options, which makes only the two Opus copies. Within a variant run the
    stage is needed only when the hits (`onsets.json`) must be found: a
-   rerun with cached hits never needs the stems.
+   rerun with cached hits never needs the stems. Since 2026-11-04 stage 2,
+   the beat grid, comes with stage 1 (also on our separation service, not
+   on Replicate): the phone's practice player needs it for bars, loops,
+   click and count-in. It adds 4.5–12.5 s for a 192 s song on tinni's
+   processor (4 to 1 threads).
 2. **beat_this** → `beats_raw.json` (tracker output) + `beats.json` (the
    effective grid everything else uses): beat times + position-in-bar. Bar
    numbers = cumulative downbeat count; beats before the first downbeat form

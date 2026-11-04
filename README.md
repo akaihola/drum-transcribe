@@ -78,8 +78,9 @@ and so do links to your own machines at home — the cloud site fetches only
 links that anyone on the internet could open). YouTube turns away the
 cloud site's own requests, so there the sound of a YouTube link comes
 through [Dallapé](https://dallape.vempai.men), Antti's YouTube audio app. There the drums stem
-and the track without drums are made first and become playable as soon
-as they are ready, aiming at about two minutes after submitting; the
+and the track without drums are made first, with the song's beats and
+bar lines for the phone player, and become playable as soon as they are
+ready, aiming at about two minutes after submitting; the
 site's settings choose where they are made (a separation service in the
 cloud, or a rented graphics card). The drum notation is made only on
 request, on a rented cloud graphics card, which takes about 5–20 minutes
@@ -214,34 +215,63 @@ submitted, the new version's tab opens. Per version:
   has finished);
 - a **"?" help button** on every page opens illustrated instructions.
 
-**On a phone** the project page is laid out like an app, with tabs along
-the bottom:
+**On a phone** a song opens as a **practice player** for the track
+without drums:
 
-- **Listen** shows each stage of the processing as a pad, joined by the same
-  arrows as the diagram: the original, the drums stem, the track without
-  drums and each pipeline's sonification. Tap a pad to hear it. Tap another
-  and you hear the same moment through that one, so comparing by ear is one
-  tap. Tap the pad that is playing to stop it. A pad still being made fills
-  up with brass as the work progresses and says how long is left. The ⓘ on a
-  pad explains what it is and shows the full hit counts. The compact tree turns
-  sideways when the window becomes wide enough, without interrupting playback.
-- **Score** shows the notation big enough to read, with − and + to change
-  its size. Tap a bar to play from there; the speech-bubble button switches
-  to commenting.
-- **Files** lists every download by name, the pipeline log, and **Delete
-  this version**.
-- **Record** appears where recording works (see below).
+- **The bar ruler** at the top shows the song's bar numbers. Tap or drag
+  it to move; the playhead lands on a bar line. Below it: the bar and
+  beat you are at, and the time.
+- **Drums** brings the drums back in, from off (the start) to full.
+- **Speed** slows the song down or speeds it up in 5 % steps, from 50 %
+  to 125 %, without changing its pitch.
+- **Loop** repeats the 4 bars around the playhead (tap it while the part
+  plays). The loop shows as a teal band on the ruler; drag its edges to
+  make it longer or shorter, always in whole bars.
+- **Click** plays a metronome that follows the song's own beat, also
+  where the band speeds up or slows down. **Count-in** plays one bar of
+  clicks before the music starts, and before every pass of the loop.
+- At the bottom: **−1 bar**, the big **▶** and **⟲ again** (back to the
+  loop's start, or to where you last pressed play).
 
-A small player above the tabs shows what is playing, on every tab. The
-version is chosen from the list at the top; its last entry adds a new one.
+The screen stays on while the player plays, and the lock screen shows the
+song with play and pause. A Bluetooth page-turner pedal works too: Space
+plays and pauses, the arrow keys move a bar. Bars, loop, click and
+count-in need the song's beats, which are found while the drums are
+taken out. Songs added before November 2026 without notation have none;
+there the ruler shows minutes and **−1 bar** moves 5 seconds.
+
+While the drums are still being taken out, a card shows the steps and
+roughly how long is left. **▶** already plays the original meanwhile,
+and switches to the track without drums by itself the moment it is
+ready. When it is ready, the page chimes and its tab title says
+"Ready".
+
+**On the home screen:** in the phone's browser menu, **Add to Home
+screen** (on an iPhone: Share → **Add to Home Screen**) puts a teal drum
+icon there that opens the front page like an app. On Android the site then
+also appears in other apps' **Share** menus: share a YouTube video to
+drum-transcribe, and its link waits in the field for one tap on **Make
+drumless track**.
+
+**⋯** at the top right holds everything else: **Download drumless track**
+and **Download drums only** (they save on the phone instead of playing),
+**Make notation** or **Show notation**, **Record yourself**, **All
+files** (every download, and **Delete this version**), the technical log
+and the help. When the song has notation, a **Score** tab joins the
+player at the bottom: the notation big enough to read, with − and + to
+change its size. Tap a bar to play from there; the speech-bubble button
+switches to commenting. A small player above the tabs shows the song's
+position there. The version is chosen from the list at the top, shown
+only when the song has more than one.
 
 ## Record your own drums in the browser
 
 Each version can have one drum track of your own, recorded in the browser.
 Recording works on the laptop at [localhost:8765](http://localhost:8765/) and
 on the cloud site at <https://plokkaus.vempai.men/>. Each of those keeps its
-own recordings. On a phone the recording panel has its own tab and touch
-controls, but recording on a phone has not been tried yet.
+own recordings. On a phone the recording panel opens from ⋯ → **Record
+yourself**, with touch controls, but recording on a phone has not been
+tried yet.
 
 Use desktop Chromium or Firefox, a device microphone and wired headphones.
 Recording needs localhost or a trusted HTTPS address. Ordinary HTTP from

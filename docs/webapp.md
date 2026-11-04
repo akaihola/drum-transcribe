@@ -30,6 +30,7 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `GET /` | main page: the create form, then the song list |
 | `GET /player-layouts` | three interactive compact-node proposals, with existing recordings and a portrait preview |
 | `GET /p/<project>[/<version>]` | project page: version tabs, players, scores, feedback; opens `<version>`'s tab (else the first), and switching tabs rewrites the address (`history.replaceState`) |
+| `GET /manifest.webmanifest` | the home-screen manifest (`MANIFEST`): name, the two icons, and a GET `share_target` to `/` with `title`, `text`, `url`; the front page puts the shared link (often inside `text`) in the field and waits for one tap, so a link from another site can't start a song |
 | `GET /api/index` | JSON of projects → versions → variants (from `scan_output`) |
 | `POST /api/create` | `{project?, version?, url, notation?}` → names (below) → slugify, start a background job (in the cloud always a cloud job: save the job record first, 503 if that fails); answers the slugs `{project, version}` so the form can open the new tab |
 | `PUT /api/upload?project?&version?&filename&notation=1?` | raw file body (no multipart) → job; a body shorter than its Content-Length is refused (400); in the cloud the original is stored in the bucket before the job is accepted; same answer |
@@ -44,7 +45,7 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `GET /api/seek` | current `{seq, bar, playing}`; pages poll it every 1 s |
 | `GET /api/progress?project=` | per version: `progress.version_progress` (see Live progress); polled every 2 s while a job runs |
 | `GET /static/<asset>` | explicit image and recording-module allowlist, with their content types |
-| `GET /files/**` | static from the output root, sandboxed (see above) |
+| `GET /files/**` | static from the output root, sandboxed (see above); `?download=<name>` (`[a-z0-9-]+.ext`) saves it under that name instead of playing it, also through the cloud's bucket redirect |
 
 **Names.** The form's song and version names are optional, and phones
 don't show them. A missing song name comes from the link (`ingest.title_of`:
@@ -243,7 +244,7 @@ it through the cloud form and pull the results with `rclone sync`
 A version without notation shows no notation pieces at all: no
 sonification rows (desktop), no pipeline choices or arrows in the track
 picker (`track-layout.js` hides a choice whose piece is absent), no
-pipeline pads or Files groups (phones), and no meter switch. Its score
+notation Files groups (phones), and no meter switch. Its score
 area holds a **Make the drum notation** checkbox instead; ticking it
 POSTs `/api/notation` and reloads the page, which then shows the
 notation's progress bars.
@@ -300,7 +301,7 @@ notation's progress bars.
   tabbar styling but have no `data-target`, so the tab handler skips them.
 - `static/track-layout.css` uses a four-row compact tree below 44rem of available
   container width and a four-column sideways diagram above it. This applies to
-  the desktop selector and phone pads, including resizing without reloading.
+  the desktop selector, including resizing without reloading.
   `track-layout.js` draws the same six derivation arrows from the nodes' current
   positions, with a unique SVG marker per version and an accessible description.
   The original splits into without drums and drums stem; the drums stem feeds
@@ -368,24 +369,62 @@ at `SCORE_SCALE` (default 45, `localStorage.scoreScale`), as one tall page
 (`pageHeight` 60000, narrow margins: no page numbers or gaps in the
 scroll), with the "Percussion"/"Perc" staff labels stripped from the XML.
 
-The phone layout ("drum pads", chosen from three prototypes in September
-2026) is `static/mobile.css` + `mobile.js`, loaded by a head script only on
-narrow screens (`html.mobile`). It decorates the desktop DOM rather than
-replacing it: the real players stay in the hidden `.flow`, and the pads,
-header, version `<select>`, bottom tabs (Listen/Score/Files/Record) and mini
-player drive them. The hidden `.flow` is inert to keep its invisible controls
-out of keyboard navigation. A pad selects the backing; its right-hand triangle
-plays or pauses it. The compact pads keep separate 44px play and help
-buttons; help also shows full hit counts when the short pad caption is clipped.
-Live refresh replaces `[data-piece]` elements, so the
-decoration is idempotent and re-runs on the `rendered` event that `build`
-and `refreshVersion` dispatch. The shared backing/recording view is available
-below the grid in Listen, and by itself in Record. Listen hides recording
-buttons, routine Hearing text, the Backing heading/selector and the Your drums
-lane. Loading and error messages remain visible. Record shows all controls.
-The transport is compact
-(Undo moves into the ⋯ menu, the view switch is hidden; pinch zoom replaces
-it, see below).
+The phone layout is `static/mobile.css` + `mobile.js` + `practice.js`,
+loaded by a head script only on narrow screens (`html.mobile`). It
+decorates the desktop DOM rather than replacing it: the page's own players
+stay in the hidden, inert `.flow`, and `build`/`refreshVersion` put each
+version's index entry on its section (`section.version`). Live refresh
+replaces `[data-piece]` elements, so the decoration is idempotent and
+re-runs on the `rendered` event that `build` and `refreshVersion`
+dispatch. (Until 2026-11-04 phones had "drum pads", one per processing
+stage; task 27 replaced them with the player, following
+[the phone ease-of-use study](phone-ease-of-use-study.md).)
+
+- **Header:** ← to the front page, the song's name, and ⋯, a bottom sheet
+  with the downloads (`?download=`, see Routes), Make/Show notation,
+  Record yourself, All files (the Files view), the pipeline log and the
+  help. The version `<select>` shows only for more than one version.
+- **Tabs** (`html[data-mtab]`): Practice always; Score when the version
+  has notation; Files and Record only while open, reached through ⋯. With
+  one tab there is no tab bar (`html.one-tab`). The mini player (Score and
+  Files) shows the practice player's track.
+- **The practice player** (`practice.js`, one `Practice` per version,
+  before the recording panel): two `<audio crossorigin=anonymous>`
+  elements, the drumless track (the original until it exists; a new file
+  keeps the position and keeps playing) and the drums. Each goes through
+  `createMediaElementSource` → a `GainNode` → the destination, because
+  iPhones ignore `HTMLMediaElement.volume`; `navigator.audioSession.type =
+  "playback"` keeps that audible with the iPhone's ring switch off. The
+  cloud's audio comes from the bucket (a redirect), so its CORS rule is
+  what lets Web Audio hear it; without it the player is silent. Speed is
+  both elements' `playbackRate` with `preservesPitch`. The beat grid is
+  `recording-grid.js`'s `BeatGrid` over `beats.json`.
+- **Timing:** a 25 ms timer anchors the audio clock to the music
+  (`anchor` = audio time of 0:00, re-read from the drumless element's
+  `currentTime` when it strays by over 30 ms) and schedules the clicks
+  0.2 s ahead on the audio clock: every beat with Click, the bar before
+  the start with Count-in. A count-in seeks one bar early and keeps both
+  gains at 0 until the start; before 0:00 the audio clock alone counts
+  and the music starts when it reaches 0:00. A loop is `[from, to)` bars;
+  reaching `to` restarts at `from` (with the count-in, if on). The drums
+  element is put back on the drumless element's time if they drift over
+  100 ms (not within 1.5 s of a seek; WebKit reports stale times while
+  starting).
+- **The rest:** a wake lock while playing (taken again when the page is
+  shown again), Media Session play/pause, and Space/←/→ (captured before
+  the recording panel's own keys, except on the Record tab). A tap on a
+  score bar calls `seekToBar`, which the phone layout replaces with the
+  player's `playBar`. Without a beat grid the loop, click and count-in are
+  off and ±bar means ±5 s.
+- **The wait:** while `drumless` is missing and there is no error, a card
+  over the player shows the step (`progress.tasks.src` or `.drums`: its
+  percentage and `eta`) out of Song fetched → Taking out the drums →
+  Ready to play. When `drumless` arrives during the visit, the title gets
+  "Ready · " and, if the audio is already running, two chime notes play.
+
+The Record view is the recording panel itself, with a compact transport
+(Undo moves into its ⋯ menu, the view switch is hidden; pinch zoom
+replaces it, see below). Opening it pauses the practice player.
 
 ## Live progress (progress.py)
 

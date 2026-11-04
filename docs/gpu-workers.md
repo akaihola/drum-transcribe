@@ -137,8 +137,9 @@ bucket links (§3); the host gets no bucket key. In order:
 3. restores `beats_raw.json` and any `<variant>/onsets.json` from an
    earlier host, sets or clears `keep-raw-bars`;
 4. if it has links for the drums and drumless tracks (only a version
-   without them gets any), makes them (`drum-transcribe run --stems-only`)
-   and uploads their Opus copies before any notation stage. With
+   without them gets any), makes them (`drum-transcribe run --stems-only`,
+   which also tracks the beats) and uploads their Opus copies and the beat
+   grids before any notation stage. With
    `VARIANTS` empty (notation not asked for) the worker stops here;
 5. per variant, unless `<variant>/done` already holds this generation:
    runs the pipeline, uploads every file on its list that is new or
@@ -407,20 +408,24 @@ them (decided 2026-11-04, task 25):
 
 Our service has one contract on both platforms: `POST` with
 `Authorization: Bearer $SEPARATOR_TOKEN` and the JSON
-`{"source": …, "drums": …, "no_drums": …}`, three presigned links (fetch
-the recording; upload `stems/htdemucs/source/drums.ogg` and
-`no_drums.ogg`). It runs Demucs with the project's options (htdemucs, two
-stems, `--other-method add`), encodes both as Opus with ffmpeg (48 kHz,
-220 kbit/s, like the project's own copies) and uploads them, then answers
-`{"seconds": N}`; a failure answers 500 with what went wrong. It holds no
+`{"source": …, "drums": …, "no_drums": …, "beats": …}`, four presigned
+links (fetch the recording; upload `stems/htdemucs/source/drums.ogg`,
+`no_drums.ogg` and `beats_raw.json`; `beats` is optional). It runs Demucs
+with the project's options (htdemucs, two stems, `--other-method add`),
+encodes both as Opus with ffmpeg (48 kHz, 220 kbit/s, like the project's
+own copies) and uploads them. Then beat_this (`final0`, no DBN, as
+`beats.track_beats`) finds the beats and barlines in the recording and the
+service uploads them in the project's `beats_raw.json` shape (4.2 s for a
+192 s song on tinni's processor, 2026-11-04). It answers
+`{"seconds": N}` once all is up; a failure answers 500 with what went wrong. It holds no
 bucket key. It sits behind the platform's own access check, so a stranger
 can't even start an instance: a private Scaleway container (`X-Auth-Token`,
 an IAM key) or Modal's proxy auth (`Modal-Key`, `Modal-Secret`); the web
 app sends those from `SEPARATOR_HEADERS`. Itself it refuses to start
 without a token, checks the token before reading a request's body, takes
 at most 64 KiB of it, gives a client 60 s to send it, runs one separation
-at a time and answers health checks (GET) meanwhile. Its image has torch, Demucs and ffmpeg only, not the notation
-software. Modal ends an HTTP request at 150 s with a redirect that the
+at a time and answers health checks (GET) meanwhile. Its image has torch, Demucs,
+beat_this and ffmpeg only, not the notation software. Modal ends an HTTP request at 150 s with a redirect that the
 client follows (Python's urllib follows four, so 12.5 min in all); a T4
 needs seconds for a song. For `replicate` the web app itself calls the
 API with `REPLICATE_API_TOKEN`, downloads the FLAC tracks, makes them
@@ -429,7 +434,14 @@ links (`src/drum_transcribe/split.py`). Its token goes only to Replicate's
 own hosts (`api.replicate.com`, `replicate.delivery`), never past a
 redirect to another host. The model's `isolate_stem` answers `drums` and
 `no_drums` (the sum of the other stems, as `--other-method add`; checked
-in its `unblend/api.py`); any other shape fails the job at once.
+in its `unblend/api.py`); any other shape fails the job at once. It makes
+no beat grid, so with `replicate` a version without notation has no bars,
+loop, click or count-in on the phone.
+
+The coordinator copies the beat grids with the tracks, before any
+notation. A service sends only `beats_raw.json`; the web app then writes
+`beats.json` from it (barlines straightened unless the version keeps raw
+bars) and mirrors that to the bucket.
 
 How the coordinator runs it (`coordinator._Job.split`):
 

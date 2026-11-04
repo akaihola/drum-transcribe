@@ -295,14 +295,66 @@ covers the basics. New details:
   drums only). The recording panel already mixes tracks, but it plays
   them in a way that would change the pitch if slowed down. Keeping the pitch
   needs either the browser's ordinary players, kept in step by our code,
-  or a time-stretching library. This needs a one-day trial on a real
-  iPhone before task 27 is built.
+  or a time-stretching library. A trial on 2026-11-04 chose the ordinary
+  players (see the trial below); what remains for a real iPhone is listed
+  there.
 - **Catch 3, the site sleeps.** After a quiet period, the first visit
   waits for the cloud site to start: about 10 s, up to 40 s
   ([the drumless-first study]), 23 s in a measured cold start
   ([operations.md]). On 2026-11-04 the first request of this study took
   9.4 s. A drummer feels this whenever nobody has used the site for
   about a quarter of an hour ([README]); a Moises user doesn't.
+
+## Trial: slow-down with the drums mixed back in
+
+Run on 2026-11-04 for task [27], before the player was built, as far as
+it can go without an iPhone: on tinni, in Playwright's WebKit (the engine
+of Safari, in its Linux build, which plays through GStreamer instead of
+Apple's media stack) and Chromium (the engine of Chrome on Android).
+Firefox's audio engine stayed suspended without a sound device and
+couldn't be measured.
+
+**How:** two generated tracks, a steady 440 Hz tone as the "drumless"
+track with a short gap every 2 s, and 2 kHz blips at the same moments as
+the "drums". Both played through ordinary `<audio>` elements, each into
+its own Web Audio volume control (iPhones ignore an audio element's own
+volume), and what reached the speakers was recorded inside the page and
+analysed: the tone's pitch, the blips' level, and how far the blips sat
+from the gaps.
+
+| What was measured | WebKit | Chromium |
+| --- | --- | --- |
+| Pitch at 85 % speed, pitch-keeping on | 440.0 Hz (kept) | 440.0–440.6 Hz (kept) |
+| Pitch at 85 %, pitch-keeping off (a control) | 440.0 Hz (setting ignored) | 374.4 Hz (dropped, as expected) |
+| Drum volume through Web Audio, off → full | 0.02 → 0.50 | 0.01 → 0.50 |
+| The two tracks apart, over 40 s at 85 % | within ±15 ms | within ±20 ms |
+| A loop jumping back 4 s | about 55 ms of silence at 100 %; one pass 150 ms apart, then back together | no gap |
+| Opus in Ogg, wake lock, lock-screen controls | supported | supported |
+
+**Outcome:** the player uses the browser's ordinary players kept in step,
+not a time-stretching library: pitch stays, the drum slider works, and the
+tracks stay together. With a count-in, a loop's jump falls inside the
+silent count-in bar, so WebKit's small gap at the jump is heard only with
+the count-in off. The same measurements now run against the real player
+in `checks/phone-flow.py` (Chromium).
+
+**Still to try on a real iPhone** (iOS 26), because Apple's media stack
+differs from WebKit's Linux build:
+
+- the pitch at 85 % through Web Audio, and whether two tracks play at once
+  and stay together;
+- that the sound plays with the ring switch set to silent (the page asks
+  for the "playback" audio session, which Safari 16.4 and later support);
+- whether playback goes on when the screen locks, and what the lock screen
+  shows (the player keeps the screen on while it plays);
+- the gap when a loop jumps back with the count-in off;
+- Opus in Ogg needs iOS 18.4 or later (Catch 1);
+- on the cloud site, whether iOS also fetches the tracks with a plain
+  request. The bucket lets the page's Web Audio hear its tracks (its CORS
+  rule) but refuses the "preflight" question a browser may send first.
+  On 2026-11-04 WebKit and Chromium, playing a track of the live site
+  through Web Audio, sent no preflight and heard the sound; if an iPhone
+  plays nothing, that rule needs `Range` among its allowed headers.
 
 ## Taps and seconds: Moises, us today, the target
 
@@ -554,8 +606,9 @@ The questions as they were asked:
 
 ## Risks and open questions
 
-- **Slow-down with the drum slider on iPhone** (Catch 2) decides how
-  task 27 is built. Try it first.
+- **Slow-down with the drum slider on iPhone** (Catch 2): tried in WebKit
+  and Chromium on 2026-11-04, and task 27 is built on it; the real-iPhone
+  checks are listed under the trial.
 - **Older iPhones and Opus** (Catch 1): if the drummers' phones run
   iOS older than 18.4, the tracks also need a format they can play, such
   as AAC. Check their iOS versions in the hallway test.

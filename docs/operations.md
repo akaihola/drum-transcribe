@@ -290,7 +290,10 @@ drumless tracks are made ([gpu-workers.md](gpu-workers.md) §6): `vast`
 (the default and the value when unset: the rented GPU, as before),
 `scaleway` (our service on Scaleway's ordinary processors), `modal` (the
 same service on a Modal T4 graphics card) or `replicate` (Replicate's
-hosted Demucs). The settings live in the gitignored
+hosted Demucs). Our service also finds the song's beats and barlines
+(beat_this, a few seconds; its image holds the model), which the phone
+player needs for bars, loops and the click; Replicate's doesn't, so with
+`replicate` songs without notation have none. The settings live in the gitignored
 `.secrets.separator.env` at the repo root on atom and reach the web
 container through the secret update above; a value the chosen backend
 doesn't use can be `none`:
