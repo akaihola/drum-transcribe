@@ -118,12 +118,14 @@ for path in beats_raw.json $(printf '%s/onsets.json ' $VARIANTS); do
 done
 if [ "$RAW_BARS" = 1 ]; then touch "$dest/keep-raw-bars"; else rm -f "$dest/keep-raw-bars"; fi
 
-# The tracks people play along with go up before any notation stage
-# (only while the version has none: else they have no links). The
+# The tracks people play along with go up before any notation stage,
+# while the version has none (only then are there links for them). The
 # variants need the drums stem anyway, so this costs no extra time.
-/venv/main/bin/drum-transcribe run "$src" --stems-only -o "$dest"
-stage "uploading the drums and drumless tracks"
-upload
+if [ -n "$(link PUT stems/htdemucs/source/drums.ogg)" ]; then
+    /venv/main/bin/drum-transcribe run "$src" --stems-only -o "$dest"
+    stage "uploading the drums and drumless tracks"
+    upload
+fi
 
 for variant in $VARIANTS; do
     if [ "$(fetch --max-time 20 "$(link GET "$variant/done")")" = "$GENERATION" ]; then
