@@ -68,6 +68,8 @@ def main(argv: list[str] | None = None) -> int:
     pw.add_argument("--daily", type=int, metavar="N",
                     help="new songs this person may add per 24 h "
                          "(default: no limit, for the site owner)")
+    pw.add_argument("--site", default="https://plokkaus.vempai.men",
+                    help="the site's address, for the invite link")
 
     args = parser.parse_args(argv)
 
@@ -78,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "hash-password":
+        from urllib.parse import quote
+
         from .gate import generate_passphrase, hash_password
 
         password = args.password or generate_passphrase()
@@ -86,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"password: {password}")
         daily = "" if args.daily is None else f":{args.daily}"
         print(f"entry:    {hash_password(password)}{daily}")
+        print(f"invite:   {args.site}/#invite={quote(password, safe='')}")
         print("Append the entry to the container's CREATE_PASSWORDS secret "
               "env var (comma-separated, one entry per person).")
         return 0

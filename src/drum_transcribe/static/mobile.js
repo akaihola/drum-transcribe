@@ -300,7 +300,6 @@ function sync() {
 
 document.addEventListener("rendered", () => {
   $$(".vtabs > .tabpanel").forEach(decorate);
-  $("#gearmenu").append($("#gh-link"));
   sync();
 });
 

@@ -243,11 +243,6 @@ html.mobile #gearmenu::before { content: "Pipeline logs"; display: block; paddin
   font: 500 22px var(--serif); }
 html.mobile #gearmenu a { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0;
   padding: 0 8px; border-radius: 8px; text-decoration: none; }
-html.mobile #gearmenu #gh-link { position: static; width: auto; height: auto; justify-content: start;
-  margin-top: 8px; border: 0; border-top: 1px solid var(--hairline); border-radius: 0; box-shadow: none;
-  background: none; color: var(--ink); text-decoration: none; }
-html.mobile #gh-link::after { content: "Source code on GitHub"; }
-html.mobile body > #gh-link { display: none; }  /* until the first build moves it into the menu */
 
 html.mobile #fbmenu { position: fixed !important; left: 0 !important; right: 0; top: auto !important;
   bottom: var(--tabs); z-index: 40; width: 100%; max-height: 72dvh; padding: 16px 20px 14px;

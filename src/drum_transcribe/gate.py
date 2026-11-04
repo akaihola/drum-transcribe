@@ -75,29 +75,39 @@ def holder(token: str | None) -> list[str] | None:
                  if token and hmac.compare_digest(token, token_for(e[0]))), None)
 
 
-def creator(root: Path, token: str | None) -> tuple[str, float | None]:
-    """Who creates — "anon", or an id of the password holder — and, if they
-    have used up their allowance, when the next new version is theirs."""
+def allowance(root: Path, token: str | None) -> tuple[str, int | None, list[float]]:
+    """Who creates — "anon", or an id of the password holder — their limit
+    per window (None: no limit), and when they created within the window."""
     entry = holder(token)
     if entry is None:
         who, limit = "anon", int(os.environ.get("THROTTLE_MAX", "3"))
     else:  # markers are public (/files/…): the salt stays out of them
         who = hashlib.sha256(entry[0].encode()).hexdigest()[:12]
         if len(entry) < 3:
-            return who, None
+            return who, None, []
         limit = int(entry[2])
-    window = float(os.environ.get("THROTTLE_HOURS", "24")) * 3600
     stamps = []
     for marker in root.glob("*/*/created"):
         try:
             stamp, kind = marker.read_text().split()
-            if kind == who and float(stamp) > time.time() - window:
+            if kind == who and float(stamp) > time.time() - _window():
                 stamps.append(float(stamp))
         except ValueError:
             pass
-    if len(stamps) < limit:
+    return who, limit, sorted(stamps)
+
+
+def _window() -> float:
+    return float(os.environ.get("THROTTLE_HOURS", "24")) * 3600
+
+
+def creator(root: Path, token: str | None) -> tuple[str, float | None]:
+    """Who creates and, if they have used up their allowance, when the next
+    new version is theirs."""
+    who, limit, stamps = allowance(root, token)
+    if limit is None or len(stamps) < limit:
         return who, None
-    return who, (sorted(stamps)[-limit] if limit else time.time()) + window
+    return who, (stamps[-limit] if limit else time.time()) + _window()
 
 
 def write_marker(version_dir: Path, who: str) -> None:

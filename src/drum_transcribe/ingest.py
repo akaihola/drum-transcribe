@@ -13,6 +13,7 @@ import importlib.util
 import ipaddress
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -21,7 +22,7 @@ import time
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlencode, urlparse
+from urllib.parse import unquote, urlencode, urlparse
 
 from . import gate
 
@@ -168,6 +169,21 @@ def check_url(url: str) -> str:
     if gate.enabled():
         _check_public_host(parsed.hostname)
     return url
+
+
+def title_of(url: str) -> str:
+    """A name for a link's song: a YouTube video's title (from YouTube's
+    oEmbed answer, without asides such as "(Official Video)"), else the
+    file name in the link, else its server's name."""
+    if _on(url, "youtube.com", "youtu.be"):
+        oembed = "https://www.youtube.com/oembed?" + urlencode({"format": "json", "url": url})
+        try:
+            with urllib.request.urlopen(oembed, timeout=5) as r:
+                return re.sub(r"[(\[][^)\]]*[)\]]", "", json.load(r)["title"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return "youtube"
+    path = Path(unquote(urlparse(url).path))
+    return path.stem if path.suffix else urlparse(url).hostname or "song"
 
 
 def _check_public_host(host: str | None) -> None:

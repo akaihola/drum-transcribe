@@ -10,11 +10,13 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
 import shutil
 import time
+import unicodedata
 from functools import partial
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -33,6 +35,7 @@ from .ingest import (
     marker,
     start_rerun_job,
     start_version_job,
+    title_of,
 )
 from .progress import playback_stem, version_progress, wants_notation
 
@@ -206,6 +209,19 @@ STYLE = """
     background: var(--teal); color: #fff; border: none; border-radius: 999px;
     padding: .45rem 1.4rem; }
   form.create button:hover { background: var(--teal-deep); }
+  form.create > b:empty { display: none; }
+  form.create .link { display: flex; gap: .5rem; margin-top: .4rem; }
+  form.create .link input { flex: 1; min-width: 0; box-sizing: border-box; }
+  form.create .link button, form.create button.pick { margin-top: 0; color: var(--ink);
+    background: none; border: 1.5px solid var(--hairline); }
+  form.create .link button:hover, form.create button.pick:hover { background: none;
+    border-color: var(--ink-quiet); }
+  form.create .or { display: block; margin: .4rem 0; color: var(--ink-quiet); }
+  form.create label.check { display: flex; gap: .6rem; align-items: start; font-size: 1rem; }
+  form.create small { display: block; color: var(--ink-quiet); font-size: .85rem; }
+  form.create .allowance { margin: 1rem 0 0; padding: .5rem .8rem; font-size: .95rem;
+    border-left: 4px solid var(--brass); background: var(--paper); }
+  .brand { margin: 0; font-family: var(--serif); color: var(--ink-quiet); }
   ul.projects li { margin: .3rem 0; }
   .scorehead { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
                margin: 1.6rem 0 1.1rem; }
@@ -345,12 +361,8 @@ STYLE = """
               background: var(--card); color: var(--ink); font: inherit;
               font-size: 1.2rem; cursor: pointer;
               box-shadow: 0 2px 8px rgba(35,32,25,.12); }
-  #help-btn:hover, #gh-link:hover { border-color: var(--ink-quiet); }
-  #help-btn, #gear-btn, #gh-link { z-index: 20; }
-  #gh-link { position: fixed; bottom: 1rem; right: 1.2rem; width: 2.4rem;
-             height: 2.4rem; border-radius: 50%; border: 1.5px solid var(--hairline);
-             background: var(--card); color: var(--ink); display: grid;
-             place-items: center; box-shadow: 0 2px 8px rgba(35,32,25,.12); }
+  #help-btn:hover { border-color: var(--ink-quiet); }
+  #help-btn, #gear-btn { z-index: 20; }
   dialog#help { max-width: 32rem; max-height: 80vh; overflow-y: auto;
                 color: var(--ink); background: var(--card);
                 border: 1px solid var(--hairline); border-radius: 8px;
@@ -391,6 +403,9 @@ STYLE = """
       min-height: 44px; padding: 0 1.1rem; margin-right: .7rem; border-radius: 999px;
       border: 1.5px solid var(--hairline); background: var(--card); }
     form.create button { min-height: 48px; width: 100%; }
+    form.create .link button { width: auto; }
+    form.create .or { text-align: center; }
+    form.create .names { display: none; }  /* phones: names come from the song */
     form.create label:has(input[type=checkbox]) { display: flex; gap: .6rem;
       align-items: center; min-height: 48px; }
     form.create input[type=checkbox] { width: 22px; height: 22px; }
@@ -399,8 +414,6 @@ STYLE = """
                      border-bottom: 1px solid var(--hairline); color: var(--ink-quiet); }
     ul.projects a { font-size: 1.15rem; font-weight: 500; }
     ul.projects a::after { content: ""; position: absolute; inset: 0; }  /* whole row taps */
-    #gh-link { position: absolute; top: 1rem; right: 4.2rem; }
-    #gear-btn { right: 7.2rem; }
     dialog#help { max-width: none; width: calc(100vw - 1.5rem); box-sizing: border-box;
                   padding: 1rem 1.1rem; max-height: 88dvh; }
     dialog#help svg { max-width: 100%; height: auto; }
@@ -409,9 +422,6 @@ STYLE = """
 """
 
 HELP_HTML = """
-<a id="gh-link" href="https://github.com/akaihola/drum-transcribe"
-   title="Source code on GitHub"><svg viewBox="0 0 16 16" width="20" height="20"
-   fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
 <button id="help-btn" title="Help" onclick="document.getElementById('help').showModal()">?</button>
 <dialog id="help">
   <button class="close" onclick="document.getElementById('help').close()">×</button>
@@ -424,13 +434,15 @@ HELP_HTML = """
   top. Everything below also applies; where it says to point at something,
   the phone shows the same information on the pad or in the Files list.</p>
 
-  <h3>1. Start a transcription</h3>
-  <p>On the front page, name the piece and this version of it, then either
-  paste a public link (YouTube, a Google Drive share link, or a direct file
-  link) or upload a sound/video file. Processing starts immediately in the
+  <h3>1. Add a song</h3>
+  <p>On the front page, paste a public link (YouTube, a direct link to a
+  music file, or on the laptop a Google Drive share link) and press
+  <b>Make drumless track</b>, or press <b>Pick a song file</b>: choosing
+  the file starts it at once. The song is named after the video's title or
+  the file's name; adding it again makes its next version. Processing starts immediately in the
   background. First come the <b>drums stem</b> and the track <b>without
   drums</b>, in a few minutes. The drum notation is made only if you tick
-  <b>Also make the drum notation</b>, or later <b>Make the drum
+  <b>Also write drum notation</b>, or later <b>Make the drum
   notation</b> under the version's players; it takes from minutes up to
   ~10&times; the length of the recording. The project page updates by
   itself: until a result is ready, its player is replaced by a
@@ -541,77 +553,107 @@ HELP_HTML = """
   the other result files (feedback.json). On the public cloud site, saving
   feedback, switching the meter or deleting a version asks for the site's
   password once per browser.</p>
+  <p>The source code is on <a href="https://github.com/akaihola/drum-transcribe">GitHub</a>.</p>
 </dialog>
 """
 
 CREATE_FORM = """
 <form class="create" onsubmit="submitCreate(this); return false">
   <b>__FORM_TITLE__</b>
-  __PROJECT_FIELD__
-  <label>Name of this version (e.g. "backing track", "album recording")</label>
-  <input type="text" name="version" required>
-  <label>Public link (YouTube, Google Drive share link, or direct URL)</label>
-  <input type="text" name="url" placeholder="https://...">
-  <label>… or upload a sound/video file</label>
-  <input type="file" name="file" accept="audio/*,video/*">
-  <label><input type="checkbox" name="notation"> Also make the drum notation
-    (sheet music; takes several minutes more, and can be asked for later)</label>
-  <label class="unlock" hidden>Visitors without a password have added
-    today's few new pieces. Come back after <b class="renews"></b>, or type
-    a password from the site owner (this browser remembers it).
+  <div class="link"><input type="text" name="url" inputmode="url" autocapitalize="off"
+    autocomplete="off" spellcheck="false" placeholder="YouTube or song link"
+    aria-label="Link to a song (YouTube or a music file)">
+    <button type="button" class="paste" hidden onclick="pasteLink(this.form)">Paste</button></div>
+  <span class="or">or</span>
+  <button type="button" class="pick" onclick="this.form.file.click()">Pick a song file</button>
+  <input type="file" name="file" accept="audio/*,video/*" hidden
+    onchange="this.files.length && submitCreate(this.form)">
+  <button>Make drumless track</button>
+  <label class="check"><input type="checkbox" name="notation"><span>Also write drum
+    notation <small>Slower; you can also ask for it later.</small></span></label>
+  <div class="names">__PROJECT_FIELD__
+    <label>Version name (optional; else 1, 2, 3…)</label>
+    <input type="text" name="version"></div>
+  <p class="allowance" hidden></p>
+  <label class="unlock" hidden>Got an invite? Open its link once on this phone
+    or computer, and it remembers you for a year. Only have the password?
+    Type it here, then add your song:
     <input type="password" name="password" autocomplete="current-password"></label>
-  <button>Start transcription</button>
-  <span class="pending" id="create-status"></span>
+  <span class="pending"></span>
 </form>
 <script>
+const unlock = password => fetch("/api/unlock", { method: "POST",
+  headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+
+async function pasteLink(form) {
+  try { form.url.value = (await navigator.clipboard.readText()).trim(); }
+  catch (e) { form.url.focus(); }  // refused: the visitor pastes by hand
+}
+
+// How many new songs this browser may add today, in words; the password
+// field only when the shared ones are used up.
+async function showAllowance(form, said = "") {
+  const a = await fetch("/api/allowance").then(r => r.json()).catch(() => ({}));
+  const when = new Date(a.renews * 1000).toLocaleString("en-GB",
+    { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const songs = n => `${n} song${n === 1 ? "" : "s"}`;
+  const note = form.querySelector(".allowance");
+  note.textContent = said + ({
+    anon: a.left ? `No account needed. Today the site has ${songs(a.left)} left for
+      everyone without an invite. Got an invite link? Open it once and this
+      browser can add your own songs.`
+      : `Today's free songs are used up. The next one fits after ${when}.`,
+    invite: a.left ? `Your invite: ${a.left} of ${songs(a.daily)} left today.`
+      : `You have added all ${songs(a.daily)} of your invite for now. The next one fits after ${when}.`,
+    owner: "Unlocked: no daily limit.",
+  }[a.kind] || "");
+  note.hidden = !note.textContent;
+  form.querySelector(".unlock").hidden = !(a.kind === "anon" && !a.left);
+}
+
 async function submitCreate(form) {
-  const status = document.getElementById("create-status");
-  const project = form.project ? form.project.value : PROJECT;
-  const version = form.version.value;
-  const file = form.file.files[0];
-  const url = form.url.value.trim();
+  const status = form.querySelector(".pending");
+  const file = form.file.files[0], url = form.url.value.trim();
+  if (!file && !url) {
+    status.textContent = "Paste a link first, or pick a song file.";
+    form.url.focus();
+    return;
+  }
+  const names = { project: form.project ? form.project.value.trim() : PROJECT,
+                  version: form.version.value.trim() };
   const notation = form.notation.checked;
-  if (!file && !url) { alert("Give a link or choose a file."); return false; }
   try {
-    if (form.password.value) {  // throttled earlier: unlock, then proceed
-      const u = await fetch("/api/unlock", { method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: form.password.value }) });
-      if (!u.ok) throw new Error("wrong password");
-    }
+    if (form.password.value && !(await unlock(form.password.value)).ok)
+      throw new Error("that password did not work");
     let resp;
     if (file) {
       status.textContent = "uploading…";
-      resp = await fetch(`/api/upload?project=${encodeURIComponent(project)}` +
-                         `&version=${encodeURIComponent(version)}` +
-                         `&filename=${encodeURIComponent(file.name)}` +
-                         (notation ? "&notation=1" : ""),
-                         { method: "PUT", body: file });
+      resp = await fetch("/api/upload?" + new URLSearchParams({ ...names,
+        filename: file.name, ...(notation ? { notation: 1 } : {}) }), { method: "PUT", body: file });
     } else {
       status.textContent = "starting…";
       resp = await fetch("/api/create", { method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project, version, url, notation }) });
+        body: JSON.stringify({ ...names, url, notation }) });
     }
     const d = await resp.json();
-    if (resp.status === 429) {
+    if (resp.status === 429) {  // the note says why, and when
       status.textContent = "";
-      const when = new Date(d.renews * 1000).toLocaleString();
-      if (!d.throttled) {
-        alert("You have added all the new songs your password allows for " +
-              `now. You can add the next one after ${when}.`);
-        return false;
-      }
-      form.querySelector(".renews").textContent = when;
-      form.querySelector(".unlock").hidden = false;
-      form.password.focus();
-      return false;
+      form.file.value = "";
+      await showAllowance(form);
+      form.querySelector(".allowance").scrollIntoView({ block: "center" });
+      return;
     }
     if (!resp.ok) throw new Error(d.error || resp.statusText);
     location.href = `/p/${d.project}/${d.version}`;
-  } catch (e) { status.textContent = ""; alert("Failed: " + e.message); }
-  return false;
+  } catch (e) {
+    status.textContent = "Failed: " + e.message;
+    form.file.value = "";
+  }
 }
+
+for (const b of document.querySelectorAll("form.create .paste"))
+  b.hidden = !navigator.clipboard?.readText;
 </script>
 """
 
@@ -621,18 +663,15 @@ MAIN_HTML = """<!DOCTYPE html>
 <title>drum-transcribe</title>__FONTS__<style>__STYLE__</style></head>
 <body>
 __HELP__
-<h1>drum-transcribe</h1>
-<p>Give a recording; get it without drums to play along with, and on
-request drum sheet music plus everything needed to check it by ear.
-Processing runs in the background and the project page shows its progress
-live (the track without drums takes a few minutes, the notation tens of
-minutes more).</p>
-<h2>Projects</h2>
-<ul class="projects" id="projects"><li>loading…</li></ul>
-<h2>New piece</h2>
+<p class="brand">drum-transcribe</p>
+<h1>Play along without the drums</h1>
+<p>Give us a song: in a few minutes it plays here without its drums. Drum
+sheet music too, if you ask for it.</p>
 __CREATE_FORM__
+<h2>Songs</h2>
+<ul class="projects" id="projects"><li>loading…</li></ul>
 <script>
-const PROJECT = null;
+const PROJECT = "";
 fetch("/api/index").then(r => r.json()).then(d => {
   const ul = document.getElementById("projects");
   ul.innerHTML = d.projects.map(p =>
@@ -640,6 +679,19 @@ fetch("/api/index").then(r => r.json()).then(d => {
     p.versions.map(v => v.name).join(", ") + `</li>`).join("")
     || "<li>none yet</li>";
 });
+// An invite link carries its password after "#invite=": the address bar
+// drops it at once, and the browser is unlocked for a year. The link may
+// also arrive while this page is open (only the part after # changes).
+const form = document.querySelector("form.create");
+function takeInvite() {
+  const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
+  if (invite === null) return showAllowance(form);
+  history.replaceState(null, "", location.pathname + location.search);
+  unlock(invite).then(r => showAllowance(form, r.ok ? "Invite accepted: this browser remembers you for a year. "
+    : "This invite link did not work; ask for a new one. "));
+}
+takeInvite();
+addEventListener("hashchange", takeInvite);
 </script>
 </body></html>
 """
@@ -1523,10 +1575,10 @@ NAME = re.compile(r"[a-z0-9-]+")
 
 
 def slugify(text: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    if not slug:
-        raise ValueError("empty name")
-    return slug
+    """A web name: "Tähti (live)" -> "tahti-live", at most 60 characters,
+    "song" if nothing is left."""
+    ascii_ = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")[:60].strip("-") or "song"
 
 
 def _slugs(version_dir: Path) -> tuple[str, str]:
@@ -1677,8 +1729,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             html = html.replace("__FONTS__", FONTS)
             html = html.replace("__STYLE__", STYLE).replace("__HELP__", HELP_HTML).replace(
                 "__PROJECT_FIELD__",
-                '<label>Name of the piece</label><input type="text" name="project" required>',
-            ).replace("__FORM_TITLE__", "Transcribe a new piece")
+                '<label>Song name (optional; else from the link or file)</label>'
+                '<input type="text" name="project">',
+            ).replace("__FORM_TITLE__", "")
             self._send(html.encode(), "text/html; charset=utf-8")
         elif path.startswith("/p/"):
             html = PROJECT_HTML.replace("__CREATE_FORM__", CREATE_FORM)
@@ -1686,7 +1739,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     .replace("__STYLE__", STYLE)
                     .replace("__HELP__", HELP_HTML)
                     .replace("__PROJECT_FIELD__", "")
-                    .replace("__FORM_TITLE__", "Add a version")
+                    .replace("__FORM_TITLE__", "Add another version of this song")
                     .replace("__DOWNLOADS__", json.dumps(DOWNLOADS))
                     .replace("__VARIANTS__", json.dumps(list(VARIANTS))))
             self._send(html.encode(), "text/html; charset=utf-8")
@@ -1711,6 +1764,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 v.name: version_progress(v, v in RUNNING, jobs.known(project, v.name))
                 for v in sorted(pdir.iterdir()) if v.is_dir()}).encode(),
                 "application/json")
+        elif path == "/api/allowance":
+            self._send(json.dumps(self._allowance()).encode(), "application/json")
         elif path == "/api/seek":
             self._send(json.dumps(SEEK | {"boot": BOOT}).encode(),
                        "application/json")
@@ -1768,7 +1823,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if (who := self._gate()) is None:
                     return
                 url = check_url(data["url"].strip())
-                version_dir = self._new_version_dir(data["project"], data["version"])
+                version_dir = self._new_version_dir(
+                    data.get("project", "").strip() or title_of(url), data.get("version", ""))
                 notation = bool(data.get("notation"))
                 cloud = jobs.enabled()  # there every job goes through the coordinator
                 if cloud and not self._save_job(
@@ -1972,7 +2028,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             suffix = Path(q.get("filename", "")).suffix.lower()
             if suffix not in UPLOAD_EXTS:
                 raise ValueError(f"unsupported file type: {suffix or 'none'}")
-            version_dir = self._new_version_dir(q["project"], q["version"])
+            version_dir = self._new_version_dir(q.get("project") or Path(q["filename"]).stem,
+                                                q.get("version", ""))
             version_dir.mkdir(parents=True)
         except (ValueError, KeyError, FileExistsError) as e:
             self._send_json(400, {"error": str(e)})
@@ -2028,6 +2085,20 @@ class AppHandler(SimpleHTTPRequestHandler):
         self._send_json(403, {"error": "password needed"})
         return False
 
+    def _allowance(self) -> dict:
+        """What the front page says about new songs: kind "open" (no limits:
+        the laptop), "anon" (the shared allowance), "invite" (a personal one)
+        or "owner" (no limit); how many are left, of how many, and when the
+        next one fits once none are."""
+        if not gate.enabled():
+            return {"kind": "open"}
+        who, limit, stamps = gate.allowance(self.root, self._token())
+        if limit is None:
+            return {"kind": "owner"}
+        _, renews = gate.creator(self.root, self._token())
+        return {"kind": "anon" if who == "anon" else "invite", "daily": limit,
+                "left": max(0, limit - len(stamps)), "renews": renews}
+
     def _gate(self) -> str | None:
         """Who creates (gate.creator) if they may; None after sending 429
         with when they may again."""
@@ -2042,7 +2113,10 @@ class AppHandler(SimpleHTTPRequestHandler):
         return None
 
     def _new_version_dir(self, project: str, version: str) -> Path:
-        version_dir = self.root / slugify(project) / slugify(version)
+        """output/<song>/<version>; without a version name, the song's next number."""
+        song = self.root / slugify(project)
+        version_dir = song / (slugify(version) if version.strip() else next(
+            str(n) for n in itertools.count(1) if not (song / str(n)).exists()))
         if version_dir.exists():
             raise ValueError(f"version '{version_dir.name}' already exists")
         return version_dir
