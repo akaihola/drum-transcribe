@@ -19,7 +19,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from .ingest import VARIANTS
+from .ingest import NOTATION, VARIANTS
 
 # Per task, its steps in order: (marker prefix, what the page says,
 # expected seconds on the CPU as (fixed, per second of song), the same on
@@ -54,7 +54,10 @@ STEPS = {
     "drums": [("running pipeline", "Starting up", (1, 0), None),
               ("separating drums stem",
                "Demucs is isolating the drums from the rest of the band",
-               (2, .34), (8, .045))],
+               (2, .34), (8, .045)),
+              # the rented GPU's upload (vast-worker.sh); a guess, not measured
+              ("uploading the drums", "Sending the two tracks to the site",
+               (1, 0), (5, .15))],
     "adtof": [*_START,
               ("tracking beats", "Finding the beats and barlines", (1, .03), (10, .05)),
               _ADTOF, *_END],
@@ -86,6 +89,15 @@ def playback_stem(vdir: Path, name: str) -> Path | None:
                  if p.exists()), None)
 
 
+def wants_notation(vdir: Path, rec: dict | None) -> bool:
+    """Was notation asked for: in the cloud job record, else by the flag
+    file or, for versions made before it was optional, by its results."""
+    if rec:
+        return rec["notation"]
+    return (vdir / NOTATION).exists() or any(
+        (vdir / v / "events.json").exists() for v in VARIANTS)
+
+
 def version_progress(vdir: Path, running: bool, rec: dict | None = None) -> dict:
     """{"job": running|failed|stopped|None, "tasks": {task: {...}}, "sig"}.
 
@@ -97,15 +109,17 @@ def version_progress(vdir: Path, running: bool, rec: dict | None = None) -> dict
     """
     stems = [playback_stem(vdir, "drums"), playback_stem(vdir, "no_drums")]
     drumless = stems[1] is not None
+    # only what this version makes: no bars for notation nobody asked for
     ready = {"src": any(vdir.glob("source.*")),
              "drums": None not in stems,
-             **{v: (vdir / v / "sonification.ogg").exists() for v in VARIANTS}}
+             **{v: (vdir / v / "sonification.ogg").exists()
+                for v in VARIANTS if wants_notation(vdir, rec)}}
     log = vdir / "pipeline.log"
     text = log.read_text(errors="replace") if log.exists() else ""
     ends = list(JOB_END.finditer(text))
     current = text[ends[-1].end():] if ends else text
-    if rec:  # a cloud GPU job: the record knows, not a thread or the log
-        ready |= {v: v in rec["done"] for v in rec["variants"]}
+    if rec:  # a cloud job: the record knows, not a thread or the log
+        ready |= {v: v in rec["done"] for v in rec["variants"] if v in ready}
         claims = [a["claim"] for a in rec["attempts"] if a.get("instance")]
         worker = vdir / "workers" / f"{claims[-1]}.log" if claims else None
         if worker and worker.exists():  # synced from the bucket about once a minute
@@ -142,16 +156,17 @@ def version_progress(vdir: Path, running: bool, rec: dict | None = None) -> dict
 def _running(vdir: Path, log: str, ready: dict) -> dict:
     lines = log.splitlines()
     marks = []  # (task, step index, start time, line number)
-    variant = first = None
+    variant = None
     for n, line in enumerate(lines):
         if not (m := MARKER.match(line)):
             continue
         what, ts = m[1], m[2]
         if what.startswith("running pipeline:"):
             variant = what.split(":", 1)[1].strip()
-            first = first or variant
-        tasks = (("src", "gpu") if variant is None else
-                 ("drums", variant) if variant == first else (variant,))
+        # the web app's own lines (a separation service's included), then
+        # the stems-only run (cli.py), then one run per variant
+        tasks = (("src", "gpu", "drums") if variant is None else
+                 ("drums",) if variant == "stems" else (variant,))
         for task in tasks:
             k = next((k for k, s in enumerate(STEPS.get(task, []))
                       if what.startswith(s[0])), None)
@@ -160,10 +175,10 @@ def _running(vdir: Path, log: str, ready: dict) -> dict:
                 marks.append((task, k, t, n))
                 break
     gpu = any(m[0] == "gpu" for m in marks)
-    order = [t for t in STEPS if t != "gpu" or gpu]
+    order = [t for t in STEPS if t in ready or (t == "gpu" and gpu)]
     # with a cloud GPU the recording is fetched beside the rental (its own
     # clock below), so its lines don't say where the rest has got to
-    flow = [m for m in marks if not (gpu and m[0] == "src")]
+    flow = [m for m in marks if m[0] in order and not (gpu and m[0] == "src")]
     task_now, k_now, started, n_now = flow[-1] if flow else ("src", 0, time.time(), 0)
     i_now = order.index(task_now)
     tail = "\n".join(lines[n_now:])  # log since the current step started
