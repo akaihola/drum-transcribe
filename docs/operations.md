@@ -166,19 +166,23 @@ viewed from anywhere without the laptop being on:
   which salt); TOKEN_SECRET must stay fixed there — changing it revokes
   every bypass cookie.
 - Secrets: **`scw container container update secret-environment-variables.*`
-  REPLACES the container's whole secret map** — always pass all twelve
+  REPLACES the container's whole secret map** — always pass all thirteen
   secrets in one update, or startup crashes on the missing S3 keys
   (learned 2026-09-21). The first seven (2026-10-03): `S3_ACCESS_KEY`/
   `S3_SECRET_KEY` (worker key, `.secrets.worker-s3.json`),
   `JOBS_ACCESS_KEY`/`JOBS_SECRET_KEY` (the web app's own key for the
   job-record bucket, `.secrets.jobs-s3.json`), `VAST_API_KEY`
   (`~/.config/vastai/vast_api_key`), `CREATE_PASSWORDS`, `TOKEN_SECRET`;
-  since 2026-11-04 also the five separation settings from
+  since 2026-11-04 also the six separation settings from
   `.secrets.separator.env` (below, "Separation service": `SEPARATOR`,
-  `SEPARATOR_URL`, `SEPARATOR_TOKEN`, `REPLICATE_API_TOKEN`,
-  `REPLICATE_VERSION`). Two of those aren't secret, but plain env vars
-  have a map of their own that an update would replace just the same.
-  A new secret joins the same command as a thirteenth pair.
+  `SEPARATOR_URL`, `SEPARATOR_TOKEN`, `SEPARATOR_HEADERS`,
+  `REPLICATE_API_TOKEN`, `REPLICATE_VERSION`). Two of those aren't secret,
+  but plain env vars have a map of their own that an update would replace
+  just the same. A new secret joins the same command as a fourteenth pair.
+  The block below writes each pair as `.N.key`/`.N.value`; scaleway-cli
+  2.62's reference writes `secret-environment-variables.KEY=value`
+  instead. Check `, scw version` first, and on such a version write each
+  pair that way.
   `deploy/container-start.sh` writes the worker key into
   `.secrets.worker-s3.json` for the bucket code; the rest is read from
   the environment. The update, from the repo root on atom, all read from
@@ -211,6 +215,8 @@ viewed from anywhere without the laptop being on:
     secret-environment-variables.10.value="$REPLICATE_API_TOKEN" \
     secret-environment-variables.11.key=REPLICATE_VERSION \
     secret-environment-variables.11.value="$REPLICATE_VERSION" \
+    secret-environment-variables.12.key=SEPARATOR_HEADERS \
+    secret-environment-variables.12.value="$SEPARATOR_HEADERS" \
     > /dev/null && echo "secrets updated"
   ```
   Then redeploy the container (the last command under "How it's built").
@@ -290,6 +296,7 @@ doesn't use can be `none`:
 | `SEPARATOR` | `vast`, `scaleway`, `modal` or `replicate` |
 | `SEPARATOR_URL` | the `scaleway` or `modal` service's address, ending in `/` |
 | `SEPARATOR_TOKEN` | a long random string the web app and the service share |
+| `SEPARATOR_HEADERS` | the platform's own access check, a JSON object: `{"X-Auth-Token": "…"}` (Scaleway), `{"Modal-Key": "wk-…", "Modal-Secret": "ws-…"}` (Modal) |
 | `REPLICATE_API_TOKEN` | Replicate's API token |
 | `REPLICATE_VERSION` | the 64-character id of `ryan5453/demucs` v1.0.0 (short id `ff5ad47d`) |
 
@@ -300,6 +307,7 @@ cat > .secrets.separator.env <<EOF
 SEPARATOR=vast
 SEPARATOR_URL=none
 SEPARATOR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+SEPARATOR_HEADERS='{}'
 REPLICATE_API_TOKEN=none
 REPLICATE_VERSION=none
 EOF
@@ -313,8 +321,18 @@ it needs 1.7 GB of memory. The limits page allows 70–6000 mvCPU and
 largest processor size its console offers with at least 4096 MB. The
 image is about 1.5 GB (torch, Demucs, ffmpeg, the htdemucs weights), over
 Scaleway's recommended 1 GB, so a cold start may take a while: measure
-it. One song at a time per instance; `timeout=900s` covers a slow cold
-start plus the split (the default is 300 s).
+it. One request per instance (`scaling-option.concurrent-requests-threshold=1`;
+the service also runs one separation at a time); `timeout=900s` covers a
+slow cold start plus the split (the default is 300 s). The container is
+private: Scaleway refuses a request without a valid `X-Auth-Token` (403)
+before it reaches the container, so strangers can't keep an instance
+running. That token is the secret key of an IAM API key whose policy
+grants `ContainersPrivateAccess` on the project (Scaleway's per-container
+JWT tokens are deprecated, their creation ends during 2026). Such a key
+may call every private container of the project. The argument names are
+scaleway-cli 2.62's; older versions call them `registry-image`,
+`cpu-limit`, `memory-limit` (MB) and `secret-environment-variables.0.key`/`.value`.
+Creating the IAM application and policy needs a key allowed to manage IAM.
 
 ```bash
 set -a; . ./.secrets.separator.env; set +a
@@ -323,23 +341,38 @@ podman build -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcri
 rm -rf .build-ctx-sep
 , scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
 podman push rg.fr-par.scw.cloud/drum-transcribe/separator:latest
-NS=$(, scw container namespace list name=drum-transcribe region=fr-par --profile drum-transcribe -o json | , jq -r '.[0].id')
-, scw container container create namespace-id="$NS" name=separator region=fr-par --profile drum-transcribe \
-  registry-image=rg.fr-par.scw.cloud/drum-transcribe/separator:latest \
-  cpu-limit=6000 memory-limit=12228 min-scale=0 max-scale=3 timeout=900s port=8080 \
-  secret-environment-variables.0.key=SEPARATOR_TOKEN \
-  secret-environment-variables.0.value="$SEPARATOR_TOKEN" \
-  deploy=true -o json | , jq -r '"id " + .id + "\nSEPARATOR_URL=https://" + .domain_name + "/"'
+P=(region=fr-par --profile drum-transcribe)
+NS=$(, scw container namespace list name=drum-transcribe "${P[@]}" -o json | , jq -r '.[0].id')
+PROJECT=$(, scw container namespace get "$NS" "${P[@]}" -o json | , jq -r .project_id)
+, scw container container create namespace-id="$NS" name=separator "${P[@]}" \
+  image=rg.fr-par.scw.cloud/drum-transcribe/separator:latest privacy=private \
+  mvcpu-limit=6000 memory-limit-bytes=12000000000 min-scale=0 max-scale=3 \
+  scaling-option.concurrent-requests-threshold=1 timeout=900s port=8080 \
+  secret-environment-variables.SEPARATOR_TOKEN="$SEPARATOR_TOKEN" \
+  -o json | , jq -r '"id " + .id + "\nSEPARATOR_URL=" + ((.public_endpoint // ("https://" + .domain_name)) | rtrimstr("/")) + "/"'
+# the web app's way in: an IAM application with only ContainersPrivateAccess
+APP=$(, scw iam application create name=drum-transcribe-separator-caller --profile drum-transcribe -o json | , jq -r .id)
+, scw iam policy create name=drum-transcribe-separator-caller application-id="$APP" --profile drum-transcribe \
+  rules.0.permission-set-names.0=ContainersPrivateAccess rules.0.project-ids.0="$PROJECT"
+KEY=$(, scw iam api-key create application-id="$APP" description="the web app calls the separator" \
+  --profile drum-transcribe -o json | , jq -r .secret_key)
+echo "SEPARATOR_HEADERS='{\"X-Auth-Token\": \"$KEY\"}'"
 ```
 
-Put the printed `SEPARATOR_URL` line and `SEPARATOR=scaleway` into
-`.secrets.separator.env`, and note the id here. Once the container is
-ready, `curl -s -o /dev/null -w '%{http_code}\n' "$SEPARATOR_URL"` prints
-200 (the first request wakes it). After a change to `separator.py`, build
-and push again, then `, scw container container redeploy <id> --profile drum-transcribe`.
+Put the printed `SEPARATOR_URL` and `SEPARATOR_HEADERS` lines and
+`SEPARATOR=scaleway` into `.secrets.separator.env` (replacing the
+template's lines), and note the container id here. If the container's
+status stays `created`, run `, scw container container redeploy <id> "${P[@]}"`.
+Once it is ready, `curl -s -o /dev/null -w '%{http_code}\n' -H "X-Auth-Token: $KEY" "$SEPARATOR_URL"`
+prints 200 (the first request wakes it), and without the header 403.
+After a change to `separator.py`, build and push again, then redeploy.
 
 **Modal** (app `drum-transcribe-separator`, its token in the Modal secret
-of the same name):
+of the same name). The endpoint requires Modal's proxy auth: Modal refuses
+a request without the `Modal-Key` and `Modal-Secret` headers (401) before a
+container starts. Make a proxy token in the Modal dashboard's workspace
+settings (or see `uvx modal workspace proxy-tokens --help`); its id starts
+with `wk-`, its secret with `ws-`.
 
 ```bash
 set -a; . ./.secrets.separator.env; set +a
@@ -350,8 +383,11 @@ uvx --with fastapi modal deploy deploy/modal_separator.py
 
 The deploy prints the endpoint,
 `https://<workspace>--drum-transcribe-separator-separate.modal.run`; put
-it, with a `/` at the end, as `SEPARATOR_URL` and `SEPARATOR=modal` into
-`.secrets.separator.env`. Deploying again replaces the app.
+it, with a `/` at the end, as `SEPARATOR_URL`, the proxy token as
+`SEPARATOR_HEADERS='{"Modal-Key": "wk-…", "Modal-Secret": "ws-…"}'` and
+`SEPARATOR=modal` into `.secrets.separator.env`. Without the headers,
+`curl -s -o /dev/null -w '%{http_code}\n' -X POST "$SEPARATOR_URL"` prints
+401. Deploying again replaces the app.
 
 **Replicate**: make a token at https://replicate.com/account/api-tokens,
 put it as `REPLICATE_API_TOKEN` into `.secrets.separator.env`, then look

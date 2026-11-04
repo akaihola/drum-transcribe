@@ -136,11 +136,10 @@ bucket links (§3); the host gets no bucket key. In order:
    before any GPU work;
 3. restores `beats_raw.json` and any `<variant>/onsets.json` from an
    earlier host, sets or clears `keep-raw-bars`;
-4. makes the drums and drumless tracks (`drum-transcribe run --stems-only`)
-   and uploads their Opus copies before any notation stage. Only a
-   version without them has links for them; otherwise the run only
-   leaves the drums stem the variants need. With `VARIANTS` empty
-   (notation not asked for) the worker stops here;
+4. if it has links for the drums and drumless tracks (only a version
+   without them gets any), makes them (`drum-transcribe run --stems-only`)
+   and uploads their Opus copies before any notation stage. With
+   `VARIANTS` empty (notation not asked for) the worker stops here;
 5. per variant, unless `<variant>/done` already holds this generation:
    runs the pipeline, uploads every file on its list that is new or
    changed (the beat grids, the Opus copies of the Demucs stems and the
@@ -414,13 +413,23 @@ the recording; upload `stems/htdemucs/source/drums.ogg` and
 stems, `--other-method add`), encodes both as Opus with ffmpeg (48 kHz,
 220 kbit/s, like the project's own copies) and uploads them, then answers
 `{"seconds": N}`; a failure answers 500 with what went wrong. It holds no
-bucket key. Its image has torch, Demucs and ffmpeg only, not the notation
+bucket key. It sits behind the platform's own access check, so a stranger
+can't even start an instance: a private Scaleway container (`X-Auth-Token`,
+an IAM key) or Modal's proxy auth (`Modal-Key`, `Modal-Secret`); the web
+app sends those from `SEPARATOR_HEADERS`. Itself it refuses to start
+without a token, checks the token before reading a request's body, takes
+at most 64 KiB of it, gives a client 60 s to send it, runs one separation
+at a time and answers health checks (GET) meanwhile. Its image has torch, Demucs and ffmpeg only, not the notation
 software. Modal ends an HTTP request at 150 s with a redirect that the
 client follows (Python's urllib follows four, so 12.5 min in all); a T4
 needs seconds for a song. For `replicate` the web app itself calls the
 API with `REPLICATE_API_TOKEN`, downloads the FLAC tracks, makes them
 Opus with ffmpeg (the web image has it) and uploads them through the same
-links (`src/drum_transcribe/split.py`).
+links (`src/drum_transcribe/split.py`). Its token goes only to Replicate's
+own hosts (`api.replicate.com`, `replicate.delivery`), never past a
+redirect to another host. The model's `isolate_stem` answers `drums` and
+`no_drums` (the sum of the other stems, as `--other-method add`; checked
+in its `unblend/api.py`); any other shape fails the job at once.
 
 How the coordinator runs it (`coordinator._Job.split`):
 
@@ -431,15 +440,24 @@ How the coordinator runs it (`coordinator._Job.split`):
   job record (`splits`, with its start time) before it starts, so a
   container restart can't retry forever; then the job fails with
   "could not make the drumless track on <backend>: <the last error>",
-  shown on the page, and **Try again** starts a new round.
+  shown on the page, and **Try again** starts a new round. A refusal
+  (HTTP 4xx but 408/429) or a Replicate answer without the two tracks
+  fails the job at once: another paid call couldn't help. These messages
+  name the backend only; links in them are masked, since the page and its
+  log are public.
+- A call that said the tracks are up is not repeated while the bucket
+  listing doesn't show them yet; only if they still aren't there after
+  `SPLIT_WAIT` (10 min) does the next try start.
 - The tracks count as done once both objects are in the bucket (each
-  upload is whole or absent); a call cut short by a restart that still
-  uploads them counts too. The coordinator then copies them into the page
+  upload is whole or absent) and newer than the job, so tracks of a
+  deleted version of the same name are not adopted; a call cut short by a
+  restart that still uploads them counts too. The coordinator then copies them into the page
   at once, whoever made them, and records when (`stems`). With `vast`, it
   looks every 10 s instead of every minute while a rental may upload them.
 - Notation, when asked for, starts after a service's tracks are in: one
   rental for the three variants, whose worker gets no links for the
-  tracks, so it can't replace them.
+  tracks, so it can't replace them. Rentals for the tracks alone (with
+  `vast`) and for the notation count apart: each gets its five tries.
 - For measuring the 2.5-minute goal: the record's `created` (submitted),
   `splits[].started` and `stems` (tracks in); the version's log has
   "drums and drumless track ready" with "N s after submitting", and the
