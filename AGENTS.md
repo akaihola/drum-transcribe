@@ -92,4 +92,5 @@ Model caches: `.cache/` (torch, HF) and `.models/` (MDX23C), both gitignored.
 - [docs/recovery.md](docs/recovery.md) — laptop-loss plan: which secrets go in the password manager, rebuild steps
 - [docs/roadmap.md](docs/roadmap.md) — current state, known issues, agreed next steps
 - [docs/drumless-first-study.md](docs/drumless-first-study.md) — why users left for Moises, and the drumless-first plan (2026-11-03)
+- [docs/phone-ease-of-use-study.md](docs/phone-ease-of-use-study.md) — beating Moises on phone ease of use: proposed flow, ranked changes, hallway test; screens in [docs/phone-flow-mockup.html](docs/phone-flow-mockup.html) (2026-11-04)
 - [docs/adt-landscape.md](docs/adt-landscape.md) — 2026 tool survey the stack was chosen from
