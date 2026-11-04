@@ -179,6 +179,9 @@ def player(browser):
     print("ok  a song opens as the player: no pads, no tab bar for one tab, controls 44 points or more")
 
     page.click(".pp-play")
+    shown = page.text_content(".pp-where")
+    page.wait_for_timeout(1200)
+    assert page.text_content(".pp-where") != shown, shown  # the time and bar move while playing
     for _ in range(3):
         page.click('[data-act="slower"]')
     page.wait_for_timeout(500)
@@ -211,6 +214,20 @@ def player(browser):
     page.wait_for_timeout(1700)
     assert state(page)["t"] > 0.05, state(page)  # a bar at 85 % lasts 2.35 s
     print("ok  count-in before the song's first bar: clicks first, then the music from 0:00")
+
+    # a loop at bar 1 with count-in: every pass counts in before 0:00
+    page.click('[data-act="toggle"]')
+    page.evaluate("""() => { const p = document.querySelector('section[data-song]').practice;
+      p.set({ speed: 1, loop: [1, 2] }); p.move(0); }""")
+    page.click('[data-act="toggle"]')
+    page.wait_for_timeout(4500)  # 2 s count-in, bar 1 (2 s), then the next count-in
+    s = state(page)
+    assert s["t"] == 0 and s["gain"] == 0, s
+    page.wait_for_timeout(2600)
+    s = state(page)
+    assert 0.2 < s["t"] < 1.2 and s["gain"] == 1 and s["anchorOff"] < 0.06, s
+    print("ok  a loop at bar 1 counts in before every pass, then plays bar 1")
+    page.evaluate("document.querySelector('section[data-song]').practice.set({ speed: 0.85, loop: null })")
 
     page.click('[data-act="countIn"]')
     page.click('[data-act="click"]')

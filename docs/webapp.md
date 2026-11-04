@@ -405,10 +405,15 @@ stage; task 27 replaced them with the player, following
   (`anchor` = audio time of 0:00, re-read from the drumless element's
   `currentTime` when it strays by over 30 ms) and schedules the clicks
   0.2 s ahead on the audio clock: every beat with Click, the bar before
-  the start with Count-in. A count-in seeks one bar early and keeps both
-  gains at 0 until the start; before 0:00 the audio clock alone counts
-  and the music starts when it reaches 0:00. A loop is `[from, to)` bars;
-  reaching `to` restarts at `from` (with the count-in, if on). The drums
+  the start with Count-in. A count-in runs from the downbeat of the bar
+  before the start's bar: the music seeks 0.3 s earlier still (so its
+  clock runs before the first click is due) and both gains stay at 0
+  until the start; before 0:00 the music is paused, the audio clock
+  alone counts, and the music starts when it reaches 0:00. A loop is
+  `[from, to)` bars; reaching `to`, or the song's end inside the loop,
+  restarts at `from` (with the count-in, if on). Without a loop the end
+  pauses and moves back to 0:00. Bar and beat reach the page as numbers
+  only: `beats.json` may come from a rented host. The drums
   element is put back on the drumless element's time if they drift over
   100 ms (not within 1.5 s of a seek; WebKit reports stale times while
   starting).

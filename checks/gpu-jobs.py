@@ -655,6 +655,9 @@ def check_notation_off_rents_nothing_for_notation():
     assert w.vast.created[0][1]["env"]["VARIANTS"] == ""
     assert puts_granted(w, rec) == {*coordinator.STEMS, *coordinator.SHARED,
                                     f"workers/{a['claim']}.log"}
+    order = [line.split()[1] for line in w.s3.objs[
+        "results", f"sources/{rec['job']}/{a['claim']}.links"].decode().splitlines()]
+    assert order.index("beats_raw.json") < order.index(coordinator.STEMS[0])  # uploaded first
     tasks = progress.version_progress(vdir, False, rec)["tasks"]
     assert not set(tasks) & set(ingest.VARIANTS), tasks  # no bars for notation
     w.vast.run(a["instance"])

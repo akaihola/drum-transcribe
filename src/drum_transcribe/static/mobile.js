@@ -139,9 +139,10 @@ window.seekToBar = (section, n) => section.practice?.playBar(n);
 addEventListener("keydown", e => {
   const p = practice(), key = { " ": 0, ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (!p || key === undefined || html.dataset.mtab === "record" || e.altKey || e.ctrlKey || e.metaKey
-      || e.target.closest?.("input:not([type=range]), select, textarea, dialog, #fbmenu, button")) return;
-  e.preventDefault();
+      || e.target.closest?.("input:not([type=range]), select, textarea, dialog, #fbmenu")) return;
+  e.preventDefault();  // also a tapped button keeping the focus: the pedal plays, not that button
   e.stopImmediatePropagation();  // the recording panel's own Space
+  if (e.target.matches?.("button")) e.target.blur();
   if (key) p.bars(key); else p.toggle();
 }, true);
 

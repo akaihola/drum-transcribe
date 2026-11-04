@@ -412,13 +412,15 @@ Our service has one contract on both platforms: `POST` with
 `{"source": …, "drums": …, "no_drums": …, "beats": …}`, four presigned
 links (fetch the recording; upload `stems/htdemucs/source/drums.ogg`,
 `no_drums.ogg` and `beats_raw.json`; `beats` is optional). It runs Demucs
-with the project's options (htdemucs, two stems, `--other-method add`),
-encodes both as Opus with ffmpeg (48 kHz, 220 kbit/s, like the project's
-own copies) and uploads them. Then beat_this (`final0`, no DBN, as
-`beats.track_beats`) finds the beats and barlines in the recording and the
-service uploads them in the project's `beats_raw.json` shape (4.2 s for a
-192 s song on tinni's processor, 2026-11-04). It answers
-`{"seconds": N}` once all is up; a failure answers 500 with what went wrong. It holds no
+with the project's options (htdemucs, two stems, `--other-method add`).
+Then beat_this (`final0`, no DBN, as `beats.track_beats`) finds the beats
+and barlines in the recording and the service uploads them in the
+project's `beats_raw.json` shape (4.2 s for a 192 s song on tinni's
+processor, 2026-11-04), before the tracks: the coordinator takes a job as
+finished once the tracks are in and doesn't look again. A failure there
+only leaves the song without a grid. Last it encodes both tracks as Opus
+with ffmpeg (48 kHz, 220 kbit/s, like the project's own copies) and
+uploads them. It answers `{"seconds": N}` once all is up; a failure answers 500 with what went wrong. It holds no
 bucket key. It sits behind the platform's own access check, so a stranger
 can't even start an instance: a private Scaleway container (`X-Auth-Token`,
 an IAM key) or Modal's proxy auth (`Modal-Key`, `Modal-Secret`); the web
@@ -440,7 +442,8 @@ no beat grid, so with `replicate` a version without notation has no bars,
 loop, click or count-in on the phone.
 
 The coordinator copies the beat grids with the tracks, before any
-notation. A service sends only `beats_raw.json`; the web app then writes
+notation; a rented host's link list puts the grids before the tracks, so
+its worker uploads them first too. A service sends only `beats_raw.json`; the web app then writes
 `beats.json` from it (barlines straightened unless the version keeps raw
 bars) and mirrors that to the bucket.
 

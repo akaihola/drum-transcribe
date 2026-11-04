@@ -41,10 +41,16 @@ export class Practice {
     before.before(this.el);
     [this.main, this.drums] = this.el.querySelectorAll("audio");
     this.beeps = [];
+    this.ticks = 0;
     this.startedAt = 0;
     this.el.addEventListener("click", e => this.act(e.target.closest("[data-act]")?.dataset.act));
     this.el.querySelector("input").oninput = e => this.set({ drums: +e.target.value });
-    this.main.onended = () => this.pause();
+    this.main.onended = () => {
+      const loop = this.loopTimes();
+      if (loop && this.playing) return this.run(loop[0], this.s.countIn);
+      this.pause();
+      this.move(0);
+    };
     this.main.onloadedmetadata = () => this.paint();
     this.ruler();
     document.addEventListener("visibilitychange", () => {
@@ -58,10 +64,10 @@ export class Practice {
     this.v = v;
     this.track(this.main, v.drumless || v.source);
     this.track(this.drums, v.drumless && v.drums);
-    if (v.tracked && !this.grid && !this.gridAsked) {
-      this.gridAsked = true;
+    if (v.tracked && this.gridFor !== v.progress.sig) {  // new results may bring a new grid
+      this.gridFor = v.progress.sig;
       fetch(v.beats).then(r => r.json()).then(b => { this.grid = new BeatGrid(b); this.paint(); })
-        .catch(() => { this.gridAsked = false; });  // being written: next refresh
+        .catch(() => { this.gridFor = null; });  // being written: next refresh
     }
     if (was && !was.drumless && v.drumless) this.ready();
     this.wait(v);
@@ -131,7 +137,7 @@ export class Practice {
     gain.gain.setValueAtTime(level, at);
     gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
     tone.connect(gain).connect(this.ctx.destination);
-    tone.onended = () => this.beeps.splice(this.beeps.indexOf(tone), 1);
+    tone.onended = () => this.beeps.includes(tone) && this.beeps.splice(this.beeps.indexOf(tone), 1);
     tone.start(at);
     tone.stop(at + 0.05);
     this.beeps.push(tone);
@@ -142,6 +148,7 @@ export class Practice {
     if (!this.main.src) return;
     this.playing = true;
     document.title = document.title.replace(/^Ready · /, "");
+    if (from >= this.main.duration - 0.05) from = 0;
     const loop = this.loopTimes();
     if (loop && (from < loop[0] || from >= loop[1] - 0.05)) from = loop[0];
     this.startedAt = from;
@@ -166,14 +173,18 @@ export class Practice {
     this.countTo = null;
     let at = from;
     if (countIn && g) {
-      const { bar } = g.barAt(from + 0.01);
-      at = from - (g.barStart(bar + 1) - g.barStart(bar));
+      at = g.barStart(g.barAt(from + 0.01).bar - 1);
       this.countTo = from;
     }
     this.level();
-    this.seek(Math.max(0, at), at);
+    // counting in, the silent music starts a little early: its clock must
+    // be running before the first click is due
+    this.seek(Math.max(0, at - (this.countTo == null ? 0 : 0.3)), at);
     this.prerolling = at < 0;
-    if (!this.prerolling) this.start();
+    if (this.prerolling) {  // before 0:00 the music waits (it may be playing: a loop's next pass)
+      this.main.pause();
+      this.drums.pause();
+    } else this.start();
     this.timer ??= setInterval(() => this.tick(), 25);
   }
 
@@ -243,6 +254,7 @@ export class Practice {
   }
 
   lock() {  // keep the screen on while playing
+    if (this.wake && !this.wake.released) return;
     navigator.wakeLock?.request("screen").then(w => { this.wake = w; }).catch(() => {});
   }
 
@@ -275,10 +287,11 @@ export class Practice {
   }
 
   set(change) {
+    const old = this.s.speed;
     Object.assign(this.s, change);
     for (const el of [this.main, this.drums]) el.playbackRate = this.s.speed;
-    if ("speed" in change && this.ctx && !this.main.paused)
-      this.anchor = this.ctx.currentTime - this.main.currentTime / this.s.speed;
+    if (this.playing && this.ctx)  // the same song position on the audio clock
+      this.anchor = this.ctx.currentTime - (this.ctx.currentTime - this.anchor) * old / this.s.speed;
     if ("drums" in change && this.countTo == null) this.level();
     this.paint();
   }
@@ -329,7 +342,7 @@ export class Practice {
   paint() {
     const el = this.el, s = this.s, g = this.grid, m = this.main, d = m.duration, t = m.currentTime;
     const [where, time] = el.querySelectorAll(".pp-where span"), pos = g?.barAt(t + 0.01);
-    where.innerHTML = pos && pos.bar >= 1 ? `Bar <b>${pos.bar}</b> · beat ${pos.beat}` : "";
+    where.innerHTML = pos && pos.bar >= 1 ? `Bar <b>${pos.bar}</b> · beat ${Number(pos.beat) | 0}` : "";
     time.textContent = Number.isFinite(d) ? `${clock(t)} / ${clock(d)}` : "";
     const pct = x => `${Math.min(100, x / d * 100)}%`;
     if (Number.isFinite(d)) {
