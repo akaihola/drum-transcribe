@@ -6,7 +6,9 @@ progress by rescanning which artifacts exist on reload.
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
+import json
 import os
 import socket
 import subprocess
@@ -16,7 +18,7 @@ import time
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from . import gate
 
@@ -27,6 +29,7 @@ KEPT_CODECS = {"mp3": ".mp3", "aac": ".m4a", "opus": ".ogg"}
 VARIANTS = ("adtof", "mdx23c", "fused")
 RUNNING: set[Path] = set()  # version dirs with a job thread going (progress.py)
 FETCH_LIMIT = 15 * 60  # s for a recording's download, and again for its conversion
+DALLAPE_WAIT = 120  # s for each of Dallapé's answers: its container may need a minute to wake
 
 
 def marker(what: str) -> str:
@@ -190,8 +193,12 @@ def _download(version_dir: Path, url: str) -> Path:
     # so it gets only links that really lead to YouTube.
     fetched = version_dir / "fetched.bin"
     if _on(url, "youtube.com", "youtu.be"):
-        _log(version_dir, marker("downloading the recording with yt-dlp"))
+        dallape = os.environ.get("DALLAPE_URL")  # set on the cloud site
+        _log(version_dir, marker("downloading the recording " +
+                                 ("through Dallapé" if dallape else "with yt-dlp")))
         _log(version_dir, f"   {url}")
+        if dallape:
+            return _from_dallape(fetched, url, dallape)
         with open(version_dir / "pipeline.log", "a") as logf:
             subprocess.run(
                 [sys.executable, "-m", "yt_dlp", "-f", "bestaudio", "-x",
@@ -211,12 +218,51 @@ def _download(version_dir: Path, url: str) -> Path:
     _log(version_dir, marker("downloading the recording"))
     _log(version_dir, f"   {url}")
     opener = urllib.request.build_opener(_CheckedRedirect)
+    with opener.open(url, timeout=60) as r:
+        return _save(r, fetched)
+
+
+def _from_dallape(fetched: Path, url: str, dallape: str) -> Path:
+    """A YouTube video's sound, its best-bitrate Opus or AAC format, through
+    Dallapé (~/prg/dallape; HTTP contract in its docs/audio-contract.md).
+    YouTube took the cloud site's own requests for a bot's (2026-10-14)."""
+    q = {"url": url}
+
+    def ask(endpoint: str):
+        # Cloudflare in front of Dallapé turns away urllib's own User-Agent
+        # ("error code: 1010", 2026-11-04)
+        return urllib.request.urlopen(urllib.request.Request(
+            f"{dallape}/api/{endpoint}?{urlencode(q)}",
+            headers={"User-Agent": "drum-transcribe"}), timeout=DALLAPE_WAIT)
+
+    try:
+        with ask("formats") as r:
+            formats = json.load(r)["formats"]
+        best = max((f for f in formats if (f["acodec"] or "").startswith(("opus", "mp4a"))),
+                   key=lambda f: f["abr"] or 0, default=None)
+        if best is None:
+            raise ValueError("no Opus or AAC sound on offer")
+        _log(fetched.parent, f"   format {best['format_id']}: {best['acodec']}, "
+                             f"{best['abr']} kbps")
+        q["format"] = best["format_id"]
+        with ask("audio") as r:
+            return _save(r, fetched)
+    except (OSError, http.client.HTTPException, ValueError, KeyError) as e:
+        raise RuntimeError(f"YouTube did not hand over this video's sound ({e}). "
+                           "Upload the song's audio file instead") from e
+
+
+def _save(r, fetched: Path) -> Path:
+    """An HTTP response's body as ``fetched``, refused if it ends early."""
     give_up = time.monotonic() + FETCH_LIMIT
-    with opener.open(url, timeout=60) as r, open(fetched, "wb") as f:
-        while chunk := r.read(1 << 20):
+    with open(fetched, "wb") as f:
+        while chunk := r.read(1 << 20):  # cut short inside a chunk: IncompleteRead
             f.write(chunk)
             if time.monotonic() > give_up:
                 raise TimeoutError(f"download took over {FETCH_LIMIT // 60} min")
+        size, expected = f.tell(), r.headers.get("Content-Length")
+    if expected and size != int(expected):  # http.client ends quietly then
+        raise ConnectionError(f"the download broke off after {size} of {expected} bytes")
     return fetched
 
 
