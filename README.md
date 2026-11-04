@@ -101,40 +101,50 @@ working keeps billing for its disk (about a cent an hour) until someone
 next opens the site.
 
 Because the cloud site is open to the whole internet, anyone may listen and
-read there, but new pieces are limited:
+read there, but new songs are limited:
 
-- **Visitors without a password** together get 3 new pieces a day. When
-  those are used, the form says when the next one can be added, and asks
-  for a password.
+- **Visitors without a password** together get 3 new songs a day. The
+  front page says how many are left today. When they are used, it says
+  when the next one can be added, and asks for a password.
 - **Invited people** each get their own password from Antti, with their
-  own number of new pieces per 24 hours (for example 5). When theirs are
-  used, the site says so and when they can add the next one. Antti's own
-  password has no limit.
+  own number of new songs per 24 hours (for example 5). The front page
+  then says how many of theirs are left. Antti's own password has no
+  limit.
 
 *Changing* anything — writing feedback, switching the meter, **Try
 again**, deleting a version — needs a password too. After typing it once,
 that browser is remembered and never asks again. The laptop site never
 asks. To invite someone, Antti makes them a password on the laptop
 (`uv run drum-transcribe hash-password --daily 5`) and adds it to the
-cloud site ([operations.md](docs/operations.md), "Passwords").
+cloud site ([operations.md](docs/operations.md), "Passwords"). The same
+command prints an **invite link**, the site's address with the password
+after `#invite=`. Opening it once unlocks that phone or computer, with
+nothing to type, and the password disappears from the address bar. The
+link is as secret as the password: send it the same private way.
 
 If a piece can't be processed, its page says why and what to do. For
 example, if YouTube refuses a video, upload the song's audio file as a
 new version instead, on the "+ add a version" tab.
 
-**Main page**: your projects, plus a form to transcribe a new piece — upload
-a sound or video file, or paste a public link (YouTube, a Google Drive share
-link, or a direct URL). Submitting creates the project page and starts
-making the drums stem and the track without drums in the background; the
-project page shows the progress live. Tick **Also make the drum
-notation** to get the sheet music too. It takes much longer: minutes on
-the cloud site, up to about ten times the song's length on the laptop.
-You can also ask for it later: a version made without notation has a
-**Make the drum notation** box where its score would be, and ticking it
-starts the notation (on the cloud site this needs the password, like
-other changes). Without notation, a version shows only the original, the
-drums stem and the track without drums, with no empty players or
-progress bars for notation it isn't making.
+**Main page**: one field and one button. Paste a public link (YouTube, a
+direct link to a music file, or on the laptop a Google Drive share link)
+and press **Make drumless track**. Or press **Pick a song file**: choosing
+the file starts it at once. **Paste** fills in a link you copied (a phone
+may ask first). The song is named after the video's title or the file's
+name, and adding the same song again makes its next version (1, 2, 3…).
+On a computer you may still type a song or version name yourself; phones
+don't show those fields. Below the button, a note says how many new songs
+are left today. Submitting opens the song's page and starts making the
+drums stem and the track without drums in the background; the page shows
+the progress live. Tick **Also write drum notation** to get the sheet
+music too. It takes much longer: minutes on the cloud site, up to about
+ten times the song's length on the laptop. You can also ask for it later:
+a version made without notation has a **Make the drum notation** box
+where its score would be, and ticking it starts the notation (on the
+cloud site this needs the password, like other changes). Without
+notation, a version shows only the original, the drums stem and the
+track without drums, with no empty players or progress bars for notation
+it isn't making. Below the form is the list of songs.
 
 **Project page**: one piece, with every uploaded/linked version of it (say,
 the backing track and the album recording) in its own tab. Each tab has its

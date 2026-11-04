@@ -27,13 +27,14 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 
 | route | what |
 |---|---|
-| `GET /` | main page: project list + create form |
+| `GET /` | main page: the create form, then the song list |
 | `GET /player-layouts` | three interactive compact-node proposals, with existing recordings and a portrait preview |
 | `GET /p/<project>[/<version>]` | project page: version tabs, players, scores, feedback; opens `<version>`'s tab (else the first), and switching tabs rewrites the address (`history.replaceState`) |
 | `GET /api/index` | JSON of projects → versions → variants (from `scan_output`) |
-| `POST /api/create` | `{project, version, url, notation?}` → slugify, start a background job (in the cloud always a cloud job: save the job record first, 503 if that fails); answers the slugs `{project, version}` so the form can open the new tab |
-| `PUT /api/upload?project&version&filename&notation=1?` | raw file body (no multipart) → job; a body shorter than its Content-Length is refused (400); in the cloud the original is stored in the bucket before the job is accepted; same answer |
+| `POST /api/create` | `{project?, version?, url, notation?}` → names (below) → slugify, start a background job (in the cloud always a cloud job: save the job record first, 503 if that fails); answers the slugs `{project, version}` so the form can open the new tab |
+| `PUT /api/upload?project?&version?&filename&notation=1?` | raw file body (no multipart) → job; a body shorter than its Content-Length is refused (400); in the cloud the original is stored in the bucket before the job is accepted; same answer |
 | `POST /api/unlock` | `{password}` → scrypt check → bypass cookie (see Throttling) |
+| `GET /api/allowance` | what the form's note says: `{kind}` `open` (no throttle: the laptop) or `owner`, else `{kind: anon\|invite, daily, left, renews}` |
 | `POST /api/feedback` | set/delete one feedback entry, returns variant's map (gated) |
 | `POST /api/rawbars` | `{project, version, raw}` → flip `keep-raw-bars` flag, re-run here, or for a cloud GPU version start a new generation on a GPU; refused while the version has work or an unsettled rental, and for cloud versions made before job records (gated) |
 | `POST /api/delete` | `{project, version}` → remove the version dir, and in the cloud its bucket objects, inputs and job record (`gate.forget`, else the next cold start re-syncs them); refused while it has work or an unsettled rental (gated) |
@@ -44,6 +45,15 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `GET /api/progress?project=` | per version: `progress.version_progress` (see Live progress); polled every 2 s while a job runs |
 | `GET /static/<asset>` | explicit image and recording-module allowlist, with their content types |
 | `GET /files/**` | static from the output root, sandboxed (see above) |
+
+**Names.** The form's song and version names are optional, and phones
+don't show them. A missing song name comes from the link (`ingest.title_of`:
+a YouTube video's title from YouTube's oEmbed answer, with bracketed asides
+such as "(Official Video)" dropped; else the file name in the link; else its
+server's name) or from the uploaded file's name. A missing version name is
+the song's next free number, so the same song added again becomes its next
+version. `slugify` makes every name ASCII (`Tähti` → `tahti`), at most 60
+characters, and "song" if nothing is left.
 
 `scan_output` reports `drumless`, the URL of
 `stems/htdemucs/*/no_drums.ogg` (Opus; older results have only
@@ -95,9 +105,17 @@ it):
 - **Used up**: 429 `{throttled, renews, error}`. `renews` is the Unix time
   the oldest counted marker leaves the window, so one more creation fits;
   the browser shows it in the visitor's own time. `throttled` is true for
-  anonymous visitors: the create form reveals a password field and says
-  when the shared allowance renews. For a password holder it is false,
-  and an alert says when their own allowance renews.
+  anonymous visitors, false for a password holder. Either way the form
+  then asks `/api/allowance` again and its note says when the next song
+  fits; for anonymous visitors it also shows a password field.
+- **The note**: the front page asks `/api/allowance` on load and says how
+  many shared songs are left today, or how many of the visitor's own.
+- **Invite links**: `/#invite=<password>` (`hash-password` prints it). The
+  front page takes the password from after the `#`, which browsers never
+  send to the server, removes it from the address (`history.replaceState`)
+  and posts it to `/api/unlock` once; also when the link only changes the
+  `#` part of an open page (`hashchange`). The note says whether it
+  worked.
 - **Unlock**: `/api/unlock` checks scrypt entries (comma-separated in
   `CREATE_PASSWORDS`, one per person — `drum-transcribe hash-password
   [--daily N]` makes them) and answers with a `create_token` cookie

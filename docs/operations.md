@@ -157,8 +157,12 @@ viewed from anywhere without the laptop being on:
   allowance per the same window; Antti's own entry has none. Entries are
   comma-separated in `CREATE_PASSWORDS`: `salt:scrypt-hex` (no limit) or
   `salt:scrypt-hex:N` (N new songs per window).
-  `uv run drum-transcribe hash-password --daily 5` makes a passphrase and
-  its entry; without `--daily` the entry has no limit. Adding or changing
+  `uv run drum-transcribe hash-password --daily 5` makes a passphrase, its
+  entry and its invite link (`https://plokkaus.vempai.men/#invite=…`;
+  `--site` for another address); without `--daily` the entry has no
+  limit. The part after `#` never reaches the server or its logs; the
+  front page hands it to `/api/unlock` once and removes it from the
+  address. Adding or changing
   an entry's `:N` keeps that person's browsers unlocked (the cookie
   depends on the salt only); deleting the entry locks them out. The values
   live in the gitignored `.secrets.throttle.env` at the repo root on atom
