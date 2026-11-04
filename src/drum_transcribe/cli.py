@@ -62,6 +62,9 @@ def main(argv: list[str] | None = None) -> int:
                              "webapp's creation throttle (see docs/webapp.md)")
     pw.add_argument("password", nargs="?", default=None,
                     help="password to hash (default: generate a passphrase)")
+    pw.add_argument("--daily", type=int, metavar="N",
+                    help="new songs this person may add per 24 h "
+                         "(default: no limit, for the site owner)")
 
     args = parser.parse_args(argv)
 
@@ -78,7 +81,8 @@ def main(argv: list[str] | None = None) -> int:
         if len(password) < 12:
             parser.error("password must be at least 12 characters")
         print(f"password: {password}")
-        print(f"entry:    {hash_password(password)}")
+        daily = "" if args.daily is None else f":{args.daily}"
+        print(f"entry:    {hash_password(password)}{daily}")
         print("Append the entry to the container's CREATE_PASSWORDS secret "
               "env var (comma-separated, one entry per person).")
         return 0

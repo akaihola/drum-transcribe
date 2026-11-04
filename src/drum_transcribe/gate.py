@@ -1,18 +1,20 @@
 """Creation throttling for the public cloud deployment.
 
 Active only when the CREATE_PASSWORDS env var is set (the laptop server
-stays unlimited). Anonymous creations are capped globally per sliding
-window, counted from tiny `created` marker files in the version
-directories — the timestamp lives in the file *content* because the bucket
-re-sync at every cold start rewrites mtimes. Past the cap, POST /api/unlock
+stays unlimited). New versions are counted per sliding window from tiny
+`created` marker files in the version directories — the timestamp lives in
+the file *content* because the bucket re-sync at every cold start rewrites
+mtimes. Anonymous visitors share one allowance. Past it, POST /api/unlock
 with a configured password sets a bypass cookie: HMAC(TOKEN_SECRET, salt of
 the matched password entry), so deleting a person's entry from
 CREATE_PASSWORDS also revokes every token they ever minted, and rotating
-TOKEN_SECRET revokes all tokens at once.
+TOKEN_SECRET revokes all tokens at once. A person's entry may carry their
+own allowance; one without (the owner's) has no limit.
 
-Env vars: CREATE_PASSWORDS ("salt:scrypt-hex,..." — one entry per person,
-from `drum-transcribe hash-password`), TOKEN_SECRET (any long random
-string), THROTTLE_MAX (default 3), THROTTLE_HOURS (default 24).
+Env vars: CREATE_PASSWORDS ("salt:scrypt-hex[:daily],..." — one entry per
+person, from `drum-transcribe hash-password`), TOKEN_SECRET (any long random
+string), THROTTLE_MAX (anonymous allowance, default 3), THROTTLE_HOURS
+(the window, default 24).
 """
 
 from __future__ import annotations
@@ -37,7 +39,8 @@ def enabled() -> bool:
 
 
 def _entries() -> list[list[str]]:
-    return [e.split(":", 1) for e in os.environ["CREATE_PASSWORDS"].split(",") if e]
+    """[salt, scrypt hex] or [salt, scrypt hex, daily allowance] per person."""
+    return [e.split(":") for e in os.environ["CREATE_PASSWORDS"].split(",") if e]
 
 
 def hash_password(password: str, salt: str | None = None) -> str:
@@ -55,7 +58,7 @@ def generate_passphrase() -> str:
 
 def verify_password(password: str) -> str | None:
     """Salt of the matching CREATE_PASSWORDS entry, or None."""
-    for salt, digest in _entries():
+    for salt, digest, *_ in _entries():
         if hmac.compare_digest(hash_password(password, salt), f"{salt}:{digest}"):
             return salt
     return None
@@ -66,29 +69,41 @@ def token_for(salt: str) -> str:
                     hashlib.sha256).hexdigest()
 
 
-def valid_token(token: str | None) -> bool:
-    return bool(token) and any(
-        hmac.compare_digest(token, token_for(salt)) for salt, _ in _entries())
+def holder(token: str | None) -> list[str] | None:
+    """The CREATE_PASSWORDS entry whose bypass cookie ``token`` is, if any."""
+    return next((e for e in _entries()
+                 if token and hmac.compare_digest(token, token_for(e[0]))), None)
 
 
-def allow_anonymous(root: Path) -> bool:
-    """Is the global anonymous-creation budget still open?"""
-    limit = int(os.environ.get("THROTTLE_MAX", "3"))
-    cutoff = time.time() - float(os.environ.get("THROTTLE_HOURS", "24")) * 3600
-    recent = 0
+def creator(root: Path, token: str | None) -> tuple[str, float | None]:
+    """Who creates — "anon", or an id of the password holder — and, if they
+    have used up their allowance, when the next new version is theirs."""
+    entry = holder(token)
+    if entry is None:
+        who, limit = "anon", int(os.environ.get("THROTTLE_MAX", "3"))
+    else:  # markers are public (/files/…): the salt stays out of them
+        who = hashlib.sha256(entry[0].encode()).hexdigest()[:12]
+        if len(entry) < 3:
+            return who, None
+        limit = int(entry[2])
+    window = float(os.environ.get("THROTTLE_HOURS", "24")) * 3600
+    stamps = []
     for marker in root.glob("*/*/created"):
         try:
             stamp, kind = marker.read_text().split()
-            recent += kind == "anon" and float(stamp) > cutoff
+            if kind == who and float(stamp) > time.time() - window:
+                stamps.append(float(stamp))
         except ValueError:
             pass
-    return recent < limit
+    if len(stamps) < limit:
+        return who, None
+    return who, (sorted(stamps)[-limit] if limit else time.time()) + window
 
 
-def write_marker(version_dir: Path, authorized: bool) -> None:
+def write_marker(version_dir: Path, who: str) -> None:
     version_dir.mkdir(parents=True, exist_ok=True)
     marker = version_dir / "created"
-    marker.write_text(f"{int(time.time())} {'auth' if authorized else 'anon'}\n")
+    marker.write_text(f"{int(time.time())} {who}\n")
     keep(marker, version_dir.parent.parent)
 
 

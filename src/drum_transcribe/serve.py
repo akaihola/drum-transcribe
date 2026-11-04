@@ -551,9 +551,9 @@ CREATE_FORM = """
   <label>… or upload a sound/video file</label>
   <input type="file" name="file" accept="audio/*,video/*">
   __GPU_OPTION__
-  <label class="unlock" hidden>Many new pieces were added recently, so a
-    password is needed just now — ask the site owner for one. It is
-    remembered on this browser.
+  <label class="unlock" hidden>Visitors without a password have added
+    today's few new pieces. Come back after <b class="renews"></b>, or type
+    a password from the site owner (this browser remembers it).
     <input type="password" name="password" autocomplete="current-password"></label>
   <button>Start transcription</button>
   <span class="pending" id="create-status"></span>
@@ -589,8 +589,15 @@ async function submitCreate(form) {
         body: JSON.stringify({ project, version, url, gpu }) });
     }
     const d = await resp.json();
-    if (resp.status === 429 && d.throttled) {
+    if (resp.status === 429) {
       status.textContent = "";
+      const when = new Date(d.renews * 1000).toLocaleString();
+      if (!d.throttled) {
+        alert("You have added all the new songs your password allows for " +
+              `now. You can add the next one after ${when}.`);
+        return false;
+      }
+      form.querySelector(".renews").textContent = when;
       form.querySelector(".unlock").hidden = false;
       form.password.focus();
       return false;
@@ -1734,14 +1741,14 @@ class AppHandler(SimpleHTTPRequestHandler):
         try:
             data = json.loads(self.rfile.read(length))
             if path == "/api/create":
-                if (kind := self._gate()) is None:
+                if (who := self._gate()) is None:
                     return
                 url = check_url(data["url"].strip())
                 version_dir = self._new_version_dir(data["project"], data["version"])
                 gpu = bool(data.get("gpu")) and jobs.enabled()
                 if gpu and not self._save_job(jobs.new(*_slugs(version_dir), url=url)):
                     return
-                gate.write_marker(version_dir, authorized=kind == "auth")
+                gate.write_marker(version_dir, who)
                 (link := version_dir / "source-url.txt").write_text(url + "\n")
                 gate.keep(link, self.root)
                 if not gpu:
@@ -1891,7 +1898,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         if parsed.path != "/api/upload":
             self.send_error(404)
             return
-        if (kind := self._gate()) is None:
+        if (who := self._gate()) is None:
             return
         q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
         try:
@@ -1933,13 +1940,13 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return
         else:
             start_version_job(version_dir, upload=upload)
-        gate.write_marker(version_dir, authorized=kind == "auth")
+        gate.write_marker(version_dir, who)
         self._send_json(200, {"project": version_dir.parent.name,
                               "version": version_dir.name})
 
-    def _unlocked(self) -> bool:
+    def _token(self) -> str | None:
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
-        return gate.COOKIE in cookie and gate.valid_token(cookie[gate.COOKIE].value)
+        return cookie[gate.COOKIE].value if gate.COOKIE in cookie else None
 
     def _may_edit(self) -> bool:
         """May this request change existing results? 403 (and False) if not.
@@ -1948,20 +1955,21 @@ class AppHandler(SimpleHTTPRequestHandler):
         a re-run costs compute), so where creation is throttled they need the
         unlock password — the anonymous creation budget does not cover them.
         """
-        if not gate.enabled() or self._unlocked():
+        if not gate.enabled() or gate.holder(self._token()):
             return True
         self._send_json(403, {"error": "password needed"})
         return False
 
     def _gate(self) -> str | None:
-        """"auth"/"anon" if creation may proceed; None after sending 429."""
+        """Who creates (gate.creator) if they may; None after sending 429
+        with when they may again."""
         if not gate.enabled():
             return "anon"
-        if self._unlocked():
-            return "auth"
-        if gate.allow_anonymous(self.root):
-            return "anon"
-        self._send_json(429, {"throttled": True, "error": "password needed"})
+        who, renews = gate.creator(self.root, self._token())
+        if renews is None:
+            return who
+        self._send_json(429, {"throttled": who == "anon", "renews": renews,
+                              "error": "the allowance of new songs is used up"})
         self.close_connection = True  # a PUT body may be left unread
         return None
 
