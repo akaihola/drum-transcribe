@@ -247,9 +247,11 @@ class World:
                 t.join()
 
     def stems_up(self, version="v1"):
-        """The two tracks arrive (a worker's or a service's upload)."""
+        """The two tracks and the raw beat grid arrive (a worker's or a
+        service's upload)."""
         for k in coordinator.STEMS:
             self.s3.objs["results", f"{SONG}/{version}/{k}"] = b"ogg"
+        self.s3.objs["results", f"{SONG}/{version}/beats_raw.json"] = GRID
 
     def worker_done(self, variants, gen=1, version="v1", claim=None):
         """What a worker leaves in the results bucket."""
@@ -552,6 +554,10 @@ def check_progress_reads_the_record():
 
 # ---- the drums and drumless tracks first ---------------------------------
 
+GRID = json.dumps({"times": [i / 2 for i in range(32)],
+                   "positions": [i % 4 + 1 for i in range(32)]}).encode()
+
+
 def puts_granted(w, rec):
     a = attempt(rec)
     text = w.s3.objs["results", f"sources/{rec['job']}/{a['claim']}.links"].decode()
@@ -599,8 +605,9 @@ class FakeService(BaseHTTPRequestHandler):
         if srv.fail:
             srv.fail -= 1
             return self.answer(500, {"error": "out of memory (see http://10.0.0.5/debug)"})
-        for name in ("drums", "no_drums") if not srv.lose else ():
-            srv.world.s3.objs["results", urlparse(body[name]).path.removeprefix("/results/")] = b"ogg"
+        for name in ("drums", "no_drums", "beats") if not srv.lose else ():
+            srv.world.s3.objs["results", urlparse(body[name]).path.removeprefix("/results/")] = (
+                GRID if name == "beats" else b"ogg")
         if srv.redirect:
             self.send_response(303)
             self.send_header("Location", "/result?call=1")
@@ -646,7 +653,8 @@ def check_notation_off_rents_nothing_for_notation():
     rec, vdir = w.rec(), w.root / SONG / "v1"
     a = attempt(rec)
     assert w.vast.created[0][1]["env"]["VARIANTS"] == ""
-    assert puts_granted(w, rec) == {*coordinator.STEMS, f"workers/{a['claim']}.log"}
+    assert puts_granted(w, rec) == {*coordinator.STEMS, *coordinator.SHARED,
+                                    f"workers/{a['claim']}.log"}
     tasks = progress.version_progress(vdir, False, rec)["tasks"]
     assert not set(tasks) & set(ingest.VARIANTS), tasks  # no bars for notation
     w.vast.run(a["instance"])
@@ -655,6 +663,7 @@ def check_notation_off_rents_nothing_for_notation():
     rec = w.rec()
     assert rec["state"] == "done" and len(w.vast.created) == 1 and not w.live()
     assert not progress.version_progress(vdir, False, rec)["tasks"]
+    assert serve.scan_output(w.root)["projects"][0]["versions"][0]["tracked"]
     # a separation service: no rental at all
     w = World("scaleway")
     with service(w) as calls:
@@ -663,7 +672,10 @@ def check_notation_off_rents_nothing_for_notation():
     rec = w.rec()
     assert len(calls) == 1 and not w.vast.created and rec["state"] == "done", rec
     auth, body = calls[0]
-    assert auth == "Bearer t" and set(body) == {"source", "drums", "no_drums"}
+    assert auth == "Bearer t" and set(body) == {"source", "drums", "no_drums", "beats"}
+    assert f"/{SONG}/v1/beats_raw.json?op=put_object" in body["beats"]
+    # the service sends the raw grid; the site straightens its barlines
+    assert json.loads((w.root / SONG / "v1" / "beats.json").read_text())["positions"][:5] == [1, 2, 3, 4, 1]
     assert body["source"].startswith(f"https://s3.test/results/{rec['source']}?op=get_object")
     assert f"/{SONG}/v1/{coordinator.STEMS[1]}?op=put_object" in body["no_drums"]
     assert serve.scan_output(w.root)["projects"][0]["versions"][0]["notation"] is False
@@ -836,8 +848,8 @@ def check_replicate_call_path():
         for outcome in ("succeeded", "failed", "shape"):
             httpd.outcome, httpd.polls = outcome, 0
             try:
-                split.run("replicate", "https://s3.test/source.mp3",
-                          {n: f"{httpd.url}/put/{n}.ogg" for n in ("drums", "no_drums")})
+                split.run("replicate", "https://s3.test/source.mp3",  # no beat grid there
+                          {n: f"{httpd.url}/put/{n}.ogg" for n in ("drums", "no_drums", "beats")})
                 assert outcome == "succeeded", f"{outcome} passed"
             except split.Unusable as e:
                 assert outcome == "shape" and "vocals" in str(e), e

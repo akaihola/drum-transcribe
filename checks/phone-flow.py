@@ -1,11 +1,18 @@
 """The phone flow in an iPhone-sized Chromium (390 × 664 points, touch):
 the front page's one field, picking a file, invite links and the used-up
-allowance. With --shots DIR it saves a screenshot of each screen there.
+allowance; the practice player on generated test tracks (pitch kept when
+slowed down, the drums slider, count-in, loop), the wait while the drums
+are taken out, and the ⋯ menu's downloads. Needs ffmpeg. With --shots DIR
+it saves a screenshot of each screen there.
 
     uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/phone-flow.py [--shots DIR]
 """
 
+import base64
+import http.client
+import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -13,9 +20,10 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import numpy as np
 from playwright.sync_api import sync_playwright
 
-from drum_transcribe import gate, serve
+from drum_transcribe import gate, ingest, serve
 
 INVITE = "bodaki-fesupa-lomira-tavedo"
 os.environ.update(CREATE_PASSWORDS=gate.hash_password(INVITE) + ":5",
@@ -55,6 +63,13 @@ def front_page(browser):
     assert not small, small
     shot(page, "1-first-visit")
     print("ok  the front page asks for no names, and every control is at least 44 points")
+
+    page.goto(app + "/?title=Highway%20Star&text=Watch%20https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ%20now")
+    assert page.input_value("input[name=url]") == "https://youtu.be/dQw4w9WgXcQ"
+    assert page.url == app + "/", page.url  # waiting for one tap, not started
+    manifest = page.evaluate("fetch('/manifest.webmanifest').then(r => r.json())")
+    assert manifest["share_target"]["params"]["text"] == "text" and len(manifest["icons"]) == 2
+    print("ok  a link shared from another app waits in the field for one tap")
 
     page.set_input_files("input[name=file]", files=[
         {"name": "Highway Star.mp3", "mimeType": "audio/mpeg", "buffer": b"x"}])
@@ -98,9 +113,161 @@ def used_up(browser):
     print("ok  when the shared songs are used up, the page says so and asks for a password")
 
 
+def song(name: str, drumless: bool = True) -> Path:
+    """A 30 s test song at 120 beats a minute, 4 to the bar: the drumless
+    track a steady 440 Hz tone, the drums a 2 kHz blip on every beat."""
+    vdir = root / name / "1"
+    stems = vdir / "stems" / "htdemucs" / "source"
+    stems.mkdir(parents=True)
+    tone, blips = "0.5*sin(2*PI*440*t)", "0.5*sin(2*PI*2000*t)*lt(mod(t\\,0.5)\\,0.05)"
+    for path, expr in [(vdir / "source.ogg", f"{tone}+{blips}"),
+                       *([(stems / "no_drums.ogg", tone), (stems / "drums.ogg", blips)] if drumless else [])]:
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d=30",
+                        "-c:a", "libopus", "-b:a", "96k", str(path)], check=True)
+    if drumless:
+        (vdir / "beats.json").write_text(json.dumps({"times": [i / 2 for i in range(60)],
+                                                     "positions": [i % 4 + 1 for i in range(60)]}))
+    return vdir
+
+
+RECORD = """async secs => {  // what the player sends to the speakers, without its clicks
+  const p = document.querySelector('section[data-song]').practice, chunks = [];
+  const sp = p.ctx.createScriptProcessor(4096, 1, 1);
+  p.gains.forEach(g => g.connect(sp));
+  sp.connect(p.ctx.destination);
+  sp.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  await new Promise(r => setTimeout(r, secs * 1000));
+  p.gains.forEach(g => g.disconnect(sp));
+  sp.disconnect();
+  const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  chunks.reduce((o, c) => (all.set(c, o), o + c.length), 0);
+  const b = new Uint8Array(all.buffer);
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return [p.ctx.sampleRate, btoa(s)];
+}"""
+
+
+def heard(page, secs: float = 2.5) -> tuple[float, float]:
+    """(the loudest frequency, the 2 kHz drums' level) of what plays."""
+    rate, data = page.evaluate(RECORD, secs)
+    x = np.frombuffer(base64.b64decode(data), np.float32)[rate // 2:]
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    freqs = np.fft.rfftfreq(len(x), 1 / rate)
+    return float(freqs[spec.argmax()]), float(spec[np.abs(freqs - 2000) < 30].max() / spec.max())
+
+
+def state(page) -> dict:
+    return page.evaluate("""() => { const p = document.querySelector('section[data-song]').practice;
+      return { t: p.main.currentTime, playing: !p.main.paused, gain: p.gains?.[0].gain.value,
+               clickedTo: p.clickedTo, anchorOff: p.ctx && Math.abs(p.anchor + p.main.currentTime
+                 / p.s.speed - p.ctx.currentTime) }; }""")
+
+
+def player(browser):
+    song("practice-song")
+    page = browser.new_context(**PHONE).new_page()
+    page.goto(app + "/p/practice-song")
+    page.wait_for_selector(".pp-where b")  # the beat grid is in: bar numbers
+    assert not page.is_visible(".mtabs") and not page.is_visible(".vpick") and not page.query_selector(".pad")
+    assert not page.is_visible("#help-btn") and page.is_visible(".mmore")
+    small = page.evaluate("""[...document.querySelectorAll('.pp :is(button, input), .mhead :is(a, button)')]
+      .filter(e => e.offsetParent && Math.min(e.getBoundingClientRect().height,
+                                              e.getBoundingClientRect().width) < 44)
+      .map(e => e.outerHTML.slice(0, 60))""")
+    assert not small, small
+    print("ok  a song opens as the player: no pads, no tab bar for one tab, controls 44 points or more")
+
+    page.click(".pp-play")
+    for _ in range(3):
+        page.click('[data-act="slower"]')
+    page.wait_for_timeout(500)
+    hz, off = heard(page)
+    assert abs(hz - 440) < 5, hz
+    page.fill(".pp input[type=range]", "1")
+    hz, on = heard(page)
+    assert abs(hz - 440) < 5 and on > 10 * off, (hz, off, on)
+    assert state(page)["anchorOff"] < 0.06, state(page)
+    print(f"ok  at 85 % the tone stays at {hz:.0f} Hz (pitch kept); the slider brings the drums in")
+
+    page.click('[data-act="toggle"]')  # pause
+    page.click('[data-act="countIn"]')
+    page.evaluate("document.querySelector('section[data-song]').practice.move(4)")  # bar 3
+    page.click('[data-act="toggle"]')
+    page.wait_for_timeout(700)
+    s = state(page)
+    assert 2 <= s["t"] < 4 and s["gain"] == 0, s  # bar 2 plays silently under the clicks
+    page.wait_for_timeout(2200)
+    s = state(page)
+    assert s["t"] > 4 and s["gain"] == 1, s
+    print("ok  count-in: a bar of clicks with the music silent, then the music from bar 3")
+
+    page.click('[data-act="toggle"]')
+    page.evaluate("document.querySelector('section[data-song]').practice.move(0)")
+    page.click('[data-act="toggle"]')
+    page.wait_for_timeout(1000)
+    s = state(page)
+    assert s["t"] == 0 and s["clickedTo"] > -1.5, s  # before 0:00 the clicks count alone
+    page.wait_for_timeout(1700)
+    assert state(page)["t"] > 0.05, state(page)  # a bar at 85 % lasts 2.35 s
+    print("ok  count-in before the song's first bar: clicks first, then the music from 0:00")
+
+    page.click('[data-act="countIn"]')
+    page.click('[data-act="click"]')
+    page.click('[data-act="loop"]')  # the 4 bars around the playhead: bars 1-4
+    page.wait_for_timeout(300)
+    assert "bars 1–4" in page.text_content('[data-act="loop"]')
+    page.evaluate("document.querySelector('section[data-song]').practice.set({loop: [2, 3]})")
+    page.evaluate("document.querySelector('section[data-song]').practice.move(3.5)")
+    page.wait_for_timeout(1800)
+    s = state(page)
+    assert 2 <= s["t"] < 4 and s["playing"], s  # bar 2 is 2-4 s: it came round again
+    page.click('[data-act="toggle"]')
+    page.evaluate("document.querySelector('section[data-song]').practice.set({loop: [5, 9]})")
+    page.evaluate("document.querySelector('section[data-song]').practice.move(10.5)")
+    shot(page, "4-practice-player")
+    print("ok  the loop snaps to 4 bars and comes round again")
+
+    page.click(".mmore")
+    href = page.get_attribute('a.frow:has-text("Download drumless track")', "href")
+    assert href.endswith("?download=practice-song-1-without-drums.ogg"), href
+    shot(page, "4-more-menu")
+    c = http.client.HTTPConnection("localhost", httpd.server_port)
+    c.request("GET", href)
+    r = c.getresponse()
+    r.read()
+    assert r.getheader("Content-Disposition") == 'attachment; filename="practice-song-1-without-drums.ogg"'
+    c.request("GET", href.split("?")[0] + "?download=x%22%0d%0aSet-Cookie:%20a=b.ogg")
+    r = c.getresponse()
+    r.read()
+    assert r.getheader("Content-Disposition") is None and r.getheader("Set-Cookie") is None
+    print("ok  ⋯ offers the drumless track as a download that saves")
+
+
+def wait(browser):
+    vdir = song("waiting-song", drumless=False)
+    (vdir / "pipeline.log").write_text(f"{ingest.marker('running pipeline: stems')}\n"
+                                       f"{ingest.marker('separating drums stem (Demucs htdemucs)')}\n")
+    ingest.RUNNING.add(vdir)
+    page = browser.new_context(**PHONE).new_page()
+    page.goto(app + "/p/waiting-song")
+    page.wait_for_selector(".pp-wait:not([hidden])")
+    assert page.text_content(".pp-wait b") == "Taking out the drums"
+    assert page.is_enabled(".pp-play") and page.is_disabled(".pp input[type=range]")
+    shot(page, "3-the-wait")
+    print("ok  while the drums are taken out: one bar, three steps, the original playable")
+    (vdir / ingest.NOTATION).touch()  # notation asked for: the Score tab joins Practice
+    page.reload()
+    page.wait_for_selector(".mtabs")
+    tabs = page.eval_on_selector_all(".mtabs button:not([hidden])", "bs => bs.map(b => b.textContent.trim())")
+    assert tabs == ["Practice", "Score"], tabs
+    print("ok  with notation the tab bar shows Practice and Score")
+    ingest.RUNNING.discard(vdir)
+
+
 with sync_playwright() as pw:
-    browser = pw.chromium.launch()
-    for check in (front_page, invite_link, used_up):
+    browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+    for check in (front_page, invite_link, used_up, player, wait):
         check(browser)
     browser.close()
 print("all phone-flow checks passed")
