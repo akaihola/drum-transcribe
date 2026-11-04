@@ -8,6 +8,10 @@
 // down. Clicks are scheduled on the audio clock, anchored to the music's
 // own position. Measured in Chromium and WebKit: docs/phone-ease-of-use-study.md,
 // "Trial: slow-down with the drums mixed back in".
+//
+// The browser remembers each song's place and settings (localStorage
+// "practice:<song>/<version>"); the front page lists them as Your songs,
+// and its ▶ opens the song with #play to carry on at once.
 import { BeatGrid } from "./recording-grid.js";
 
 const SLOWEST = 0.5, FASTEST = 1.25, AHEAD = 0.2;  // s of clicks scheduled ahead
@@ -37,12 +41,18 @@ export class Practice {
   constructor(section, before) {
     section.practice = this;
     this.s = { speed: 1, drums: 0, loop: null, click: false, countIn: false };  // [from, to) bars
+    this.key = `practice:${PROJECT}/${section.dataset.song}`;
+    const saved = JSON.parse(localStorage[this.key] || "null");
+    if (saved) Object.assign(this.s, saved.s);
+    this.resumeAt = saved?.t || 0;
     this.el = Object.assign(document.createElement("div"), { className: "pp", innerHTML: HTML });
     before.before(this.el);
     [this.main, this.drums] = this.el.querySelectorAll("audio");
+    // the version on show was opened on this phone: one of Your songs now
+    if (section.closest(".tabpanel.active")) this.remember();
     this.beeps = [];
     this.ticks = 0;
-    this.startedAt = 0;
+    this.startedAt = this.resumeAt;
     this.el.addEventListener("click", e => this.act(e.target.closest("[data-act]")?.dataset.act));
     this.el.querySelector("input").oninput = e => this.set({ drums: +e.target.value });
     this.main.onended = () => {
@@ -51,6 +61,7 @@ export class Practice {
       this.pause();
       this.move(0);
     };
+    addEventListener("pagehide", () => this.seen && this.remember());
     this.main.onloadedmetadata = () => this.paint();
     this.ruler();
     document.addEventListener("visibilitychange", () => {
@@ -78,7 +89,7 @@ export class Practice {
     if ((el.dataset.url ?? "") === (url || "")) return;
     el.dataset.url = url || "";
     if (!url) return el.removeAttribute("src");
-    const t = this.main.currentTime;
+    const t = this.main.currentTime || this.resumeAt;
     el.src = url;
     el.preservesPitch = true;
     el.playbackRate = this.s.speed;
@@ -86,6 +97,7 @@ export class Practice {
       el.currentTime = el === this.main ? t : this.main.currentTime;
       el.playbackRate = this.s.speed;
       if (this.playing && !this.prerolling) el.play().catch(() => {});
+      if (el === this.main && location.hash === "#play") this.carryOn();
     }, { once: true });
   }
 
@@ -106,12 +118,32 @@ export class Practice {
     if (this.ctx) [0, 0.15].forEach((d, i) => this.beep(this.ctx.currentTime + d, i ? 2 : 1, 0.25));
   }
 
+  remember() {
+    this.seen = true;
+    localStorage[this.key] = JSON.stringify({ s: this.s, at: Date.now(),
+                                              t: this.main.currentTime || this.resumeAt });
+  }
+
+  // From Your songs' ▶: play at once where the browser allows it without a
+  // tap here (Chrome for a site on the home screen); else ▶ waits, lit.
+  carryOn() {
+    history.replaceState(null, "", location.pathname);
+    const ctx = new AudioContext();
+    if (ctx.state === "running") {
+      this.ctx = ctx;
+      this.play();
+    } else {
+      ctx.close();
+      this.el.querySelector(".pp-play").classList.add("waiting");
+    }
+  }
+
   // ---- sound ------------------------------------------------------------
   async audio() {
-    if (!this.ctx) {
+    if (!this.gains) {
       // iPhone: Web Audio is silenced by the ring switch unless this says "playback"
       if (navigator.audioSession) navigator.audioSession.type = "playback";
-      const ctx = this.ctx = new AudioContext();
+      const ctx = this.ctx ??= new AudioContext();
       this.gains = [this.main, this.drums].map(el => {
         const g = ctx.createGain();
         ctx.createMediaElementSource(el).connect(g).connect(ctx.destination);
@@ -123,7 +155,7 @@ export class Practice {
   }
 
   level(at) {  // the music's gains: silent through a count-in, else the mix
-    if (!this.ctx) return;
+    if (!this.gains) return;
     const off = this.countTo != null && at === undefined;
     this.gains.forEach((g, i) => {
       g.gain.cancelScheduledValues(0);
@@ -214,6 +246,7 @@ export class Practice {
     this.level();
     this.wake?.release().catch(() => {});
     this.wake = null;
+    this.remember();
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
     this.paint();
   }
@@ -251,6 +284,7 @@ export class Practice {
     if (d.src && !d.paused && performance.now() - this.seekedMs > 1500
         && Math.abs(d.currentTime - m.currentTime) > 0.1) d.currentTime = m.currentTime;
     if (++this.ticks % 4 === 0) this.paint();
+    if (this.ticks % 80 === 0) this.remember();  // every 2 s
   }
 
   lock() {  // keep the screen on while playing
@@ -272,6 +306,7 @@ export class Practice {
       this.seek(t);
     }
     this.startedAt = t;
+    this.remember();
     this.paint();
   }
 
@@ -293,6 +328,7 @@ export class Practice {
     if (this.playing && this.ctx)  // the same song position on the audio clock
       this.anchor = this.ctx.currentTime - (this.ctx.currentTime - this.anchor) * old / this.s.speed;
     if ("drums" in change && this.countTo == null) this.level();
+    this.remember();
     this.paint();
   }
 
@@ -376,6 +412,7 @@ export class Practice {
     el.querySelector('[data-act="back"] small').textContent = g ? "bar" : "5 s";
     const play = el.querySelector(".pp-play");
     play.disabled = !m.src;
+    if (this.playing) play.classList.remove("waiting");
     play.setAttribute("aria-label", this.playing ? "Pause" : "Play");
     play.textContent = this.playing ? "❚❚" : "▶";
   }

@@ -100,6 +100,7 @@ html.mobile.madd :is(.mtabs, .mplay) { display: none; }
   background: var(--card); font: 500 18px/1 var(--sans); color: var(--ink); cursor: pointer; }
 .pp-transport .pp-play { width: 96px; height: 96px; border: 0; background: var(--teal); color: #fff;
   font-size: 36px; }
+.pp-play.waiting { box-shadow: 0 0 0 10px rgba(14,115,134,.25); }  /* from Your songs: tap to carry on */
 
 /* ---- the mini player, above the tab bar on every tab ---- */
 .mplay { position: fixed; z-index: 29; left: 8px; right: 8px; bottom: calc(var(--tabs) + 8px);

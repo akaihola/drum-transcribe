@@ -237,6 +237,22 @@ STYLE = """
   form.create .allowance { margin: 1rem 0 0; padding: .5rem .8rem; font-size: .95rem;
     border-left: 4px solid var(--brass); background: var(--paper); }
   .brand { margin: 0; font-family: var(--serif); color: var(--ink-quiet); }
+  .quiet { color: var(--ink-quiet); font-size: .9rem; }
+  ul.songs { list-style: none; padding: 0; margin: 0; max-width: 34rem;
+             border-top: 1px solid var(--hairline); }
+  .song { display: flex; align-items: center; gap: .7rem; min-height: 64px;
+          border-bottom: 1px solid var(--hairline); }
+  .song .play { flex: none; display: grid; place-items: center; width: 48px; height: 48px;
+    border-radius: 50%; background: var(--teal); color: #fff; text-decoration: none; }
+  .song .play:is(.busy, .fail) { background: var(--hairline); color: var(--ink-quiet); }
+  .song .name { flex: 1; min-width: 0; color: var(--ink); text-decoration: none; }
+  .song .name b { display: block; font-weight: 500; overflow: hidden; white-space: nowrap;
+                  text-overflow: ellipsis; }
+  .song small { display: block; color: var(--ink-quiet); font-size: .85rem; }
+  .chip { font-size: .8rem; border-radius: 999px; padding: .1rem .55rem; white-space: nowrap;
+          border: 1px solid var(--teal); color: var(--teal-deep); }
+  .chip.busy { border-color: var(--brass); color: var(--brass); }
+  .chip.fail { border-color: var(--signal); color: var(--signal); }
   ul.projects li { margin: .3rem 0; }
   .scorehead { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
                margin: 1.6rem 0 1.1rem; }
@@ -421,6 +437,7 @@ STYLE = """
     form.create .link button { width: auto; }
     form.create .or { text-align: center; }
     form.create .names { display: none; }  /* phones: names come from the song */
+    .not-on-phones { display: none; }
     form.create label:has(input[type=checkbox]) { display: flex; gap: .6rem;
       align-items: center; min-height: 48px; }
     form.create input[type=checkbox] { width: 22px; height: 22px; }
@@ -449,7 +466,9 @@ HELP_HTML = """
   pass), and the big &#9654;. A Bluetooth pedal's Space and arrow keys work
   too. <b>&#8943;</b> at the top holds the downloads, the notation, recording
   yourself, all files, the technical log and this help. A <b>Score</b> tab
-  appears when the song has notation. Everything below also applies; where
+  appears when the song has notation. The front page then lists <b>Your
+  songs</b>, the ones this phone opened: their &#9654; carries on where you
+  stopped, with the same loop, speed and drums. Everything below also applies; where
   it says to point at something, the phone shows the same information in
   the Files list.</p>
 
@@ -687,17 +706,51 @@ __HELP__
 <p>Give us a song: in a few minutes it plays here without its drums. Drum
 sheet music too, if you ask for it.</p>
 __CREATE_FORM__
-<h2>Songs</h2>
-<ul class="projects" id="projects"><li>loading…</li></ul>
+<section id="mine" hidden><h2>Your songs</h2><ul class="songs"></ul>
+<p class="quiet">&#9654; carries on where you stopped, with the same loop, speed
+and drums.</p></section>
+<section class="everyone __EVERYONE__"><h2>Everyone's songs</h2>
+<ul class="projects" id="projects"><li>loading…</li></ul></section>
 <script>
 const PROJECT = "";
-fetch("/api/index").then(r => r.json()).then(d => {
-  const ul = document.getElementById("projects");
-  ul.innerHTML = d.projects.map(p =>
-    `<li><a href="/p/${p.name}">${p.name}</a> — ` +
-    p.versions.map(v => v.name).join(", ") + `</li>`).join("")
-    || "<li>none yet</li>";
-});
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+// Your songs: the ones this browser opened, newest first, each with the
+// place and settings its player remembers (practice.js, localStorage).
+function yourSongs(d) {
+  const known = new Map(d.projects.flatMap(p => p.versions.map(v =>
+    [`practice:${p.name}/${v.name}`, { p, v }])));
+  const rows = Object.keys(localStorage).filter(k => known.has(k))
+    .map(k => ({ ...known.get(k), ...JSON.parse(localStorage[k]) }))
+    .sort((a, b) => b.at - a.at).map(({ p, v, s, at }) => {
+      const t = v.progress.tasks[v.source ? "drums" : "src"] || {}, busy = !v.drumless && !v.error;
+      const chip = v.error ? ["fail", "failed"] : v.drumless ? ["ready", "ready"]
+        : ["busy", t.eta != null ? `${Math.max(1, Math.round(t.eta / 60))} min left` : "working"];
+      const day = new Date(at).toDateString() === new Date().toDateString() ? "today"
+        : new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      const how = v.error ? esc(v.error) : busy ? `added ${day}` : [s.loop && `bars ${s.loop[0]}–${s.loop[1] - 1} loop`,
+        `${Math.round(s.speed * 100)} %`, s.drums && `drums ${Math.round(s.drums * 100)} %`, day].filter(Boolean).join(" · ");
+      const url = `/p/${p.name}/${v.name}`, name = p.name.replaceAll("-", " ") +
+        (p.versions.length > 1 ? ` (${v.name})` : "");
+      return `<li class="song"><a class="play ${chip[0]}" href="${url}#play" aria-label="Play ${name}">&#9654;</a>
+        <a class="name" href="${url}"><b>${name}</b><small>${how}</small></a>
+        <span class="chip ${chip[0]}">${chip[1]}</span></li>`;
+    });
+  const mine = document.getElementById("mine");
+  mine.querySelector("ul").innerHTML = rows.join("");
+  mine.hidden = !rows.length;
+  if (rows.length) document.querySelector("h1").after(mine);  // coming back: the songs first
+  return d.projects.some(p => p.versions.some(v => !v.drumless && !v.error));
+}
+(function songs() {
+  fetch("/api/index").then(r => r.json()).then(d => {
+    const ul = document.getElementById("projects");
+    ul.innerHTML = d.projects.map(p =>
+      `<li><a href="/p/${p.name}">${p.name}</a> — ` +
+      p.versions.map(v => v.name).join(", ") + `</li>`).join("")
+      || "<li>none yet</li>";
+    if (yourSongs(d)) setTimeout(songs, 10000);  // a song is being made: keep its time fresh
+  });
+})();
 // An invite link carries its password after "#invite=": the address bar
 // drops it at once, and the browser is unlocked for a year. The link may
 // also arrive while this page is open (only the part after # changes).
@@ -1765,7 +1818,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                 "__PROJECT_FIELD__",
                 '<label>Song name (optional; else from the link or file)</label>'
                 '<input type="text" name="project">',
-            ).replace("__FORM_TITLE__", "")
+            ).replace("__FORM_TITLE__", "").replace(
+                # PHONE_SONGS=mine: phones list only their own songs (docs/operations.md)
+                "__EVERYONE__", "not-on-phones" if os.environ.get("PHONE_SONGS") == "mine" else "")
             self._send(html.encode(), "text/html; charset=utf-8")
         elif path.startswith("/p/"):
             html = PROJECT_HTML.replace("__CREATE_FORM__", CREATE_FORM)
