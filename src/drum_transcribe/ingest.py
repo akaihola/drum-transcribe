@@ -1,7 +1,9 @@
 """Create project versions from uploads or URLs; run pipelines in background.
 
 Each version job appends to <version_dir>/pipeline.log; the web page shows
-progress by rescanning which artifacts exist on reload.
+progress by rescanning which artifacts exist on reload. A job makes the
+drums and drumless tracks first, then the notation if the version's
+``notation`` flag file is there (the laptop's "make notation" choice).
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".opus", ".aac", ".aiff"}
 KEPT_CODECS = {"mp3": ".mp3", "aac": ".m4a", "opus": ".ogg"}
 VARIANTS = ("adtof", "mdx23c", "fused")
 RUNNING: set[Path] = set()  # version dirs with a job thread going (progress.py)
+NOTATION = "notation"  # flag file in a version dir: make the notation too
 FETCH_LIMIT = 15 * 60  # s for a recording's download, and again for its conversion
 DALLAPE_WAIT = 120  # s for each of Dallapé's answers: its container may need a minute to wake
 
@@ -39,8 +42,10 @@ def marker(what: str) -> str:
 
 
 def start_version_job(version_dir: Path, url: str | None = None,
-                      upload: Path | None = None) -> None:
-    """Process on this machine's CPU (cloud GPU jobs: coordinator.py)."""
+                      upload: Path | None = None, notation: bool = False) -> None:
+    """Process on this machine's CPU (cloud jobs: coordinator.py)."""
+    if notation:
+        (version_dir / NOTATION).touch()
     _start(_job, version_dir, url, upload)
 
 
@@ -71,12 +76,14 @@ def _env() -> dict[str, str]:
     }
 
 
-def _run_variant(version_dir: Path, source: Path, variant: str) -> None:
+def _run_variant(version_dir: Path, source: Path, variant: str | None) -> None:
+    """One pipeline run; ``variant`` None: only the drums and drumless tracks."""
     title = f"{version_dir.parent.name} / {version_dir.name} [{variant}]"
     with open(version_dir / "pipeline.log", "a") as logf:
         subprocess.run(
             [sys.executable, "-m", "drum_transcribe.cli", "run", str(source),
-             "-o", str(version_dir), "--variant", variant, "--title", title],
+             "-o", str(version_dir),
+             *(["--stems-only"] if variant is None else ["--variant", variant, "--title", title])],
             stdout=logf, stderr=logf, check=True, env=_env(),
         )
 
@@ -85,8 +92,10 @@ def _job(version_dir: Path, url: str | None, upload: Path | None) -> None:
     version_dir.mkdir(parents=True, exist_ok=True)
     try:
         source = _fetch(version_dir, url, upload)
-        for variant in VARIANTS:
-            _run_variant(version_dir, source, variant)
+        _run_variant(version_dir, source, None)
+        if (version_dir / NOTATION).exists():
+            for variant in VARIANTS:
+                _run_variant(version_dir, source, variant)
         _log(version_dir, marker("all pipelines finished"))
     except Exception as e:  # noqa: BLE001 - surfaced via the log on the page
         _log(version_dir, f"ERROR: {e!r}")
@@ -112,16 +121,17 @@ def prepare(version_dir: Path, rec: dict) -> None:
     s3.upload_file(str(source), bucket, f"sources/{rec['job']}/{source.name}")
 
 
-def start_rerun_job(version_dir: Path) -> None:
-    """Regenerate results after a setting change; cached stages make it fast."""
-    _start(_rerun, version_dir)
+def start_rerun_job(version_dir: Path, notation: bool = False) -> None:
+    """Regenerate results after a setting change; cached stages make it fast.
+    ``notation``: make every variant, for a version made without notation."""
+    _start(_rerun, version_dir, notation)
 
 
-def _rerun(version_dir: Path) -> None:
+def _rerun(version_dir: Path, notation: bool) -> None:
     try:
         source = next(version_dir.glob("source.*"))
         for variant in VARIANTS:
-            if (version_dir / variant / "onsets.json").exists():
+            if notation or (version_dir / variant / "onsets.json").exists():
                 _run_variant(version_dir, source, variant)
         _log(version_dir, marker("all pipelines finished"))
     except Exception as e:  # noqa: BLE001 - surfaced via the log on the page
