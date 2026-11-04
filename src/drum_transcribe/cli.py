@@ -2,6 +2,7 @@
 
     drum-transcribe run song.mp3 --variant adtof
     drum-transcribe run song.mp3 --variant mdx23c
+    drum-transcribe run song.mp3 --stems-only     # drums + drumless track only
     drum-transcribe serve output
 
 Output layout (one directory per song, one subdirectory per pipeline variant,
@@ -51,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--title", default=None, help="score title")
     run.add_argument("--force", action="store_true",
                      help="recompute everything, ignoring cached artifacts")
+    run.add_argument("--stems-only", action="store_true",
+                     help="only separate the drums and the drumless track (no notation)")
 
     srv = sub.add_parser("serve", help="review/compare web UI for pipeline outputs")
     srv.add_argument("root", type=Path, nargs="?", default=Path("output"))
@@ -93,25 +96,31 @@ def main(argv: list[str] | None = None) -> int:
 def run_pipeline(args: argparse.Namespace) -> int:
     from .ingest import marker
 
-    print(marker(f"running pipeline: {args.variant}"), flush=True)
+    # "stems": progress.py reads this run as the drums stem's own task
+    print(marker(f"running pipeline: {'stems' if args.stems_only else args.variant}"), flush=True)
+    from .separate import separate_drums
+
+    audio: Path = args.audio
+    song_dir: Path = args.outdir or Path("output") / slugify(audio.stem)
+    song_dir.mkdir(parents=True, exist_ok=True)
+    source = song_dir / f"source{audio.suffix}"
+    if not source.exists():
+        shutil.copy2(audio, source)
+    if args.stems_only:
+        print(marker("separating drums stem (Demucs htdemucs)"), flush=True)
+        print(f"   {separate_drums(source, song_dir)}")
+        return 0
+
     from .audition import write_audition_midi
     from .beats import BeatGrid, regularize, track_beats
     from .export import PROBLEMS, to_mscz
     from .quantize import quantize, save_events
     from .score import write_musicxml
-    from .separate import separate_drums
     from .sonify import write_sonification
     from .transcribe import load_onsets, save_onsets
 
-    audio: Path = args.audio
-    song_dir: Path = args.outdir or Path("output") / slugify(audio.stem)
     vdir = song_dir / args.variant
-    vdir.mkdir(parents=True, exist_ok=True)
-
-    source = song_dir / f"source{audio.suffix}"
-    if not source.exists():
-        shutil.copy2(audio, source)
-
+    vdir.mkdir(exist_ok=True)
     print(f"song: {song_dir.name}  variant: {args.variant}", flush=True)
 
     # Only hit detection reads the drums stem, so cached hits (a rerun, or
