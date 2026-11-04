@@ -47,6 +47,7 @@ TRIES = 5                   # rentals per generation
 DAILY = 30                  # rentals per UTC day, all songs together
 SEPARATOR = os.environ.get("SEPARATOR", "vast")  # vast | scaleway | modal | replicate
 SPLIT_TRIES = 3             # separation service calls per generation
+SPLIT_WAIT = 600            # s a finished call's tracks may take to show in the bucket listing
 STARTUP = 15 * 60           # s from the claim until the instance must be running
 ATTEMPT = 30 * 60           # s from the claim until the worker's own deadline
 GUARD_DELAY = 60 * 60       # s after the deadline Vast's scheduled DELETE may take
@@ -77,7 +78,9 @@ _prep_failed: dict[str, str] = {}     # job id -> why its recording couldn't be 
 _seen: dict[str, str] = {}            # results-bucket key -> etag already in output/
 _pushed: dict[str, float] = {}        # job id -> mtime of its log last saved
 _splitting: dict[str, threading.Thread] = {}  # job id -> thread calling the separation service
-_split_failed: dict[str, str] = {}    # job id -> why its last call failed
+_split_failed: dict[str, tuple[str, bool]] = {}  # job id -> why its last call failed, and
+                                                 # whether that is final (split.Unusable)
+_split_ok: dict[str, float] = {}      # job id -> when its last call said the tracks were up
 # kept by the web app itself; never fetched back from the bucket
 LOCAL = {"created", "source-url.txt", "keep-raw-bars", "feedback.json"}
 # all a worker may upload, under <song>/<version>/: the drums and drumless
@@ -258,7 +261,10 @@ class _Job:
         objs = [o for page in s3.get_paginator("list_objects_v2").paginate(
             Bucket=bucket, Prefix=prefix) for o in page.get("Contents", [])]
         keys = {o["Key"] for o in objs}
-        stems = all(prefix + k in keys for k in STEMS)
+        # tracks older than the job are someone else's: a call cut short for
+        # a deleted version of the same name may still deliver
+        fresh = {o["Key"] for o in objs if o["LastModified"].timestamp() >= rec["created"]}
+        stems = all(prefix + k in fresh for k in STEMS)
         done = [v for v in rec["variants"] if f"{prefix}{v}/done" in keys and s3.get_object(
             Bucket=bucket, Key=f"{prefix}{v}/done")["Body"].read().strip()
             == str(rec["generation"]).encode()]
@@ -303,16 +309,24 @@ class _Job:
     # ---- a separation service ------------------------------------------
 
     def split(self) -> None:
-        """Start the next call, unless one runs; each is counted in the
-        record before it starts, so restarts can't retry forever."""
+        """Start the next call, unless one runs or one said it is done (its
+        tracks may not be listed yet); each is counted in the record before
+        it starts, so restarts can't retry forever."""
         rec = self.rec
         thread = _splitting.get(rec["job"])
         if thread is not None and thread.is_alive():
             return
-        if why := _split_failed.pop(rec["job"], None):
+        ok = _split_ok.pop(rec["job"], None)
+        if ok is not None and time.time() < ok + SPLIT_WAIT:
+            _split_ok[rec["job"]] = ok
+            return
+        why, final = _split_failed.pop(rec["job"], (None, False))
+        if ok is not None:
+            why = "the service said the tracks were up, but they never appeared"
+        if why:
             self.log(f"   the separation failed: {why}")
         tries = sum(t["generation"] == rec["generation"] for t in rec["splits"])
-        if tries >= SPLIT_TRIES:
+        if final or tries >= SPLIT_TRIES:
             self.fail(f"could not make the drumless track on {SEPARATOR}: "
                       f"{why or 'the site restarted during the last try'}")
             return
@@ -462,8 +476,10 @@ class _Job:
 
     def rent(self) -> None:
         rec, now = self.rec, time.time()
+        # a rental for the tracks alone uses none of the notation's tries
         tries = [a for a in rec["attempts"]
-                 if a["generation"] == rec["generation"] and a["create"] != "rejected"]
+                 if a["generation"] == rec["generation"] and a["create"] != "rejected"
+                 and a.get("notation", True) == rec["notation"]]
         if len(tries) >= TRIES:
             self.fail(f"{TRIES} cloud GPUs failed in a row")
             return
@@ -482,7 +498,8 @@ class _Job:
             return
         claim = uuid.uuid4().hex[:12]
         a = {"claim": claim, "label": f"{LABEL}{rec['job']}/{claim}",
-             "generation": rec["generation"], "try": n, "claimed": now,
+             "generation": rec["generation"], "try": n, "notation": rec["notation"],
+             "claimed": now,
              "deadline": now + ATTEMPT, "create": "claimed", "instance": None,
              **{k: offer[k] for k in ("machine_id", "host_id", "public_ipaddr")},
              "offer": offer["id"], "price": offer["hourly"]}
@@ -562,9 +579,10 @@ def _split(vdir: Path, job: str, source: str, puts: dict[str, str]) -> None:
     started = time.time()
     try:
         split.run(SEPARATOR, source, puts)
+        _split_ok[job] = time.time()
         ingest._log(vdir, f"   {SEPARATOR} made the tracks in {round(time.time() - started)} s")
     except Exception as e:  # noqa: BLE001 - the coordinator retries, then fails the job with it
-        _split_failed[job] = str(e) or repr(e)
+        _split_failed[job] = (str(e), isinstance(e, split.Unusable))
     wake()
 
 
