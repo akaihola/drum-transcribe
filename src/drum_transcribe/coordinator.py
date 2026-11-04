@@ -7,11 +7,16 @@ they never rent themselves. Each pass lists the account's instances and
 deletion guards once, then per job:
 
 1. starts fetching the recording, or records it as published;
-2. fetches the variants whose done marker names the current generation;
-3. settles every rental: finds a created instance by its label, guards it
+2. fetches the drums and drumless tracks once both are in the bucket, and
+   the variants whose done marker names the current generation;
+3. unless SEPARATOR is "vast", has a separation service make the tracks
+   (split.py), one call at a time, SPLIT_TRIES per generation;
+4. settles every rental: finds a created instance by its label, guards it
    with a Vast-side scheduled DELETE, destroys it once unwanted or
    overdue, and closes it once Vast no longer lists it;
-4. rents again if work is left, no rental is unsettled and the caps allow.
+5. rents again if a GPU has work left (the tracks with SEPARATOR "vast";
+   the notation, if asked for, after a service's tracks), no rental is
+   unsettled and the caps allow.
 
 A rental is claimed in the record before Vast is asked for it; a failed
 record write means no rental. A create whose outcome is unknown is never
@@ -25,6 +30,7 @@ before increasing scale or allowing overlapping deployments.
 
 from __future__ import annotations
 
+import os
 import random
 import re
 import threading
@@ -32,14 +38,15 @@ import time
 import uuid
 from pathlib import Path
 
-from . import gate, ingest, jobs, vast
+from . import gate, ingest, jobs, split, vast
 from .ingest import AUDIO_EXTS, marker
 
-IMAGE = "ghcr.io/akaihola/drum-transcribe-gpu:2026-10-06"
+IMAGE = "ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04"  # the stems-first worker
 LABEL = "drum-transcribe/"  # every rental is <LABEL><job>/<claim>; others aren't ours
-TRIES = 5                   # rentals per generation: 1-4 bid, the 5th at a fixed price
+TRIES = 5                   # rentals per generation
 DAILY = 30                  # rentals per UTC day, all songs together
-BID = 1.25                  # times the going rate: 1.15 got outbid before the start
+SEPARATOR = os.environ.get("SEPARATOR", "vast")  # vast | scaleway | modal | replicate
+SPLIT_TRIES = 3             # separation service calls per generation
 STARTUP = 15 * 60           # s from the claim until the instance must be running
 ATTEMPT = 30 * 60           # s from the claim until the worker's own deadline
 GUARD_DELAY = 60 * 60       # s after the deadline Vast's scheduled DELETE may take
@@ -48,7 +55,9 @@ TRANSFER_GB = 0.2           # recording down, results up, on hosts that bill ban
 # hours a rental can bill if its worker and this app both fail to end it
 # (+5 min: Vast's billing outlasts a delete)
 WORST_HOURS = (ATTEMPT + GUARD_DELAY + 300) / 3600
-QUERY = {"verified": {"eq": True}, "external": {"eq": False}, "rentable": {"eq": True},
+# the fixed (on-demand) price: 7 of 12 October bids were outbid while loading
+QUERY = {"type": "on-demand", "verified": {"eq": True}, "external": {"eq": False},
+         "rentable": {"eq": True},
          "rented": {"eq": False}, "gpu_name": {"eq": "RTX 3090"}, "num_gpus": {"eq": 1},
          "reliability": {"gt": 0.98}, "inet_down": {"gt": 500},
          # the base image's CUDA; 12.8 drivers hit error 804 on GeForce cards
@@ -67,12 +76,15 @@ _preparing: dict[str, threading.Thread] = {}  # job id -> thread fetching its re
 _prep_failed: dict[str, str] = {}     # job id -> why its recording couldn't be had
 _seen: dict[str, str] = {}            # results-bucket key -> etag already in output/
 _pushed: dict[str, float] = {}        # job id -> mtime of its log last saved
+_splitting: dict[str, threading.Thread] = {}  # job id -> thread calling the separation service
+_split_failed: dict[str, str] = {}    # job id -> why its last call failed
 # kept by the web app itself; never fetched back from the bucket
 LOCAL = {"created", "source-url.txt", "keep-raw-bars", "feedback.json"}
-# all a worker may upload, under <song>/<version>/: the shared files and
-# each variant's (the recording, the web app copies there itself)
-SHARED = ("beats_raw.json", "beats.json",
-          "stems/htdemucs/source/drums.ogg", "stems/htdemucs/source/no_drums.ogg")
+# all a worker may upload, under <song>/<version>/: the drums and drumless
+# tracks (also a separation service's), the beat grids and each variant's
+# files (the recording, the web app copies there itself)
+STEMS = ("stems/htdemucs/source/drums.ogg", "stems/htdemucs/source/no_drums.ogg")
+SHARED = ("beats_raw.json", "beats.json")
 RESULTS = ("onsets.json", "events.json", "audition.mid", "sonification.ogg",
            "score.musicxml", "score.mscz", "mscz-problems.txt", "done")
 
@@ -88,14 +100,17 @@ def wake() -> None:
 def _loop(root: Path) -> None:
     while True:
         WAKE.clear()
+        soon = False
         try:
-            reconcile(root)
+            soon = reconcile(root)
         except Exception as e:  # noqa: BLE001 - the next pass tries again
             print(f"coordinator: pass failed: {e!r}", flush=True)
-        WAKE.wait(60)
+        WAKE.wait(10 if soon else 60)
 
 
-def reconcile(root: Path) -> None:
+def reconcile(root: Path) -> bool:
+    """One pass; True while a rented GPU may upload the tracks any moment,
+    so that the next pass sees them within seconds."""
     p = _Pass(root, jobs.records())
     for rec, etag in p.recs:
         job = _Job(p, rec, etag)
@@ -108,6 +123,8 @@ def reconcile(root: Path) -> None:
         job.push_log()
     if p.vast_ok:
         p.sweep()
+    return any(rec["state"] == "open" and not rec["stems"] and jobs.unsettled(rec)
+               for rec, _ in p.recs)
 
 
 class _Pass:
@@ -182,11 +199,16 @@ class _Job:
             self.prepare()
         if self.rec["state"] == "open":
             self.collect()
+        if (self.rec["state"] == "open" and self.rec["source"] and not self.rec["stems"]
+                and SEPARATOR != "vast"):
+            self.split()
         if self.p.vast_ok:
             for a in self.rec["attempts"]:
                 if not a.get("closed"):
                     self.settle(a)
-            if self.rec["state"] == "open" and not jobs.unsettled(self.rec):
+            # still open with the tracks in: notation is left
+            if (self.rec["state"] == "open" and not jobs.unsettled(self.rec)
+                    and (SEPARATOR == "vast" or self.rec["stems"])):
                 self.rent()
 
     def push_log(self) -> None:
@@ -224,16 +246,19 @@ class _Job:
     # ---- results ------------------------------------------------------
 
     def collect(self) -> None:
-        """Fetch what the worker finished into output/: a variant once its
-        done marker names this generation, the shared files (recording,
-        beat grid, stems) with the first, the attempt logs as they come.
-        Audio becomes an empty stand-in the page fetches from the bucket."""
+        """Fetch what was finished into output/: the drums and drumless
+        tracks once both are up (each upload is whole or absent), a variant
+        once its done marker names this generation, the other shared files
+        (recording, beat grids) with the first, the attempt logs as they
+        come. Audio becomes an empty stand-in the page fetches from the
+        bucket. Finished: the tracks are in, and the notation if asked for."""
         rec = self.rec
         s3, bucket = gate.results_bucket()
         prefix = f"{rec['song']}/{rec['version']}/"
         objs = [o for page in s3.get_paginator("list_objects_v2").paginate(
             Bucket=bucket, Prefix=prefix) for o in page.get("Contents", [])]
         keys = {o["Key"] for o in objs}
+        stems = all(prefix + k in keys for k in STEMS)
         done = [v for v in rec["variants"] if f"{prefix}{v}/done" in keys and s3.get_object(
             Bucket=bucket, Key=f"{prefix}{v}/done")["Body"].read().strip()
             == str(rec["generation"]).encode()]
@@ -243,7 +268,8 @@ class _Job:
             top = rel.split("/", 1)[0]
             if (Path(rel).name in LOCAL or rel.endswith("/done") or _seen.get(o["Key"]) == o["ETag"]
                     or (top in rec["variants"] and top not in done)
-                    or (top not in rec["variants"] and top != "workers" and not done)):
+                    or (top == "stems" and not stems)
+                    or (top not in (*rec["variants"], "workers", "stems") and not done)):
                 continue
             path = (root / rel).resolve()
             if not path.is_relative_to(root):  # a rented host wrote this name
@@ -254,16 +280,59 @@ class _Job:
             elif not path.exists() or not path.stat().st_size:
                 path.touch()  # a new stand-in, or a newer version of one
             _seen[o["Key"]] = o["ETag"]
-        if done != rec["done"]:
-            new = [v for v in done if v not in rec["done"]]
-            rec["done"] = done
-            if set(done) >= set(rec["variants"]):
-                rec["state"], rec["status"] = "done", ""
-            self.save()
-            for v in new:
-                self.log(f"   {v} is ready")
-            if rec["state"] == "done":
-                self.log(marker("all pipelines finished"))
+        tracks = stems and not rec["stems"]
+        finished = (stems or rec["stems"]) and (
+            not rec["notation"] or set(done) >= set(rec["variants"]))
+        if done == rec["done"] and not tracks and not finished:
+            return
+        new = [v for v in done if v not in rec["done"]]
+        rec["done"] = done
+        if tracks:
+            rec["stems"] = time.time()
+        if finished:
+            rec["state"], rec["status"] = "done", ""
+        self.save()
+        if tracks:  # what the 2.5-minute goal is measured by
+            self.log(marker("drums and drumless track ready"))
+            self.log(f"   {round(rec['stems'] - rec['created'])} s after submitting")
+        for v in new:
+            self.log(f"   {v} is ready")
+        if finished:
+            self.log(marker("all pipelines finished"))
+
+    # ---- a separation service ------------------------------------------
+
+    def split(self) -> None:
+        """Start the next call, unless one runs; each is counted in the
+        record before it starts, so restarts can't retry forever."""
+        rec = self.rec
+        thread = _splitting.get(rec["job"])
+        if thread is not None and thread.is_alive():
+            return
+        if why := _split_failed.pop(rec["job"], None):
+            self.log(f"   the separation failed: {why}")
+        tries = sum(t["generation"] == rec["generation"] for t in rec["splits"])
+        if tries >= SPLIT_TRIES:
+            self.fail(f"could not make the drumless track on {SEPARATOR}: "
+                      f"{why or 'the site restarted during the last try'}")
+            return
+        rec["splits"].append({"generation": rec["generation"], "backend": SEPARATOR,
+                              "started": time.time()})
+        self.save()
+        self.log(marker(f"separating drums stem on {SEPARATOR} "
+                        f"(try {tries + 1} of {SPLIT_TRIES})"))
+        s3, bucket = gate.results_bucket()
+
+        def link(op: str, key: str) -> str:
+            return s3.generate_presigned_url(op, ExpiresIn=split.LIMIT + 600,
+                                             Params={"Bucket": bucket, "Key": key})
+
+        prefix = f"{rec['song']}/{rec['version']}/"
+        puts = {Path(k).stem: link("put_object", prefix + k) for k in STEMS}
+        thread = threading.Thread(target=_split, daemon=True, args=(
+            self.vdir, rec["job"], link("get_object", rec["source"]), puts))
+        _splitting[rec["job"]] = thread
+        thread.start()
 
     # ---- rentals ------------------------------------------------------
 
@@ -406,15 +475,14 @@ class _Job:
                         "at the first visit")
             return
         n = len(tries) + 1
-        offer = _offer(fixed=n == TRIES, recs=self.p.recs)
+        offer = _offer(self.p.recs)
         if offer is None:
             self.status("No cloud GPU within the price limit on offer just now; "
                         "looking again every minute")
             return
         claim = uuid.uuid4().hex[:12]
         a = {"claim": claim, "label": f"{LABEL}{rec['job']}/{claim}",
-             "generation": rec["generation"], "try": n,
-             "type": "fixed" if n == TRIES else "bid", "claimed": now,
+             "generation": rec["generation"], "try": n, "claimed": now,
              "deadline": now + ATTEMPT, "create": "claimed", "instance": None,
              **{k: offer[k] for k in ("machine_id", "host_id", "public_ipaddr")},
              "offer": offer["id"], "price": offer["hourly"]}
@@ -445,20 +513,22 @@ class _Job:
     def payload(self, a: dict, offer: dict) -> dict:
         rec = self.rec
         env = {"LINKS": self.links(a), "SONG": rec["song"], "VERSION": rec["version"],
-               "VARIANTS": " ".join(rec["variants"]), "GENERATION": str(rec["generation"]),
+               "VARIANTS": " ".join(rec["variants"]) if rec["notation"] else "",
+               "GENERATION": str(rec["generation"]),
                "RAW_BARS": "1" if rec["raw_bars"] else "0", "CLAIM": a["claim"],
                "DEADLINE": str(int(a["deadline"]))}
         return {"client_id": "me", "image": IMAGE, "disk": 40, "label": a["label"],
                 "env": env, "onstart": "bash /app/deploy/vast-worker.sh", "runtype": "ssh",
-                "price": offer.get("bid"), "cancel_unavail": True}
+                "price": None, "cancel_unavail": True}  # no bid: the fixed price
 
     def links(self, a: dict) -> str:
         """All the rented host may do in the bucket, as presigned links that
         expire soon after its deadline: fetch the recording (under whichever
-        audio ending it gets) and earlier results; upload this version's files
-        under the names in SHARED and RESULTS, and its own log. The host holds no key, so it
-        can touch nothing else. Published as one list, too long for the
-        instance's env; returns the link to that list."""
+        audio ending it gets) and earlier results; upload the tracks while
+        the version has none, the notation's files (SHARED, RESULTS) if
+        asked for, and its own log. The host holds no key, so it can touch
+        nothing else. Published as one list, too long for the instance's
+        env; returns the link to that list."""
         rec, (s3, bucket) = self.rec, gate.results_bucket()
         prefix = f"{rec['song']}/{rec['version']}/"
 
@@ -466,13 +536,14 @@ class _Job:
             return s3.generate_presigned_url(f"{method.lower()}_object", ExpiresIn=ATTEMPT + 600,
                                              Params={"Bucket": bucket, "Key": key})
 
-        each = [f"{v}/{f}" for v in rec["variants"] for f in RESULTS]
+        each = [f"{v}/{f}" for v in rec["variants"] for f in RESULTS] if rec["notation"] else []
         grants = ([("GET", f"source{e}", f"sources/{rec['job']}/source{e}")
                    for e in sorted(AUDIO_EXTS)]
                   + [("GET", p, prefix + p) for p in ("beats_raw.json", *(
                       p for p in each if p.endswith(("/onsets.json", "/done"))))]
-                  + [("PUT", p, prefix + p)
-                     for p in (*SHARED, *each, f"workers/{a['claim']}.log")])
+                  + [("PUT", p, prefix + p) for p in (
+                      *(() if rec["stems"] else STEMS), *(SHARED if each else ()), *each,
+                      f"workers/{a['claim']}.log")])
         key = f"sources/{rec['job']}/{a['claim']}.links"
         s3.put_object(Bucket=bucket, Key=key, Body="".join(
             f"{m} {p} {link(m, k)}\n" for m, p, k in grants).encode())
@@ -487,13 +558,22 @@ def _prepare(vdir: Path, rec: dict) -> None:
     wake()
 
 
-def _offer(fixed: bool, recs: list[tuple[dict, str]]) -> dict | None:
+def _split(vdir: Path, job: str, source: str, puts: dict[str, str]) -> None:
+    started = time.time()
+    try:
+        split.run(SEPARATOR, source, puts)
+        ingest._log(vdir, f"   {SEPARATOR} made the tracks in {round(time.time() - started)} s")
+    except Exception as e:  # noqa: BLE001 - the coordinator retries, then fails the job with it
+        _split_failed[job] = str(e) or repr(e)
+    wake()
+
+
+def _offer(recs: list[tuple[dict, str]]) -> dict | None:
     """A random one of the 5 cheapest suitable offers (cheapest-first kept
     re-renting one broken host) within the price limit, None if none is.
-    Bids at BID times the going rate; the fixed price can't be outbid.
     Vast bills the image pull no bandwidth (invoices 2026-10-01: $0 on
     every rental), so only our own transfers count."""
-    q: dict = dict(QUERY, type="on-demand" if fixed else "bid")
+    q: dict = dict(QUERY)
     machines, sites = _blocklist(recs)
     if machines:
         q["machine_id"] = {"notin": sorted(machines)}
@@ -501,11 +581,9 @@ def _offer(fixed: bool, recs: list[tuple[dict, str]]) -> dict | None:
         q["public_ipaddr"] = {"notin": sorted(sites)}
     fit = []
     for o in vast.offers(q):
-        bid = None if fixed else round(o["min_bid"] * BID, 4)
-        hourly = o["dph_total"] if fixed else o["dph_total"] - o["dph_base"] + bid
         network = TRANSFER_GB * ((o.get("inet_down_cost") or 0) + (o.get("inet_up_cost") or 0))
-        if hourly * WORST_HOURS + network <= MAX_HOURLY * WORST_HOURS:
-            fit.append(o | {"bid": bid, "hourly": hourly})
+        if o["dph_total"] * WORST_HOURS + network <= MAX_HOURLY * WORST_HOURS:
+            fit.append(o | {"hourly": o["dph_total"]})
     return random.choice(fit[:5]) if fit else None
 
 
