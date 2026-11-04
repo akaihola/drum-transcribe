@@ -55,8 +55,9 @@ as the other audio.
 Its progress follows the Demucs step; its file also changes the progress
 signature so it appears during a running job without reloading the page.
 
-`scan_output` also derives per-version: `error` (log tail contains
-"ERROR:"), `tracked` (beats.json exists), `progress` (same as
+`scan_output` also derives per-version: `error` (why it failed, "" if it
+didn't: a cloud job record's `status`, else the last `ERROR:` line in the
+log's tail), `tracked` (beats.json exists), `progress` (same as
 `/api/progress`), and `irregular`/`raw_bars` — whether `regularize()`
 would change the raw beat grid (then the meter switch above the score is
 enabled) and whether the `keep-raw-bars` flag file is set. Switching the
@@ -73,38 +74,51 @@ container; the laptop server stays unlimited. Design notes (all forced by
 the serverless platform: scale-to-zero kills memory, instances don't share
 it):
 
-- **Global cap, no per-IP state**: at most `THROTTLE_MAX` (3) anonymous
-  creations per `THROTTLE_HOURS` (24), counted from `created` marker files
-  in the version dirs. The timestamp is in the file *content* — mtimes lie
-  after every bucket re-sync. Markers are best-effort uploaded to the
-  bucket at creation so cold starts still see them, and so are
+- **Allowances, no per-IP state** (`gate.creator`): anonymous visitors
+  together get `THROTTLE_MAX` (3) new versions per `THROTTLE_HOURS` (24).
+  A password entry with an allowance (`salt:hex:N`) gets its own N per
+  window; one without (`salt:hex`, the owner's) has no limit. Creations
+  are counted from `created` marker files in the version dirs, holding
+  `<unix time> <who>`: `anon`, or the first 12 hex digits of the SHA-256
+  of the entry's salt (markers are public under `/files/`, so the salt
+  stays out of them). Markers written before personal allowances say
+  `auth` and count for nobody. The timestamp is in the file *content* —
+  mtimes lie after every bucket re-sync. Markers are best-effort uploaded
+  to the bucket at creation so cold starts still see them, and so are
   `source-url.txt`, `feedback.json` and the `keep-raw-bars` flag (removing
   the flag deletes its copy). `gate.keep` mirrors them through one queue,
-  so the newest save lands last. `auth` markers (created
-  with a valid cookie) don't consume the anonymous budget.
-- **Unlock**: past the cap the create form reveals a password field;
-  `/api/unlock` checks scrypt entries (`salt:hex` comma-separated in
-  `CREATE_PASSWORDS`, one per person — `drum-transcribe hash-password`
-  makes them) and answers with a `create_token` cookie
+  so the newest save lands last.
+- **Used up**: 429 `{throttled, renews, error}`. `renews` is the Unix time
+  the oldest counted marker leaves the window, so one more creation fits;
+  the browser shows it in the visitor's own time. `throttled` is true for
+  anonymous visitors: the create form reveals a password field and says
+  when the shared allowance renews. For a password holder it is false,
+  and an alert says when their own allowance renews.
+- **Unlock**: `/api/unlock` checks scrypt entries (comma-separated in
+  `CREATE_PASSWORDS`, one per person — `drum-transcribe hash-password
+  [--daily N]` makes them) and answers with a `create_token` cookie
   (HttpOnly/Secure/SameSite=Lax, 1 year).
 - **Edits need the cookie, not the budget** (`_may_edit`): feedback text
   lands in someone else's results and a meter switch costs a re-run, so
   anonymous visitors get 403 — the anonymous creation budget buys creation
   only. The page answers a 403 by prompting for the password and retrying
   (`postGated`), so a password holder can unlock from the score too, not
-  just from the create form.
+  just from the create form. Personal allowances limit creation only.
 - **Token**: stateless — `HMAC(TOKEN_SECRET, salt of the matched entry)`.
   Deleting a person's entry revokes their tokens; rotating `TOKEN_SECRET`
-  revokes all. Brute force is answered with passphrase entropy (~72 bits)
+  revokes all. Adding or changing an entry's `:N` keeps its cookies
+  working, because the salt stays the same. Brute force is answered with passphrase entropy (~72 bits)
   plus a 1 s delay on failure, not with lockout counters (which would be a
   DoS button and need durable state anyway).
 
 ## Fetching a new version (ingest.py)
 
-Daemon thread per new version: fetch (by the link's host name: yt-dlp for
-YouTube, gdown for Drive share links, urllib otherwise) → `source.<ext>` → run `python -m drum_transcribe.cli run` per variant
+Daemon thread per new version: fetch (by the link's host name: Dallapé or
+yt-dlp for YouTube, gdown for Drive share links, urllib otherwise) → `source.<ext>` → run `python -m drum_transcribe.cli run` per variant
 (adtof first for fast feedback), everything appended to
-`<version>/pipeline.log`. Failures land in the log as `ERROR: …`. A link-created
+`<version>/pipeline.log`. Failures land in the log as `ERROR: …`, and the
+version page shows the reason (`scan_output`'s `error`) with what the
+visitor can do: add the piece again as a new version, say as an upload. A link-created
 version also keeps its link in `source-url.txt` (uploaded to the bucket in
 the cloud, like `created`); `scan_output` reports a YouTube video id from it
 as `youtube`.
@@ -123,6 +137,29 @@ download is deleted whether this worked or not. Video uploads go the same
 way; audio uploads and yt-dlp's `.mp3` keep their own ending as
 `source.<ext>`.
 
+**YouTube through Dallapé.** YouTube answered the cloud site's own
+yt-dlp with "Sign in to confirm you're not a bot" (2026-10-14). Where
+`DALLAPE_URL` is set (the cloud image sets `https://dallape.vempai.men`),
+`_from_dallape` asks Dallapé, Antti's YouTube audio app (its
+`docs/audio-contract.md` → "HTTP contract"): `GET /api/formats?url=…`,
+then the highest-`abr` format whose codec is Opus or AAC by
+`GET /api/audio?url=…&format=…`, saved as `fetched.bin` and converted like
+any link's download (`source.ogg` or `source.m4a`, copied as it is). Each
+answer may take up to `DALLAPE_WAIT` (120 s): Dallapé's container sleeps
+when idle and needs up to a minute to wake. The requests say
+`User-Agent: drum-transcribe`: Cloudflare in front of Dallapé answers
+urllib's own User-Agent with 403 "error code: 1010" (2026-11-04). Only links whose host is
+YouTube's go there, by the same test as for yt-dlp. Every failure there —
+Dallapé's 502 when YouTube turns it away, a timeout, a download cut
+short — ends the fetch with "YouTube did not hand over this video's sound
+(…). Upload the song's audio file instead". Without `DALLAPE_URL` (the
+laptop) yt-dlp fetches as before; the cloud image has no yt-dlp.
+
+**Complete downloads only** (`_save`, for Dallapé and plain links): a body
+shorter than its Content-Length is refused — http.client ends such a body
+quietly — and so is a chunked body whose framing breaks off
+(`IncompleteRead`).
+
 `ingest.check_url` decides which links the fetchers may open at all —
 everything fetched is served back from `/files/…`, so a link is a read
 primitive:
@@ -138,6 +175,9 @@ primitive:
 - **Redirects**: the urlopen opener re-checks every hop (`_CheckedRedirect`),
   because a public link may bounce inwards. urllib's own redirect handler
   refuses `file://` hops before ours even runs.
+- **Drive without gdown** (the cloud image): refused with "Google Drive
+  links work only on the laptop site: download the file from Drive and
+  upload it here", before anything is created.
 
 `POST /api/create` calls it before creating anything, so a bad link is a 400
 with no project directory and no throttle marker spent. Not covered: DNS

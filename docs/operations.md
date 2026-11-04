@@ -122,26 +122,16 @@ viewed from anywhere without the laptop being on:
   Vast.ai instance and collects the results (see
   [gpu-workers.md](gpu-workers.md) and
   [gpu-resilience-handoff.md](gpu-resilience-handoff.md)).
-  Creation is throttled for anonymous visitors, and changing existing
-  results (feedback, meter switch, "Try again") needs the password
-  outright, via the secret env vars `CREATE_PASSWORDS`/`TOKEN_SECRET` (see
-  [webapp.md](webapp.md) → Throttling; `drum-transcribe hash-password`
-  makes entries). Their values live in the gitignored
-  `.secrets.throttle.env` at the repo root on atom; TOKEN_SECRET must stay
-  fixed there — changing it revokes every bypass cookie.
-  **`scw container container update secret-environment-variables.*`
-  REPLACES the container's whole secret map** — always pass all seven
-  secrets in one update, or startup crashes on the missing S3 keys
-  (learned 2026-09-21). The seven (2026-10-03): `S3_ACCESS_KEY`/
-  `S3_SECRET_KEY` (worker key, `.secrets.worker-s3.json`),
-  `JOBS_ACCESS_KEY`/`JOBS_SECRET_KEY` (the web app's own key for the
-  job-record bucket, `.secrets.jobs-s3.json`), `VAST_API_KEY`
-  (`~/.config/vastai/vast_api_key`), `CREATE_PASSWORDS`, `TOKEN_SECRET`.
-  `deploy/container-start.sh` writes the worker key into
-  `.secrets.worker-s3.json` for the bucket code; the rest is read from
-  the environment. Uploads, direct-download URLs and YouTube links work
-  there (yt-dlp and ffmpeg are in the image); Google Drive links don't
-  (no gdown). Links must point
+  New songs are limited and changing existing results (feedback, meter
+  switch, "Try again", deleting) needs a password, via the secret env vars
+  `CREATE_PASSWORDS`/`TOKEN_SECRET` (see [webapp.md](webapp.md) →
+  Throttling, and Passwords below). Uploads, direct-download links and
+  YouTube links work there. YouTube's sound comes through Dallapé
+  (`DALLAPE_URL`, set in `deploy/Dockerfile`; [webapp.md](webapp.md) →
+  Fetching a new version), because YouTube refused the container's own
+  requests as a bot's (2026-10-14); the image has no yt-dlp. Google Drive
+  links are refused at once with advice to upload the file (no gdown in
+  the image). Links must point
   to public http(s) addresses — on this deployment `check_url` resolves
   the host and refuses private ones ([webapp.md](webapp.md) → Fetching a new
   version), so a visitor can't read the container's own network back out of
@@ -160,6 +150,54 @@ viewed from anywhere without the laptop being on:
   the machine's own worker deletes it (at its deadline) until the next
   visit; a machine stuck loading the image never starts its worker and
   bills storage (~1 ¢/h) until someone visits.
+- Passwords: anonymous visitors together get `THROTTLE_MAX` (default 3)
+  new songs per `THROTTLE_HOURS` (default 24; both optional plain env
+  vars). Each invited person gets their own password, with their own
+  allowance per the same window; Antti's own entry has none. Entries are
+  comma-separated in `CREATE_PASSWORDS`: `salt:scrypt-hex` (no limit) or
+  `salt:scrypt-hex:N` (N new songs per window).
+  `uv run drum-transcribe hash-password --daily 5` makes a passphrase and
+  its entry; without `--daily` the entry has no limit. Adding or changing
+  an entry's `:N` keeps that person's browsers unlocked (the cookie
+  depends on the salt only); deleting the entry locks them out. The values
+  live in the gitignored `.secrets.throttle.env` at the repo root on atom
+  (a shell file, so a `#` comment line can say whose entry starts with
+  which salt); TOKEN_SECRET must stay fixed there — changing it revokes
+  every bypass cookie.
+- Secrets: **`scw container container update secret-environment-variables.*`
+  REPLACES the container's whole secret map** — always pass all seven
+  secrets in one update, or startup crashes on the missing S3 keys
+  (learned 2026-09-21). The seven (2026-10-03): `S3_ACCESS_KEY`/
+  `S3_SECRET_KEY` (worker key, `.secrets.worker-s3.json`),
+  `JOBS_ACCESS_KEY`/`JOBS_SECRET_KEY` (the web app's own key for the
+  job-record bucket, `.secrets.jobs-s3.json`), `VAST_API_KEY`
+  (`~/.config/vastai/vast_api_key`), `CREATE_PASSWORDS`, `TOKEN_SECRET`.
+  A new secret joins the same command as an eighth pair.
+  `deploy/container-start.sh` writes the worker key into
+  `.secrets.worker-s3.json` for the bucket code; the rest is read from
+  the environment. The update, from the repo root on atom, all read from
+  their files:
+  ```bash
+  set -a; . ./.secrets.throttle.env; set +a
+  C=9a37c1c8-6bf7-4a65-bee0-44db504fd1d3
+  , scw container container update "$C" region=fr-par --profile drum-transcribe \
+    secret-environment-variables.0.key=S3_ACCESS_KEY \
+    secret-environment-variables.0.value="$(, jq -r .access_key .secrets.worker-s3.json)" \
+    secret-environment-variables.1.key=S3_SECRET_KEY \
+    secret-environment-variables.1.value="$(, jq -r .secret_key .secrets.worker-s3.json)" \
+    secret-environment-variables.2.key=JOBS_ACCESS_KEY \
+    secret-environment-variables.2.value="$(, jq -r .access_key .secrets.jobs-s3.json)" \
+    secret-environment-variables.3.key=JOBS_SECRET_KEY \
+    secret-environment-variables.3.value="$(, jq -r .secret_key .secrets.jobs-s3.json)" \
+    secret-environment-variables.4.key=VAST_API_KEY \
+    secret-environment-variables.4.value="$(cat ~/.config/vastai/vast_api_key)" \
+    secret-environment-variables.5.key=CREATE_PASSWORDS \
+    secret-environment-variables.5.value="$CREATE_PASSWORDS" \
+    secret-environment-variables.6.key=TOKEN_SECRET \
+    secret-environment-variables.6.value="$TOKEN_SECRET" \
+    > /dev/null && echo "secrets updated"
+  ```
+  Then redeploy the container (the last command under "How it's built").
 - Data: at every container start, `deploy/sync_bucket.py` downloads the
   bucket into `/app/output` before the server starts, except audio files
   (MP3/FLAC/Opus, ~95 % of the bytes): those become empty stand-ins, and the server

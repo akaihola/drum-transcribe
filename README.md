@@ -70,7 +70,9 @@ it works even when the laptop is off. There you can listen and review
 everything, and also add new pieces or versions — as an upload, a YouTube
 link or a direct audio link (Google Drive links only work on the laptop,
 and so do links to your own machines at home — the cloud site fetches only
-links that anyone on the internet could open). New pieces there are
+links that anyone on the internet could open). YouTube turns away the
+cloud site's own requests, so there the sound of a YouTube link comes
+through [Dallapé](https://dallape.vempai.men), Antti's YouTube audio app. New pieces there are
 processed on a rented cloud graphics card ("process on a rented cloud
 GPU", ticked by default). Files uploaded to the cloud site can be at most
 100 MB.
@@ -91,10 +93,26 @@ working keeps billing for its disk (about a cent an hour) until someone
 next opens the site.
 
 Because the cloud site is open to the whole internet, anyone may listen and
-read there, but it only accepts a few new pieces per day from unknown
-visitors, and *changing* anything — writing feedback, switching the meter,
-deleting a version — needs a password. If it asks for one, ask Antti — after typing it once, that
-browser is remembered and never asks again. The laptop site never asks.
+read there, but new pieces are limited:
+
+- **Visitors without a password** together get 3 new pieces a day. When
+  those are used, the form says when the next one can be added, and asks
+  for a password.
+- **Invited people** each get their own password from Antti, with their
+  own number of new pieces per 24 hours (for example 5). When theirs are
+  used, the site says so and when they can add the next one. Antti's own
+  password has no limit.
+
+*Changing* anything — writing feedback, switching the meter, **Try
+again**, deleting a version — needs a password too. After typing it once,
+that browser is remembered and never asks again. The laptop site never
+asks. To invite someone, Antti makes them a password on the laptop
+(`uv run drum-transcribe hash-password --daily 5`) and adds it to the
+cloud site ([operations.md](docs/operations.md), "Passwords").
+
+If a piece can't be processed, its page says why and what to do. For
+example, if YouTube refuses a video, upload the song's audio file as a
+new version instead, on the "+ add a version" tab.
 
 **Main page**: your projects, plus a form to transcribe a new piece — upload
 a sound or video file, or paste a public link (YouTube, a Google Drive share
