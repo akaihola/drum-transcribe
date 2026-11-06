@@ -233,7 +233,9 @@ without drums:
 - **The bar ruler** at the top shows the song's bar numbers. Tap or drag
   it to move; the playhead lands on a bar line. Below it: the bar and
   beat you are at, and the time.
-- **Drums** brings the drums back in, from off (the start) to full.
+- **Drums** brings the drums back in: from off (left end) to the original
+  mix (middle), and on to the drums alone (right end), the rest of the
+  music fading out.
 - **Speed** slows the song down or speeds it up in 5 % steps, from 50 %
   to 125 %, without changing its pitch.
 - **Loop** repeats the 4 bars around the playhead (tap it while the part

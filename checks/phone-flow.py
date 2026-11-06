@@ -192,7 +192,13 @@ def player(browser):
     hz, on = heard(page)
     assert abs(hz - 440) < 5 and on > 10 * off, (hz, off, on)
     assert state(page)["anchorOff"] < 0.06, state(page)
+    assert page.text_content(".pp label output") == "original"
     print(f"ok  at 85 % the tone stays at {hz:.0f} Hz (pitch kept); the slider brings the drums in")
+    page.fill(".pp input[type=range]", "2")  # on past the original: the drums alone
+    alone, _ = heard(page)
+    assert abs(alone - 2000) < 30 and page.text_content(".pp label output") == "drums only", alone
+    page.fill(".pp input[type=range]", "1")
+    print("ok  the slider's far end plays the drums alone")
 
     page.click('[data-act="toggle"]')  # pause
     page.click('[data-act="countIn"]')

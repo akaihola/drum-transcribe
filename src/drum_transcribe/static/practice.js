@@ -27,7 +27,7 @@ const HTML = `<audio crossorigin="anonymous" preload="metadata"></audio>
 <div class="pp-ruler" aria-label="Position: tap or drag; drag the loop's edges to change it">
   <div class="pp-nums"></div><div class="pp-band" hidden></div><div class="pp-head"></div></div>
 <p class="pp-where"><span></span><span></span></p>
-<label class="pp-row"><b>Drums</b><input type="range" min="0" max="1" step="0.05" value="0"><output></output></label>
+<label class="pp-row"><b>Drums</b><input type="range" min="0" max="2" step="0.05" value="0"><output></output></label>
 <div class="pp-row"><b>Speed</b><button type="button" data-act="slower" aria-label="Slower">−</button>
   <output></output><button type="button" data-act="faster" aria-label="Faster">+</button></div>
 <div class="pp-toggles"><button type="button" data-act="loop" aria-pressed="false">Loop<small></small></button>
@@ -154,12 +154,15 @@ export class Practice {
     await this.ctx.resume();
   }
 
-  level(at) {  // the music's gains: silent through a count-in, else the mix
+  // The music's gains: silent through a count-in, else the mix. The drums
+  // slider runs 0-2: up to 1 the drums come in (1 is the original), past 1
+  // the drumless track fades out, leaving the drums alone at 2.
+  level(at) {
     if (!this.gains) return;
-    const off = this.countTo != null && at === undefined;
+    const off = this.countTo != null && at === undefined, d = this.s.drums;
     this.gains.forEach((g, i) => {
       g.gain.cancelScheduledValues(0);
-      g.gain.setValueAtTime(off ? 0 : i ? this.s.drums : 1, at ?? this.ctx.currentTime);
+      g.gain.setValueAtTime(off ? 0 : Math.min(1, i ? d : 2 - d), at ?? this.ctx.currentTime);
     });
   }
 
@@ -402,7 +405,9 @@ export class Practice {
     const drums = el.querySelector("input"), out = el.querySelector("label output");
     drums.disabled = !this.drums.src;
     drums.value = s.drums;
-    out.textContent = !this.drums.src ? "not yet" : s.drums ? `${Math.round(s.drums * 100)} %` : "off";
+    const mix = Math.round(s.drums * 100);
+    out.textContent = !this.drums.src ? "not yet" : !mix ? "off" : mix < 100 ? `${mix} %`
+      : mix === 100 ? "original" : mix < 200 ? `music ${200 - mix} %` : "drums only";
     el.querySelector(".pp-row:not(label) output").textContent = `${Math.round(s.speed * 100)} %`;
     for (const k of ["loop", "click", "countIn"]) {
       const b = el.querySelector(`[data-act="${k}"]`);

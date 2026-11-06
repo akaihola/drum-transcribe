@@ -83,7 +83,7 @@ html.mobile.madd :is(.mtabs, .mplay) { display: none; }
 .pp-row { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 17px; }
 .pp-row > b { width: 4em; font-weight: 500; }
 .pp-row input { flex: 1; height: 44px; margin: 0; accent-color: var(--teal); }
-.pp-row output { min-width: 3.6em; text-align: right; color: var(--ink-quiet); font-variant-numeric: tabular-nums; }
+.pp-row output { width: 5.6em; text-align: right; color: var(--ink-quiet); font-variant-numeric: tabular-nums; }
 .pp-row button { width: 52px; height: 52px; padding: 0; border: 1.5px solid var(--hairline); border-radius: 50%;
   background: var(--card); font: 500 26px/1 var(--sans); color: var(--ink); cursor: pointer; }
 .pp-row button + output { flex: 1; min-width: 0; text-align: center; font-size: 22px; color: var(--ink); }
