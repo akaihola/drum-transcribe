@@ -9,9 +9,10 @@ encodes a track with one ffmpeg that runs for the whole song, so its pieces
 are byte ranges of one continuous file: a player appends them in order and
 the decoder never sees a join.
 
-    ./py service.py demucs SONG OUT    # Demucs in pieces, timed; pieces in OUT
-    ./py service.py check SONG         # the same sound as Demucs' own loop?
-    ./py service.py tones OUT          # the browser trial's test tracks
+    py service.py demucs SONG OUT    # Demucs in pieces, timed; pieces in OUT
+    py service.py check SONG         # the same sound as Demucs' own loop?
+    py service.py tones OUT          # the browser trial's test tracks (numpy, ffmpeg)
+(py: Python with the separation service's packages; the doc's details.)
 """
 
 import itertools

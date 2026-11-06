@@ -4,7 +4,7 @@ and skips at the joins of pieces, the pitch at 85 %, how far the drums
 sit from the drumless track, and what is heard when the player switches
 between the drumless track and the original.
 
-    ./py service.py tones TONES
+    uv run --no-project --with numpy python service.py tones TONES
     . ./webkit-env.sh                   # WebKit only, outside the sandbox
     uv run --no-project --with numpy --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" \
       python measure.py TONES chromium webkit
