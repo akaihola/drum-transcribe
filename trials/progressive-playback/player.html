@@ -1,0 +1,225 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Progressive playback trial</title>
+<button id="go" style="font-size:2em;padding:.5em 2em">start</button>
+<pre id="said"></pre>
+<script type="module">
+// Trial for task 33 (docs/progressive-playback-trial.md), driven by
+// measure.py: a drumless and a drums track that grow piece by piece while
+// they play, each <audio> into a Web Audio gain as in practice.js, and what
+// reaches the speakers recorded (channel 0 the music, 1 the drums).
+// ?fmt= webm | mp4opus | mp4aac (Media Source Extensions), files (short
+// Ogg files back to back), whole (the finished files, as the player has now).
+// ?phone: one tap plays each Media Source format for 25 s, out loud, and
+// sends what was heard to the trial server (measure.py TONES serve PORT).
+const q = new URLSearchParams(location.search);
+let fmt = q.get("fmt");
+const M = await (await fetch("manifest.json")).json();
+const log = [], t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
+const note = what => log.push([+now().toFixed(3), what]);
+const sleep = s => new Promise(r => setTimeout(r, s * 1000));
+const until = async ok => { while (!ok()) await sleep(0.01); };
+const nnn = i => String(i).padStart(3, "0");
+let ctx, merge;
+
+const blessed = [];  // a phone plays only elements first played during a tap
+function audio(src) {
+  const a = blessed.pop() || new Audio();
+  a.crossOrigin = "anonymous";
+  a.preservesPitch = true;
+  a.disableRemotePlayback = true;  // an iPhone's ManagedMediaSource needs it
+  a.preload = "auto";
+  if (src) a.src = src;
+  for (const e of ["waiting", "error"]) a.addEventListener(e, () => note(`${e} at ${a.currentTime.toFixed(2)}`));
+  return a;
+}
+
+function out(track, channel) {  // its gain, heard and recorded
+  const g = ctx.createGain();
+  for (const a of track.els) ctx.createMediaElementSource(a).connect(g);
+  g.connect(merge, 0, channel);
+  g.connect(ctx.destination);
+  return g;
+}
+
+async function mse(name) {  // one element; the pieces appended in order
+  const MS = window.ManagedMediaSource || window.MediaSource, ms = new MS(), a = audio();
+  a.src = URL.createObjectURL(ms);
+  await new Promise(r => ms.addEventListener("sourceopen", r, { once: true }));
+  const sb = ms.addSourceBuffer(M.types[fmt]);
+  let queue = Promise.resolve();
+  return {
+    els: [a], sb,
+    add: i => queue = queue.then(async () => {
+      const b = await (await fetch(`${fmt}/${name}.${nnn(i)}`)).arrayBuffer();
+      await new Promise((ok, no) => { sb.onupdateend = ok; sb.onerror = no; sb.appendBuffer(b); });
+      if (name === "no_drums") note(`made ${sb.buffered.end(0).toFixed(3)}`);
+    }),
+    made: () => sb.buffered.length ? sb.buffered.end(sb.buffered.length - 1) : 0,
+    get time() { return a.currentTime; }, set time(t) { a.currentTime = t; },
+    play: r => { a.playbackRate = r; return a.play(); }, pause: () => a.pause(),
+  };
+}
+
+function files(name, lead) {  // two elements take turns, piece by piece
+  const els = [audio(), audio()], url = k => `files/${name}.${nnn(k)}.ogg`;
+  let cur = 0, i = 0, have = 0, rate = 1;
+  const next = () => {  // the other element, loaded, starts the next piece
+    if (i + 1 >= have) return note(`${name}: piece ${i + 1} not there`);
+    i++;
+    cur ^= 1;
+    els[cur].playbackRate = rate;
+    els[cur].play();
+    if (have > i + 1) els[cur ^ 1].src = url(i + 1);
+  };
+  els.forEach((a, n) => { a.onended = () => n === cur && next(); });
+  if (lead) setInterval(() => {  // or a little before it ends, if its length says so
+    const a = els[cur];
+    if (!a.paused && a.duration - a.currentTime < lead * rate) next();
+  }, 2);
+  return {
+    els,
+    add: k => {
+      have = k + 1;
+      if (k === 0) els[0].src = url(0);
+      if (k === i + 1) els[cur ^ 1].src = url(k);
+      if (name === "no_drums") note(`made ${(have * M.piece).toFixed(3)}`);
+    },
+    made: () => have * M.piece,
+    play: r => { rate = r; els[cur].playbackRate = r; return els[cur].play(); },
+  };
+}
+
+function whole(name) {
+  const a = audio(`whole/${name}.ogg`);
+  return { els: [a], add: () => {}, made: () => a.duration || 0,
+           get time() { return a.currentTime; }, set time(t) { a.currentTime = t; },
+           play: r => { a.playbackRate = r; return a.play(); }, pause: () => a.pause() };
+}
+
+async function record(secs) {  // what the gains send, channel by channel
+  const sp = ctx.createScriptProcessor(4096, 2, 2), chunks = [[], []];
+  merge.connect(sp);
+  sp.connect(ctx.destination);
+  sp.onaudioprocess = e => [0, 1].forEach(c => chunks[c].push(new Float32Array(e.inputBuffer.getChannelData(c))));
+  await sleep(secs);
+  merge.disconnect(sp);
+  sp.disconnect();
+  return chunks.map(cs => {
+    const all = new Float32Array(cs.reduce((n, c) => n + c.length, 0));
+    cs.reduce((o, c) => (all.set(c, o), o + c.length), 0);
+    const b = new Uint8Array(all.buffer);
+    let s = "";
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return btoa(s);
+  });
+}
+
+// pieces arrive as the service would make them: `feed` times faster than
+// the music plays, `count` of them
+function arrive(tracks, feed, count = M.count) {
+  for (let i = 0; i < count; i++)
+    setTimeout(() => { tracks.forEach(t => t.add(i)); note(`piece ${i} arrives`); }, (i + 1) * M.piece / feed * 1000);
+}
+
+const make = name => fmt === "whole" ? whole(name) : fmt === "files" ? files(name, +q.get("lead") || 0) : mse(name);
+
+// The drumless and drums tracks grow while they play from 0:00.
+async function grow({ speed, feed, secs }) {
+  const D = await make("no_drums"), R = await make("drums");
+  out(D, 0);
+  out(R, 1);
+  arrive([D, R], feed);
+  await until(() => D.made() > 1 && R.made() > 1);
+  note(`first piece in: ${D.made().toFixed(2)} s made`);
+  await Promise.all([D.play(speed), R.play(speed)]);
+  const data = await record(secs);
+  [D, R].forEach(t => t.els.forEach(a => a.pause()));
+  return { data, log, ranges: D.sb?.buffered.length, made: D.made() };
+}
+
+// The candidate design: the original plays all along and is heard where
+// the drumless track isn't made yet; the drumless and drums follow it.
+// A jump past the made part, the made part overtaking the playhead, the
+// playhead reaching its end.
+async function swap({ speed, feed, count, jumpAt, jumpTo, secs }) {
+  const O = whole("source"), D = await make("no_drums"), R = await make("drums");
+  const gO = out(O, 0), gD = out(D, 0), gR = out(R, 1);
+  let on = false, since = 0, lag = 0.05;  // s the drumless track starts behind a seek
+  const hear = drumless => {
+    const at = ctx.currentTime;
+    gO.gain.setValueAtTime(drumless ? 0 : 1, at);
+    gD.gain.setValueAtTime(drumless ? 1 : 0, at);
+    gR.gain.setValueAtTime(drumless ? 1 : 0, at);
+    on = drumless;
+    note(`${drumless ? "drumless" : "original"} at ${O.time.toFixed(2)}, drumless ${D.time.toFixed(3)}`);
+  };
+  hear(false);
+  arrive([D, R], feed, count);
+  await until(() => D.made() > 1 && R.made() > 1);
+  await Promise.all([O.play(speed), D.play(speed), R.play(speed)]);
+  const tick = setInterval(() => {
+    const t = O.time, made = Math.min(D.made(), R.made()), off = Math.abs(D.time - t);
+    if (on && t > made - 0.3 * speed) {  // the made part ends here
+      hear(false);
+      D.pause();
+      R.pause();
+    } else if (on && off > 0.1 && performance.now() - since > 1500) {
+      D.time = R.time = t;  // a stall: catch up, as the drums do in practice.js
+      since = performance.now();
+    } else if (!on && made - t > 2) {  // made well past the playhead: back to it
+      if (off < 0.04 && Math.abs(R.time - t) < 0.04 && !D.els[0].paused) hear(true);
+      else if (D.els[0].paused || performance.now() - since > 1500) {  // seek, then wait for it
+        if (!D.els[0].paused) lag += t - D.time;  // it came out this far behind
+        D.time = R.time = t + lag;
+        D.play(speed);
+        R.play(speed);
+        since = performance.now();
+      }
+    }
+  }, 25);
+  setTimeout(() => { O.time = jumpTo; note(`jump to ${jumpTo}`); }, jumpAt * 1000);
+  const data = await record(secs);
+  clearInterval(tick);
+  return { data, log };
+}
+
+async function probe() {  // what each engine says it can do
+  const types = Object.values(M.types).concat('audio/ogg; codecs="opus"');
+  const ask = MS => MS ? Object.fromEntries(types.map(t => [t, MS.isTypeSupported(t)])) : null;
+  return { MediaSource: ask(window.MediaSource), ManagedMediaSource: ask(window.ManagedMediaSource),
+           ua: navigator.userAgent };
+}
+
+window.trial = { grow, swap, probe };
+document.getElementById("go").onclick = () => {  // a tap: the sound may start
+  ctx = new AudioContext();
+  merge = ctx.createChannelMerger(2);
+  ctx.resume();
+  window.ready = ctx.sampleRate;
+  if (!q.has("phone")) return;
+  for (let i = 0; i < 6; i++) {
+    const a = new Audio();
+    a.play().catch(() => {});
+    a.pause();
+    blessed.push(a);
+  }
+  phone();
+};
+
+async function phone() {
+  const said = document.getElementById("said"), say = s => { said.textContent += s + "\n"; };
+  const what = await probe();
+  say(JSON.stringify(what, null, 1));
+  for (fmt of ["mp4aac", "mp4opus", "webm"]) {
+    say(`${fmt}: playing for 25 s at 85 %…`);
+    try {
+      const r = await grow({ speed: 0.85, feed: 1.2, secs: 25 });
+      await fetch("heard", { method: "POST", body: JSON.stringify({ fmt, probe: what, rate: ctx.sampleRate, ...r }) });
+      say(`${fmt}: sent`);
+    } catch (e) { say(`${fmt}: ${e}`); }
+    log.length = 0;
+  }
+  say("all done: thank you");
+}
+</script>
