@@ -5,6 +5,13 @@ description: Deploy or troubleshoot the drum-transcribe cloud app from atom.
 
 # Drum-transcribe deployment
 
-Read [cloud operations](../../../docs/operations.md) and [GPU workers](../../../docs/gpu-workers.md) before deploying. Work on atom under the current SSH instructions.
+Read [cloud operations](../../../docs/operations.md) and [GPU workers](../../../docs/gpu-workers.md) before deploying. Work on atom under the current SSH instructions: a tmux pane on agent@tinni running `ssh -tt akaihola@atom`, where Antti presses Enter and types the password.
 
-On 2026-11-06, atom's Scaleway CLI 2.60.0 `container container update --help` reported `secret-environment-variables.{key}`. Its parser rejected the documented `.0.key` syntax before making the update. Keyed secret updates have not yet been tested on the live container; check the installed CLI's help and verify the result without exposing values.
+Verified on 2026-11-06, atom's Scaleway CLI 2.60.0:
+
+- `container container update` takes `secret-environment-variables.KEY=value` (its help says `secret-environment-variables.{key}`); the `.0.key`/`.0.value` form is rejected before any change. The keyed form set all thirteen secrets on the live web container. Check the names, never the values, with `-o json | jq '.secret_environment_variables | keys'` (an object of name → hash).
+- A secret update redeploys the container by itself, picking up the web image already pushed under its tag. A `redeploy` sent right after it is refused with "transient state error … updating"; wait for `ready` instead.
+- `container create` wants `memory-limit-bytes` with a unit (`12GB`); a byte count is refused.
+- atom's `main` had diverged from tinni's (atom-only commits since 95037a2), so the deployment was built in a detached worktree, `~/prg/drum-transcribe-deploy-93fa03b`, fetched with `git fetch agent@tinni:prg/drum-transcribe main` (atom reaches tinni over SSH).
+- `git log` in the pane opens a pager; export `PAGER=cat GIT_PAGER=cat` in pasted scripts.
+- `podman login ghcr.io -u akaihola` needs a classic GitHub token with `write:packages`; a wrong token gives "403 Forbidden".

@@ -188,10 +188,12 @@ viewed from anywhere without the laptop being on:
   `REPLICATE_API_TOKEN`, `REPLICATE_VERSION`). Two of those aren't secret,
   but plain env vars have a map of their own that an update would replace
   just the same. A new secret joins the same command as a fourteenth pair.
-  The block below uses `secret-environment-variables.KEY=value`. On
-  2026-11-06, atom's scaleway-cli 2.60.0 rejected `.N.key`/`.N.value`
-  and its help listed the keyed form. The keyed update is not yet tested;
-  check `, scw container container update --help` for your version.
+  The block below uses `secret-environment-variables.KEY=value`: atom's
+  scaleway-cli 2.60.0 rejected `.N.key`/`.N.value`, and this block set
+  all thirteen on 2026-11-06 (check `, scw container container update
+  --help` on another version). The update redeploys the container by
+  itself, so push a new web image *before* it; a `redeploy` right after
+  it is refused with "transient state error … updating" (2026-11-06).
   `deploy/container-start.sh` writes the worker key into
   `.secrets.worker-s3.json` for the bucket code; the rest is read from
   the environment. The update, from the repo root on atom, all read from
@@ -214,8 +216,13 @@ viewed from anywhere without the laptop being on:
     secret-environment-variables.REPLICATE_VERSION="$REPLICATE_VERSION" \
     secret-environment-variables.SEPARATOR_HEADERS="$SEPARATOR_HEADERS" \
     > /dev/null && echo "secrets updated"
+  , scw container container get "$C" region=fr-par --profile drum-transcribe -o json \
+    | , jq -r '.status, (.secret_environment_variables | keys | "\(length) secrets: \(join(" "))")'
   ```
-  Then redeploy the container (the last command under "How it's built").
+  The last command shows the names only (the values stay hidden): all
+  thirteen, and `updating` until the redeploy it started is `ready`. Only
+  when no secret changed does a new web image need the last command under
+  "How it's built".
 - Data: at every container start, `deploy/sync_bucket.py` downloads the
   bucket into `/app/output` before the server starts, except audio files
   (MP3/FLAC/Opus, ~95 % of the bytes): those become empty stand-ins, and the server
@@ -329,10 +336,12 @@ before it reaches the container, so strangers can't keep an instance
 running. That token is the secret key of an IAM API key whose policy
 grants `ContainersPrivateAccess` on the project (Scaleway's per-container
 JWT tokens are deprecated, their creation ends during 2026). Such a key
-may call every private container of the project. The argument names are
-scaleway-cli 2.62's; check `, scw container container create --help`
-for the installed version before creating the service.
-Creating the IAM application and policy needs a key allowed to manage IAM.
+may call every private container of the project. The block below made
+the service with atom's scaleway-cli 2.60.0 on 2026-11-06, which wants
+the memory size with a unit (`12GB`; a byte count is refused); check
+`, scw container container create --help` on another version. Creating
+the IAM application and policy needs a key allowed to manage IAM (the
+`drum-transcribe` profile's key was, on 2026-11-06).
 
 ```bash
 set -a; . ./.secrets.separator.env; set +a
@@ -346,25 +355,35 @@ NS=$(, scw container namespace list name=drum-transcribe "${P[@]}" -o json | , j
 PROJECT=$(, scw container namespace get "$NS" "${P[@]}" -o json | , jq -r .project_id)
 , scw container container create namespace-id="$NS" name=separator "${P[@]}" \
   image=rg.fr-par.scw.cloud/drum-transcribe/separator:latest privacy=private \
-  mvcpu-limit=6000 memory-limit-bytes=12000000000 min-scale=0 max-scale=3 \
+  mvcpu-limit=6000 memory-limit-bytes=12GB min-scale=0 max-scale=3 \
   scaling-option.concurrent-requests-threshold=1 timeout=900s port=8080 \
   secret-environment-variables.SEPARATOR_TOKEN="$SEPARATOR_TOKEN" \
-  -o json | , jq -r '"id " + .id + "\nSEPARATOR_URL=" + ((.public_endpoint // ("https://" + .domain_name)) | rtrimstr("/")) + "/"'
+  -o json | , jq -r '"separator container " + .id + " " + .status'
 # the web app's way in: an IAM application with only ContainersPrivateAccess
 APP=$(, scw iam application create name=drum-transcribe-separator-caller --profile drum-transcribe -o json | , jq -r .id)
 , scw iam policy create name=drum-transcribe-separator-caller application-id="$APP" --profile drum-transcribe \
   rules.0.permission-set-names.0=ContainersPrivateAccess rules.0.project-ids.0="$PROJECT"
 KEY=$(, scw iam api-key create application-id="$APP" description="the web app calls the separator" \
   --profile drum-transcribe -o json | , jq -r .secret_key)
-echo "SEPARATOR_HEADERS='{\"X-Auth-Token\": \"$KEY\"}'"
+# into the settings file, without showing the key on the screen
+URL=$(, scw container container list name=separator namespace-id="$NS" "${P[@]}" -o json \
+  | , jq -r '.[0] | if (.public_endpoint // "") != "" then .public_endpoint else "https://" + .domain_name end | rtrimstr("/")')/
+sed -i -e 's|^SEPARATOR=.*|SEPARATOR=scaleway|' -e "s|^SEPARATOR_URL=.*|SEPARATOR_URL=$URL|" \
+  -e "s|^SEPARATOR_HEADERS=.*|SEPARATOR_HEADERS='{\"X-Auth-Token\": \"$KEY\"}'|" .secrets.separator.env
+grep -E '^SEPARATOR(_URL)?=' .secrets.separator.env
 ```
 
-Put the printed `SEPARATOR_URL` and `SEPARATOR_HEADERS` lines and
-`SEPARATOR=scaleway` into `.secrets.separator.env` (replacing the
-template's lines), and note the container id here. If the container's
+Made on 2026-11-06: container `separator`
+13a1ffe4-e158-4c1d-9e38-39b9441e389a at
+https://NAMESPACE-separator.functions.fnc.fr-par.scw.cloud/,
+IAM application `drum-transcribe-separator-caller`
+b8efa3e9-5e45-4673-b22c-2e99eb17fb1a with policy
+00b580eb-2485-45a1-bf9b-abe277e226bb; the cloud site has used
+`SEPARATOR=scaleway` since then. If the container's
 status stays `created`, run `, scw container container redeploy <id> "${P[@]}"`.
 Once it is ready, `curl -s -o /dev/null -w '%{http_code}\n' -H "X-Auth-Token: $KEY" "$SEPARATOR_URL"`
-prints 200 (the first request wakes it), and without the header 403.
+prints 200 (the first request wakes it; 0.25 s just after it became
+ready on 2026-11-06), and without the header 403.
 After a change to `separator.py`, build and push again, then redeploy.
 
 **Modal** (app `drum-transcribe-separator`, its token in the Modal secret
