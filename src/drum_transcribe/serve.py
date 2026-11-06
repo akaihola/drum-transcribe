@@ -232,6 +232,15 @@ STYLE = """
   form.create .link button:hover, form.create button.pick:hover { background: none;
     border-color: var(--ink-quiet); }
   form.create .or { display: block; margin: .4rem 0; color: var(--ink-quiet); }
+  form.create .hits { margin-top: .6rem; color: var(--ink-quiet); }
+  form.create .hits button { display: flex; gap: .7rem; align-items: center; width: 100%;
+    min-height: 56px; margin: 0 0 .4rem; padding: .35rem; text-align: left; font-weight: 400;
+    color: var(--ink); background: none; border: 1.5px solid var(--hairline); border-radius: 8px; }
+  form.create .hits button:hover { background: var(--paper); border-color: var(--ink-quiet); }
+  form.create .hits img { width: 6rem; aspect-ratio: 16 / 9; object-fit: cover;
+    border-radius: 4px; flex: none; }
+  form.create .hits span { min-width: 0; overflow-wrap: break-word; }
+  form.create .hits b { display: block; font-weight: 500; line-height: 1.25; }
   form.create label.check { display: flex; gap: .6rem; align-items: start; font-size: 1rem; }
   form.create small { display: block; color: var(--ink-quiet); font-size: .85rem; }
   form.create .allowance { margin: 1rem 0 0; padding: .5rem .8rem; font-size: .95rem;
@@ -476,7 +485,9 @@ HELP_HTML = """
   <p>On the front page, paste a public link (YouTube, a direct link to a
   music file, or on the laptop a Google Drive share link) and press
   <b>Make drumless track</b>, or press <b>Pick a song file</b>: choosing
-  the file starts it at once. The song is named after the video's title or
+  the file starts it at once. On the cloud site you can also type the
+  song's name instead of a link: <b>Make drumless track</b> then lists
+  matching YouTube videos, and a tap on one starts it. The song is named after the video's title or
   the file's name; adding it again makes its next version. Processing starts immediately in the
   background. First come the <b>drums stem</b> and the track <b>without
   drums</b>, in a few minutes. The drum notation is made only if you tick
@@ -598,10 +609,11 @@ HELP_HTML = """
 CREATE_FORM = """
 <form class="create" onsubmit="submitCreate(this); return false">
   <b>__FORM_TITLE__</b>
-  <div class="link"><input type="text" name="url" inputmode="url" autocapitalize="off"
-    autocomplete="off" spellcheck="false" placeholder="YouTube or song link"
-    aria-label="Link to a song (YouTube or a music file)">
+  <div class="link"><input type="text" name="url" autocapitalize="off"
+    autocomplete="off" spellcheck="false" placeholder="Song name or link"
+    aria-label="Words to search YouTube for, or a link to a song (YouTube or a music file)">
     <button type="button" class="paste" hidden onclick="pasteLink(this.form)">Paste</button></div>
+  <div class="hits" hidden aria-live="polite"></div>
   <span class="or">or</span>
   <button type="button" class="pick" onclick="this.form.file.click()">Pick a song file</button>
   <input type="file" name="file" accept="audio/*,video/*" hidden
@@ -649,6 +661,41 @@ async function showAllowance(form, said = "") {
   form.querySelector(".unlock").hidden = !(a.kind === "anon" && !a.left);
 }
 
+// Words instead of a link: YouTube's videos for them (/api/search, through
+// Dallapé). A tap on one makes its drumless track, as its pasted link would.
+// Titles and channels go in as text, never as HTML.
+async function searchYouTube(form, words) {
+  const hits = form.querySelector(".hits"), say = text => hits.replaceChildren(text);
+  const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const length = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  form.querySelector(".pending").textContent = "";
+  hits.hidden = false;
+  say("Searching YouTube…");
+  try {
+    const resp = await fetch("/api/search?" + new URLSearchParams({ q: words }));
+    const d = await resp.json();
+    if (!resp.ok) return say(d.error);
+    if (!d.results.length) return say("No videos found. Try other words, or paste a link.");
+    hits.replaceChildren(...d.results.map(v => {
+      const b = document.createElement("button"), img = new Image(), text = el("span", "");
+      img.src = `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
+      img.alt = "";
+      text.append(el("b", v.title || "(no title)"),
+        el("small", [v.channel, v.duration && length(v.duration)].filter(Boolean).join(" · ")));
+      b.type = "button";
+      b.append(img, text);
+      b.onclick = () => {
+        form.url.value = `https://www.youtube.com/watch?v=${v.id}`;
+        hits.hidden = true;
+        submitCreate(form);
+      };
+      return b;
+    }));
+  } catch (e) {
+    say("Search failed: " + e.message);
+  }
+}
+
 async function submitCreate(form) {
   const status = form.querySelector(".pending");
   const file = form.file.files[0], url = form.url.value.trim();
@@ -657,6 +704,7 @@ async function submitCreate(form) {
     form.url.focus();
     return;
   }
+  if (!file && !/^[a-z]+:[/][/]/i.test(url)) return searchYouTube(form, url);
   const names = { project: form.project ? form.project.value.trim() : PROJECT,
                   version: form.version.value.trim() };
   const notation = form.notation.checked;
@@ -1863,6 +1911,12 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send(json.dumps(MANIFEST).encode(), "application/manifest+json")
         elif path == "/api/allowance":
             self._send(json.dumps(self._allowance()).encode(), "application/json")
+        elif path == "/api/search":
+            try:
+                self._send_json(200, {"results": ingest.search_youtube(
+                    parse_qs(urlparse(self.path).query).get("q", [""])[0])})
+            except RuntimeError as e:
+                self._send_json(503, {"error": str(e)})
         elif path == "/api/seek":
             self._send(json.dumps(SEEK | {"boot": BOOT}).encode(),
                        "application/json")
