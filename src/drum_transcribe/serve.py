@@ -1262,6 +1262,9 @@ function showProgress(vname, prog) {
     el.setAttribute("aria-valuenow", t.pct);
     el.setAttribute("aria-valuetext", tip.replaceAll("\\n", ". "));
   }
+  // the phone player's wait card: every poll, not only when results change
+  const section = panel.querySelector("section[data-song]");
+  if (section?.practice) section.practice.wait({ ...section.version, progress: prog });
 }
 
 async function pollProgress() {
