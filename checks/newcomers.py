@@ -1,8 +1,8 @@
 """Mocked checks of what a newcomer meets on the cloud site: personal
 passwords with their own allowance of new songs (gate.py, serve.py),
 songs named after their file or video, what /api/allowance tells the form,
-YouTube links fetched through a fake Dallapé (ingest.py), and failures
-that say what to do.
+YouTube links fetched and searched through a fake Dallapé (ingest.py), and
+failures that say what to do.
 
     uv run python checks/newcomers.py
 """
@@ -132,6 +132,10 @@ FORMATS = [{"format_id": "139", "acodec": "mp4a.40.5", "abr": 48.8},
            {"format_id": "140", "acodec": "mp4a.40.2", "abr": 129.5},
            {"format_id": "x", "acodec": "flac", "abr": 900.0}]
 AUDIO = os.urandom(5000)
+FOUND = [{"id": "qmOLtTGvsbM", "title": "Toto - Rosanna", "channel": "TOTO", "duration": 332,
+          "thumbnail": "https://i.ytimg.com/vi/qmOLtTGvsbM/hq720.jpg"},
+         {"id": '"><img src=x onerror=alert(1)>', "title": "not a video id"},
+         {"id": "UCuAXFkgsw1L7xaCfnd5JJOw", "title": "a channel"}]
 ASKED: list[tuple[str, dict]] = []  # the fake Dallapé's requests
 
 
@@ -147,7 +151,8 @@ class Dallape(BaseHTTPRequestHandler):
             return self.send_error(403)  # Cloudflare's "error code: 1010"
         if self.mode == "refuse":  # what Dallapé says when YouTube refuses it
             return self.send_error(502)
-        body = json.dumps({"formats": FORMATS}).encode() if u.path == "/api/formats" else AUDIO
+        body = {"/api/formats": json.dumps({"formats": FORMATS}).encode(),
+                "/api/search": json.dumps({"results": FOUND}).encode()}.get(u.path, AUDIO)
         self.send_response(200)
         if u.path == "/api/audio" and self.mode == "cut-chunk":
             self.send_header("Transfer-Encoding", "chunked")
@@ -225,6 +230,24 @@ def check_other_links_skip_dallape():
         raise AssertionError("a Drive link was accepted without gdown")
     finally:
         ingest.importlib.util.find_spec = find_spec
+
+
+def check_search():
+    os.environ.pop("DALLAPE_URL", None)  # the laptop site
+    assert request("GET", "/api/search?q=toto+rosanna") == (503, {
+        "error": "Searching YouTube works only on the cloud site. Here, paste a link to the song"})
+    print("ok  the laptop site says plainly that it can't search YouTube")
+    os.environ["DALLAPE_URL"] = "http://" + serve_on(Dallape)
+    Dallape.mode, ASKED[:] = "ok", []
+    assert request("GET", "/api/search?q=toto+rosanna") == (200, {"results": [
+        {"id": "qmOLtTGvsbM", "title": "Toto - Rosanna", "channel": "TOTO", "duration": 332}]})
+    assert ASKED == [("/api/search", {"q": ["toto rosanna"]})], ASKED
+    print("ok  words are searched through Dallapé; only well-formed video ids come back")
+    Dallape.mode = "refuse"
+    status, d = request("GET", "/api/search?q=toto+rosanna")
+    assert status == 503 and d["error"].startswith("YouTube search did not answer (HTTP Error 502") \
+        and d["error"].endswith("Try again, or paste a link"), (status, d)
+    print(f"ok  a failed search says what to do: {d['error']}")
 
 
 def main():
