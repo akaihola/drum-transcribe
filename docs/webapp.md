@@ -35,6 +35,7 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `POST /api/create` | `{project?, version?, url, notation?}` → names (below) → slugify, start a background job (in the cloud always a cloud job: save the job record first, 503 if that fails); answers the slugs `{project, version}` so the form can open the new tab |
 | `PUT /api/upload?project?&version?&filename&notation=1?` | raw file body (no multipart) → job; a body shorter than its Content-Length is refused (400); in the cloud the original is stored in the bucket before the job is accepted; same answer |
 | `POST /api/unlock` | `{password}` → scrypt check → bypass cookie (see Throttling) |
+| `GET /api/search?q=` | words from the link field → Dallapé's search (`ingest.search_youtube`, below) → `{results: [{id, title, channel, duration}]}`, only well-formed video ids; 503 `{error}` without `DALLAPE_URL` (the laptop: "Searching YouTube works only on the cloud site…") or when Dallapé fails. Not throttled: it creates nothing |
 | `GET /api/allowance` | what the form's note says: `{kind}` `open` (no throttle: the laptop) or `owner`, else `{kind: anon\|invite, daily, left, renews}` |
 | `POST /api/feedback` | set/delete one feedback entry, returns variant's map (gated) |
 | `POST /api/rawbars` | `{project, version, raw}` → flip `keep-raw-bars` flag, re-run here, or for a cloud GPU version start a new generation on a GPU; refused while the version has work or an unsettled rental, and for cloud versions made before job records (gated) |
@@ -192,6 +193,25 @@ Dallapé's 502 when YouTube turns it away, a timeout, a download cut
 short — ends the fetch with "YouTube did not hand over this video's sound
 (…). Upload the song's audio file instead". Without `DALLAPE_URL` (the
 laptop) yt-dlp fetches as before; the cloud image has no yt-dlp.
+
+**Searching YouTube** (`search_youtube`). The form treats anything in its
+field that doesn't start with `<scheme>://` as words, and asks
+`/api/search` instead of `/api/create`. The server asks Dallapé's
+`GET /api/search?q=…` (same User-Agent and `DALLAPE_WAIT`), which reads
+one flat yt-dlp search page and answers at most six videos. It goes
+through this server rather than straight from the page to Dallapé
+because then the laptop site, without `DALLAPE_URL`, can say plainly that
+it can't search; the page needs neither Dallapé's address nor its CORS
+settings; and only `[A-Za-z0-9_-]{11}` video ids, titles, channels and
+lengths reach the page. The page makes each video's link
+(`https://www.youtube.com/watch?v=<id>`) and picture
+(`https://i.ytimg.com/vi/<id>/mqdefault.jpg`, 320×180: lighter on a phone
+than Dallapé's `thumbnail`) from the id, and puts titles and channels in
+as text (`textContent`), never as HTML. A tap on a video puts its link in
+the field and submits the form, so the song is named and throttled as for
+a pasted link: two taps from the words to the drumless track starting.
+The field has no `inputmode="url"`: an iPhone's URL keyboard has no space
+bar.
 
 **Complete downloads only** (`_save`, for Dallapé and plain links): a body
 shorter than its Content-Length is refused — http.client ends such a body

@@ -130,7 +130,9 @@ viewed from anywhere without the laptop being on:
   YouTube links work there. YouTube's sound comes through Dallapé
   (`DALLAPE_URL`, set in `deploy/Dockerfile`; [webapp.md](webapp.md) →
   Fetching a new version), because YouTube refused the container's own
-  requests as a bot's (2026-10-14); the image has no yt-dlp. Google Drive
+  requests as a bot's (2026-10-14); the image has no yt-dlp. Words typed
+  in the front page's field search YouTube through Dallapé's
+  `/api/search` too (deploy that Dallapé first). Google Drive
   links are refused at once with advice to upload the file (no gdown in
   the image). Links must point
   to public http(s) addresses — on this deployment `check_url` resolves

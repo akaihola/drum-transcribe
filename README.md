@@ -129,8 +129,13 @@ new version instead, on the "+ add a version" tab.
 
 **Main page**: one field and one button. Paste a public link (YouTube, a
 direct link to a music file, or on the laptop a Google Drive share link)
-and press **Make drumless track**. Or press **Pick a song file**: choosing
-the file starts it at once. **Paste** fills in a link you copied (a phone
+and press **Make drumless track**. On the cloud site you can type the
+song's name instead (any words, such as *toto rosanna*): **Make drumless
+track** then lists the matching YouTube videos under the field, each with
+its picture, channel and length, and a tap on one starts its drumless
+track. Only the cloud site can search (through Dallapé); the laptop
+site says so. Or press **Pick a song file**: choosing the file starts it
+at once. **Paste** fills in a link you copied (a phone
 may ask first). The song is named after the video's title or the file's
 name, and adding the same song again makes its next version (1, 2, 3…).
 On a computer you may still type a song or version name yourself; phones
