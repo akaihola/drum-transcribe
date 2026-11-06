@@ -279,9 +279,11 @@ export class Practice {
     const loop = this.loopTimes();
     if (loop && now >= loop[1]) return this.run(loop[0], s.countIn);
     // the drums follow the drumless track (they stayed within 20 ms in the
-    // trial; this only catches a stall)
+    // trial; this only catches a stall). Not while they are still seeking:
+    // on a phone's network a seek takes seconds, and starting it again every
+    // few ticks kept them from ever arriving (126 requests per jump).
     const d = this.drums;
-    if (d.src && !d.paused && performance.now() - this.seekedMs > 1500
+    if (d.src && !d.paused && !d.seeking && performance.now() - this.seekedMs > 1500
         && Math.abs(d.currentTime - m.currentTime) > 0.1) d.currentTime = m.currentTime;
     if (++this.ticks % 4 === 0) this.paint();
     if (this.ticks % 80 === 0) this.remember();  // every 2 s

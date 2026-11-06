@@ -114,8 +114,8 @@ def used_up(browser):
     print("ok  when the shared songs are used up, the page says so and asks for a password")
 
 
-def song(name: str, drumless: bool = True) -> Path:
-    """A 30 s test song at 120 beats a minute, 4 to the bar: the drumless
+def song(name: str, drumless: bool = True, seconds: int = 30) -> Path:
+    """A test song (30 s) at 120 beats a minute, 4 to the bar: the drumless
     track a steady 440 Hz tone, the drums a 2 kHz blip on every beat."""
     vdir = root / name / "1"
     stems = vdir / "stems" / "htdemucs" / "source"
@@ -123,11 +123,11 @@ def song(name: str, drumless: bool = True) -> Path:
     tone, blips = "0.5*sin(2*PI*440*t)", "0.5*sin(2*PI*2000*t)*lt(mod(t\\,0.5)\\,0.05)"
     for path, expr in [(vdir / "source.ogg", f"{tone}+{blips}"),
                        *([(stems / "no_drums.ogg", tone), (stems / "drums.ogg", blips)] if drumless else [])]:
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d=30",
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d={seconds}",
                         "-c:a", "libopus", "-b:a", "96k", str(path)], check=True)
     if drumless:
-        (vdir / "beats.json").write_text(json.dumps({"times": [i / 2 for i in range(60)],
-                                                     "positions": [i % 4 + 1 for i in range(60)]}))
+        (vdir / "beats.json").write_text(json.dumps({"times": [i / 2 for i in range(2 * seconds)],
+                                                     "positions": [i % 4 + 1 for i in range(2 * seconds)]}))
     return vdir
 
 
@@ -262,6 +262,32 @@ def player(browser):
     print("ok  ⋯ offers the drumless track as a download that saves")
 
 
+def slow_network(browser):
+    """A jump on a phone-like network (as measured on the live site, 2026-11-06)
+    into a part not loaded yet: the drums follow once, instead of restarting
+    their seek every few ticks and never arriving."""
+    song("long-song", seconds=300)
+    page = browser.new_context(**PHONE).new_page()
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Network.enable")
+    cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 300,
+                                                  "downloadThroughput": 500_000, "uploadThroughput": 125_000})
+    drums = []
+    page.on("request", lambda r: r.url.split("?")[0].endswith("/drums.ogg") and drums.append(r.url))
+    page.goto(app + "/p/long-song")
+    page.wait_for_selector(".pp-where b", timeout=60_000)
+    page.click(".pp-play")
+    page.wait_for_function("document.querySelector('section[data-song]').practice.main.currentTime > 0.5",
+                           timeout=30_000)
+    drums.clear()
+    page.evaluate("document.querySelector('section[data-song]').practice.move(250)")
+    page.wait_for_timeout(10_000)
+    s = page.evaluate("""() => { const p = document.querySelector('section[data-song]').practice;
+      return { main: p.main.currentTime, drums: p.drums.currentTime, seeking: p.drums.seeking }; }""")
+    assert len(drums) < 15 and not s["seeking"] and abs(s["main"] - s["drums"]) < 0.1, (len(drums), s)
+    print(f"ok  on a slow network a jump brings the drums along in step ({len(drums)} requests for them)")
+
+
 def wait(browser):
     vdir = song("waiting-song", drumless=False)
     (vdir / "pipeline.log").write_text(f"{ingest.marker('running pipeline: stems')}\n"
@@ -335,7 +361,7 @@ def your_songs(browser):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-    for check in (front_page, invite_link, used_up, player, wait, your_songs):
+    for check in (front_page, invite_link, used_up, player, slow_network, wait, your_songs):
         check(browser)
     browser.close()
 print("all phone-flow checks passed")
