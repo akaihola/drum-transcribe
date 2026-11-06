@@ -19,7 +19,7 @@ const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(
 
 const HTML = `<audio crossorigin="anonymous" preload="metadata"></audio>
 <audio crossorigin="anonymous" preload="metadata"></audio>
-<div class="pp-wait" hidden><p><b></b> <span></span></p><div class="pp-bar"><i></i></div>
+<div class="pp-wait" hidden><p><b></b> <span></span></p><div class="pp-bar"><i></i><i></i></div>
   <ol><li>Song fetched</li><li>Taking out the drums</li><li>Ready to play</li></ol>
   <p class="pp-note">Meanwhile ▶ plays the original, and switches to the drumless
   track by itself. You can also leave: the song waits for you on the front page,
@@ -110,7 +110,9 @@ export class Practice {
     card.querySelector("b").textContent = ["Fetching the song", "Taking out the drums"][step];
     card.querySelector("span").textContent = t.eta != null ? `· ${minutes(t.eta)} left`
       : t.state === "queued" ? "· waiting its turn" : t.state === "stopped" ? "· interrupted" : "";
-    card.querySelector("i").style.width = `${t.pct || 0}%`;
+    const [got, split] = card.querySelectorAll(".pp-bar i"), pct = t.pct || 0;
+    got.style.width = `${step ? 10 : pct / 10}%`;  // fetching: the bar's first tenth
+    split.style.width = `${step ? pct * 0.9 : 0}%`;  // taking out the drums: the rest
   }
 
   ready() {  // the drumless track arrived during this visit

@@ -792,8 +792,8 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261106-fixes">
-    <script type="module" src="/static/mobile.js?v=20261106-fixes"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261106-bar">
+    <script type="module" src="/static/mobile.js?v=20261106-bar"><\\/script>`);
 }
 </script>
 </head>

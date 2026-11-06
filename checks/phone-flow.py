@@ -306,13 +306,14 @@ def wait(browser):
     assert page.is_enabled(".pp-play") and page.is_disabled(".pp input[type=range]")
     shot(page, "3-the-wait")
     print("ok  while the drums are taken out: one bar, three steps, the original playable")
-    bar = page.eval_on_selector(".pp-wait i", "i => i.style.width")
+    assert page.eval_on_selector(".pp-wait i", "i => i.style.width") == "10%"  # fetched: its tenth
+    bar = page.eval_on_selector(".pp-wait i + i", "i => i.style.width")
     try:  # the estimate moves with time; the page polls every 2 s
-        page.wait_for_function(f"document.querySelector('.pp-wait i').style.width !== {bar!r}",
+        page.wait_for_function(f"document.querySelector('.pp-wait i + i').style.width !== {bar!r}",
                                timeout=8000)
     except Exception as e:
         raise AssertionError(f"the wait card's bar stayed at {bar}") from e
-    print("ok  the wait card's bar moves on while the drums are taken out")
+    print("ok  the wait card's bar: fetching its first tenth, then taking out the drums moves on")
     (vdir / ingest.NOTATION).touch()  # notation asked for: the Score tab joins Practice
     page.reload()
     page.wait_for_selector(".mtabs")

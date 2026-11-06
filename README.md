@@ -263,9 +263,10 @@ ready. When it is ready, the page chimes and its tab title says
 **On the home screen:** in the phone's browser menu, **Add to Home
 screen** (on an iPhone: Share → **Add to Home Screen**) puts a teal drum
 icon named **Drumless** there, which opens the front page like an app. On
-Android the site then also appears in other apps' **Share** menus under that
-name: share a YouTube video to **Drumless**, and its link waits in the field
-for one tap on **Make drumless track**.
+Android, added with Chrome (not Firefox), the site then also appears in
+other apps' **Share** menus under that name: share a YouTube video to
+**Drumless**, and its link waits in the field for one tap on **Make
+drumless track**.
 
 **⋯** at the top right holds everything else: **Download drumless track**
 and **Download drums only** (they save on the phone instead of playing),

@@ -61,9 +61,10 @@ html.mobile.madd :is(.mtabs, .mplay) { display: none; }
 .pp-wait { padding: 14px 16px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--card); }
 .pp-wait p { margin: 0 0 10px; font-size: 17px; }
 .pp-wait span { color: var(--ink-quiet); }
-.pp-bar { height: 12px; border-radius: 999px; background: var(--hairline); overflow: hidden; }
-.pp-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--brass);
+.pp-bar { display: flex; height: 12px; border-radius: 999px; background: var(--hairline); overflow: hidden; }
+.pp-bar i { display: block; flex: none; height: 100%; width: 0; background: var(--ink-quiet);
   transition: width 2s linear; }
+.pp-bar i + i { background: var(--brass); }  /* fetching grey, taking out the drums brass */
 .pp-wait ol { list-style: none; margin: 12px 0 0; padding: 0; font-size: 16px; line-height: 1.7; }
 .pp-wait li::before { content: "○"; display: inline-block; width: 1.6em; color: var(--ink-quiet); }
 .pp-wait li.done::before { content: "✓"; color: var(--teal); }
