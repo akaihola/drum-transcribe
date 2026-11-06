@@ -188,10 +188,10 @@ viewed from anywhere without the laptop being on:
   `REPLICATE_API_TOKEN`, `REPLICATE_VERSION`). Two of those aren't secret,
   but plain env vars have a map of their own that an update would replace
   just the same. A new secret joins the same command as a fourteenth pair.
-  The block below writes each pair as `.N.key`/`.N.value`; scaleway-cli
-  2.62's reference writes `secret-environment-variables.KEY=value`
-  instead. Check `, scw version` first, and on such a version write each
-  pair that way.
+  The block below uses `secret-environment-variables.KEY=value`. On
+  2026-11-06, atom's scaleway-cli 2.60.0 rejected `.N.key`/`.N.value`
+  and its help listed the keyed form. The keyed update is not yet tested;
+  check `, scw container container update --help` for your version.
   `deploy/container-start.sh` writes the worker key into
   `.secrets.worker-s3.json` for the bucket code; the rest is read from
   the environment. The update, from the repo root on atom, all read from
@@ -200,32 +200,19 @@ viewed from anywhere without the laptop being on:
   set -a; . ./.secrets.throttle.env; . ./.secrets.separator.env; set +a
   C=9a37c1c8-6bf7-4a65-bee0-44db504fd1d3
   , scw container container update "$C" region=fr-par --profile drum-transcribe \
-    secret-environment-variables.0.key=S3_ACCESS_KEY \
-    secret-environment-variables.0.value="$(, jq -r .access_key .secrets.worker-s3.json)" \
-    secret-environment-variables.1.key=S3_SECRET_KEY \
-    secret-environment-variables.1.value="$(, jq -r .secret_key .secrets.worker-s3.json)" \
-    secret-environment-variables.2.key=JOBS_ACCESS_KEY \
-    secret-environment-variables.2.value="$(, jq -r .access_key .secrets.jobs-s3.json)" \
-    secret-environment-variables.3.key=JOBS_SECRET_KEY \
-    secret-environment-variables.3.value="$(, jq -r .secret_key .secrets.jobs-s3.json)" \
-    secret-environment-variables.4.key=VAST_API_KEY \
-    secret-environment-variables.4.value="$(cat ~/.config/vastai/vast_api_key)" \
-    secret-environment-variables.5.key=CREATE_PASSWORDS \
-    secret-environment-variables.5.value="$CREATE_PASSWORDS" \
-    secret-environment-variables.6.key=TOKEN_SECRET \
-    secret-environment-variables.6.value="$TOKEN_SECRET" \
-    secret-environment-variables.7.key=SEPARATOR \
-    secret-environment-variables.7.value="$SEPARATOR" \
-    secret-environment-variables.8.key=SEPARATOR_URL \
-    secret-environment-variables.8.value="$SEPARATOR_URL" \
-    secret-environment-variables.9.key=SEPARATOR_TOKEN \
-    secret-environment-variables.9.value="$SEPARATOR_TOKEN" \
-    secret-environment-variables.10.key=REPLICATE_API_TOKEN \
-    secret-environment-variables.10.value="$REPLICATE_API_TOKEN" \
-    secret-environment-variables.11.key=REPLICATE_VERSION \
-    secret-environment-variables.11.value="$REPLICATE_VERSION" \
-    secret-environment-variables.12.key=SEPARATOR_HEADERS \
-    secret-environment-variables.12.value="$SEPARATOR_HEADERS" \
+    secret-environment-variables.S3_ACCESS_KEY="$(, jq -r .access_key .secrets.worker-s3.json)" \
+    secret-environment-variables.S3_SECRET_KEY="$(, jq -r .secret_key .secrets.worker-s3.json)" \
+    secret-environment-variables.JOBS_ACCESS_KEY="$(, jq -r .access_key .secrets.jobs-s3.json)" \
+    secret-environment-variables.JOBS_SECRET_KEY="$(, jq -r .secret_key .secrets.jobs-s3.json)" \
+    secret-environment-variables.VAST_API_KEY="$(cat ~/.config/vastai/vast_api_key)" \
+    secret-environment-variables.CREATE_PASSWORDS="$CREATE_PASSWORDS" \
+    secret-environment-variables.TOKEN_SECRET="$TOKEN_SECRET" \
+    secret-environment-variables.SEPARATOR="$SEPARATOR" \
+    secret-environment-variables.SEPARATOR_URL="$SEPARATOR_URL" \
+    secret-environment-variables.SEPARATOR_TOKEN="$SEPARATOR_TOKEN" \
+    secret-environment-variables.REPLICATE_API_TOKEN="$REPLICATE_API_TOKEN" \
+    secret-environment-variables.REPLICATE_VERSION="$REPLICATE_VERSION" \
+    secret-environment-variables.SEPARATOR_HEADERS="$SEPARATOR_HEADERS" \
     > /dev/null && echo "secrets updated"
   ```
   Then redeploy the container (the last command under "How it's built").
@@ -343,8 +330,8 @@ running. That token is the secret key of an IAM API key whose policy
 grants `ContainersPrivateAccess` on the project (Scaleway's per-container
 JWT tokens are deprecated, their creation ends during 2026). Such a key
 may call every private container of the project. The argument names are
-scaleway-cli 2.62's; older versions call them `registry-image`,
-`cpu-limit`, `memory-limit` (MB) and `secret-environment-variables.0.key`/`.value`.
+scaleway-cli 2.62's; check `, scw container container create --help`
+for the installed version before creating the service.
 Creating the IAM application and policy needs a key allowed to manage IAM.
 
 ```bash
