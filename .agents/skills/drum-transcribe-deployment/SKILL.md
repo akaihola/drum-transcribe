@@ -5,7 +5,17 @@ description: Deploy or troubleshoot the drum-transcribe cloud app from atom.
 
 # Drum-transcribe deployment
 
-Read [cloud operations](../../../docs/operations.md) and [GPU workers](../../../docs/gpu-workers.md) before deploying. Work on atom under the current SSH instructions: a tmux pane on agent@tinni running `ssh -tt akaihola@atom`, where Antti presses Enter and types the password.
+Read [cloud operations](../../../docs/operations.md?f) and [GPU workers](../../../docs/gpu-workers.md?f) before deploying. Work on atom under the current SSH instructions: a tmux pane on agent@tinni running `ssh -tt akaihola@atom`, where Antti presses Enter and types the password.
+
+Verified on 2026-11-07: the saved pane in `.claude/deploy-atom/pane-id.txt`
+can disappear when its tmux window closes. Check `tmux list-panes -a`
+before using it. Restore the login window with `tmux new-window -P -F
+'#{pane_id}' -t 0: -n drum-deploy-atom -c /home/agent/prg/drum-transcribe
+bash`, save its returned pane ID, and type the SSH command with
+`tmux send-keys -t PANE_ID -l 'ssh -tt akaihola@atom'` without sending
+Enter. The trailing colon in `-t 0:` selects session 0; `-t 0` targets
+window 0 and fails if that window exists. Ask Antti to reply `connected`
+after login; recreating the pane does not start a deployment watcher.
 
 Verified on 2026-11-06, atom's Scaleway CLI 2.60.0:
 
