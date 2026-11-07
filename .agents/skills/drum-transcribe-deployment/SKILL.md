@@ -17,6 +17,20 @@ Enter. The trailing colon in `-t 0:` selects session 0; `-t 0` targets
 window 0 and fails if that window exists. Ask Antti to reply `connected`
 after login; recreating the pane does not start a deployment watcher.
 
+Verified on 2026-11-07 during the web release:
+
+- A browser that fetched the next script version before deployment kept
+  the old player after the container became ready. The response advertised
+  `Cache-Control: max-age=14400`. Re-fetching that exact URL with
+  `fetch(url, {cache: "reload"})` returned the deployed bytes; navigating
+  again loaded the new module. Compare the served scripts' SHA-256 with
+  the release checkout and inspect the rendered player. Avoid fetching
+  the next version tag before the container is ready.
+- In the phone player's More menu, close the dialog with its **Close**
+  button before interacting with the player. The dialog covers the More
+  button. T3 preview accepts `role=button[name="Close"]`; its role-selector
+  syntax rejects the additional `[exact=true]` attribute.
+
 Verified on 2026-11-06, atom's Scaleway CLI 2.60.0:
 
 - `container container update` takes `secret-environment-variables.KEY=value` (its help says `secret-environment-variables.{key}`); the `.0.key`/`.0.value` form is rejected before any change. The keyed form set all thirteen secrets on the live web container. Check the names, never the values, with `-o json | jq '.secret_environment_variables | keys'` (an object of name → hash).
