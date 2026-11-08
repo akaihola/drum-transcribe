@@ -224,7 +224,7 @@ export class Practice {
   }
 
   mediaClock() {
-    // Antti's iPad reports the audible position; Chromium reports ahead of it.
+    // iPad tests put the native position at audible output; Chromium is ahead.
     // Keep this mapping separate from scheduling future clicks.
     return appleAudio ? this.outputTime() : this.ctx.currentTime;
   }
@@ -398,7 +398,7 @@ export class Practice {
       // Hold the music still while the drums catch up. Chasing a moving
       // target by seeking every tick can leave only occasional hits audible.
       this.syncing = true;
-      this.realign = !m.seeking && !d.seeking;
+      this.realign = true;
       m.pause();
       d.pause();
       this.stopBeeps();

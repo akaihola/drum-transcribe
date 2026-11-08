@@ -65,7 +65,8 @@ def coarse_positions(browser):
     page.evaluate("p.drums.currentTime = p.main.currentTime - .7")
     page.wait_for_function("recoveries > 0 && !p.syncing && !p.main.paused && !p.drums.paused")
     page.evaluate("delete p.main.currentTime; delete p.drums.currentTime")
-    assert abs(page.evaluate("p.main.currentTime - p.drums.currentTime")) < .06
+    drift = page.evaluate("p.main.currentTime - p.drums.currentTime")
+    assert abs(drift) < .06, drift
     print("ok  a persistent mismatch still realigns both tracks")
     context.close()
 
