@@ -35,7 +35,7 @@ with sync_playwright() as pw:
         assert page.is_visible('#copy')
         print(f"ok  {'deliberately 250 ms late' if late else 'production'} click, "
               + ', '.join(f"{p['phase']}: {p['medianMs']} ms" for p in report['phases']))
-    page.evaluate("navigator.clipboard.writeText = async () => {throw Error('denied')}")
+    page.evaluate("() => { navigator.clipboard.writeText = async () => {throw Error('denied')}; }")
     page.click('#copy')
     assert page.is_visible('#report')
     assert page.eval_on_selector('#report', 'e => e.selectionEnd - e.selectionStart') > 0
