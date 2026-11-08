@@ -24,6 +24,9 @@ from drum_transcribe.beats import BeatGrid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy"))
 from progressive import Stream
 
+evidence = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+if evidence:
+    evidence.mkdir(parents=True, exist_ok=True)
 root = Path(tempfile.mkdtemp())
 version = root / "early-song" / "1"
 directory = version / "stream" / "deadbeefcafe"
@@ -119,15 +122,15 @@ def check(browser, width):
     page.evaluate("initialPractice.set({speed:0.85})")
     page.click(".pp-play")
     page.wait_for_function("!initialPractice.main.paused && !initialPractice.main.seeking")
+    if evidence:
+        page.screenshot(path=str(evidence / f"original-{width}.png"), full_page=True)
     sound(page, 330)
     publish(2, 10)
     page.evaluate("refreshVersion('1')")
     page.wait_for_function("initialPractice.partial?.next === 2")
     assert page.evaluate("initialPractice === document.querySelector('section[data-song]').practice && initialPractice.playing")
     page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
-    if len(sys.argv) > 1:
-        evidence = Path(sys.argv[1])
-        evidence.mkdir(parents=True, exist_ok=True)
+    if evidence:
         page.screenshot(path=str(evidence / f"early-{width}.png"), full_page=True)
     sound(page, 440)
     # A join around 5 s belongs to one continuous encoding, without silence.
@@ -176,6 +179,8 @@ def check(browser, width):
       const p=document.querySelector('section[data-song]').practice;
       return !p.partial && !!p.v.drumless && p.s.speed===0.85 && p.s.drums===2;
     }""")
+    if evidence:
+        page.screenshot(path=str(evidence / f"finished-{width}.png"), full_page=True)
     assert not errors, errors
     print(f"ok {width}px: original-only start, live transition, pitch, joins, fallback, final handover and finished reload", flush=True)
     for name in ("drums", "no_drums"):
