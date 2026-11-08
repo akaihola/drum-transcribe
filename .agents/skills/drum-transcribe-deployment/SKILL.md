@@ -169,6 +169,28 @@ are `.track-play[aria-label="Play Without drums"]` etc.; its underlying
 
 ## iPad practice playback and beat grids
 
+Verified 2026-11-08 after Antti's AAC device test: mixer extremes and
+stem alignment now work on his iPad. Recurring gaps after seeks and late
+clicks remain physically unverified until the next correction is tested.
+In Chromium with independently staggered 250 ms media-position snapshots,
+the former recovery code paused four times in six seconds. Requiring a
+same-direction mismatch to persist for 600 ms removed those pauses before
+and after a rewind, while a real mismatch still recovered. Seek both held
+stems to one target once, then wait for both seeks before resuming.
+
+[The timing check](../../../checks/practice-timing.py) records generated drum
+pulses and click oscillators in separate channels. With a simulated 180 ms
+output delay, click/drum onsets differed by at most 5 ms and visible beat
+labels followed the output clock. These are controlled clock simulations,
+not Safari hardware measurements. The Apple media-to-output mapping is an
+inference from Antti's report and needs physical confirmation. Use
+`getOutputTimestamp()` to map rendered samples to output-device time, with
+`outputLatency` as a fallback; [the Web Audio specification](https://webaudio.github.io/web-audio-api/#dom-audiocontext-getoutputtimestamp)
+distinguishes that output timestamp from `AudioContext.currentTime`.
+When mocking native media getters, make descriptors configurable before
+restoring them: otherwise the final alignment assertion still reads the
+mock's quantized positions.
+
 Verified 2026-11-08: Antti reported Wasting Love stuttering and drifting at
 100% in Safari and Chrome on his iPad, while Linux Chromium worked. Do not
 attribute the earlier Safari 18.7.7 requests to the tester. The iPad's desktop
