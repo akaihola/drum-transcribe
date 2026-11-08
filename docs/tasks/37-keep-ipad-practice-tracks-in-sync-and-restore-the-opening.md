@@ -1,10 +1,14 @@
-Antti hears Wasting Love's drums dropping out and drifting from the accompaniment at 100% in both Safari and Chrome on his iPad. Linux Chromium works. The practice player now avoids Safari's Ogg timing path, holds both tracks during recovery and lets the ruler reach 0:00. The old recording panel remains available, and starting either player stops the other. The corrected code is merged and live; public verification passed, but physical iPad playback and the musical beat-grid correction remain unverified.
+Antti's physical iPad test still fails on Wasting Love at 100%: the mixer has no effect, drums have a constant audible delay, short gaps recur every 1–2 seconds, and the click is out of time. Linux Chromium passes all four observations. The deployed WebM workaround is therefore insufficient; earlier Chromium media-clock measurements did not establish correct iPad output.
 
 ## Owner and next action
 
-Antti acts next: reload [Wasting Love], sets 100% and Drums to the middle, listens for continuous aligned drums, and drags fully left to confirm 0:00. Return the result in that thread; this is verification, not acceptance. No separate later check is scheduled. [The tester's Mac check] is deferred until he is available.
+Codex acts next in this thread: replace the Apple WebM playback path after checking WebKit's documented Web Audio bypass, verify AAC cold loading and actual mixer output, and test and release the correction from atom. Antti has completed the requested physical check; no repeat is requested before a corrected candidate is ready. Keep this task In Progress. The tester's old-Mac check remains deferred until he is available.
 
-Codex also owns the unresolved musical beat-grid correction below: use the confirmed opening and inspect the tempo transitions before replacing any shared beat data. That work is recorded here, not queued as a background run; continue it in this thread after the iPad report. Keep this task In Progress until these reported defects are resolved.
+The earlier opening/beat-grid discrepancy remains Codex-owned. Preserve the raw and effective grids while establishing the quarter-note pulse; the latest report that Linux click timing is good makes an iPad audio-output problem the immediate priority. No separate background check is scheduled.
+
+## Physical iPad result — 2026-11-08
+
+Antti reports that the drums slider is always equivalent to the middle position, drums are slightly late without drift, playback occasionally gaps every 1–2 seconds, and click is not together with music. The same four aspects work in Linux Chromium. WebKit issue 276813 reports exactly the WebM/Opus GainNode bypass and says MP4/AAC responds correctly. This supports changing the codec path; it does not yet prove the cause of every timing symptom.
 
 ## Playback correction — 2026-11-08
 
