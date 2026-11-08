@@ -2,7 +2,9 @@ The tester could not load the processed tracks in the old recording interface. T
 
 ## Current owner and next action
 
-Antti: ask the tester to reload [his song], then play Original, Without drums and Drums stem using the old recording panel. Return whether each plays, whether the song is Wasting Love, and the macOS version from Apple menu → About This Mac in the reporting thread. Codex continues there when that reply arrives. No later check is scheduled. Keep this task In Progress until the device check; user acceptance is not recorded.
+The tester is busy, as Antti reported on 2026-11-08; no immediate Mac check is requested. Antti owns resuming that check when the tester is available: return the tester's song URL, whether Original / Without drums / Drums stem play after reload, and the macOS version from Apple menu → About This Mac in the reporting thread. Codex continues on that reply. No timer or later check is scheduled; the task remains In Progress and unaccepted.
+
+Antti has confirmed that he is testing Wasting Love on his iPad at 100%, including Safari and Chrome. The observed Safari 18.7.7 traffic must not be attributed to the tester; it may be Antti's iPad. The tester's browser and actual macOS version remain unknown. The iPad playback regression is handled by [the iPad follow-up].
 
 ## Implementation and verification — 2026-11-08
 
@@ -20,7 +22,7 @@ The application’s 3,087 web requests from 16:25–16:55 UTC contained no User-
 
 At 17:07:03.996 UTC (19:07 Finnish time), a visitor opened `/p/wasting-love` with `Version/18.7.7 Safari/605.1.15`. Earlier requests used `Version/18.7.7 Mobile/15E148 Safari/604.1`. Both reported `Mac OS X 10_15_7`. This identifies the browser claims, not the person; Antti has not confirmed that visitor was the tester. [WebKit deliberately limits the reported macOS version], so the actual OS version cannot be determined from this string. The [deployment skill] now includes a tested helper for live browser identification.
 
-[his song]: https://plokkaus.vempai.men/p/wasting-love/1
+[the iPad follow-up]: 37-keep-ipad-practice-tracks-in-sync-and-restore-the-opening.md
 [the Sting example]: https://plokkaus.vempai.men/p/sting-shape-of-my-heart/1
 [the focused compatibility check]: ../../checks/compatible-playback.py
 [deployment skill]: ../../.agents/skills/drum-transcribe-deployment/SKILL.md

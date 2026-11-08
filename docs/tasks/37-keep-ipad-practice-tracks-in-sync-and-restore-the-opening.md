@@ -1,12 +1,38 @@
-Antti hears drums dropping out and drifting away from the accompaniment in the new player on his iPad. Dragging fully left skips the opening; the old player also labels the opening beat 0.4. The tester is unavailable, so his Mac check is deferred under [older-Mac playback]. No iPad fix is verified yet.
+Antti hears Wasting Love's drums dropping out and drifting from the accompaniment at 100% in both Safari and Chrome on his iPad. Linux Chromium works. The practice player now avoids Safari's Ogg timing path, holds both tracks during recovery and lets the ruler reach 0:00. The old recording panel remains available, and starting either player stops the other. The corrected code is merged and live; public verification passed, but physical iPad playback and the musical beat-grid correction remain unverified.
 
 ## Owner and next action
 
-Codex is investigating in the reporting thread: reproduce seek/recovery behavior, keep paired tracks synchronized through stalls and speed changes, make the file beginning reachable, and distinguish navigation errors from a wrongly detected musical downbeat. Preserve the old recording player while the new player is being repaired. Test on atom and verify the released assets and audio; Antti supplies the exact song and ultimately checks his iPad. iOS simulation is unavailable on tinni.
+Antti acts next: reload [Wasting Love], sets 100% and Drums to the middle, listens for continuous aligned drums, and drags fully left to confirm 0:00. Return the result in that thread; this is verification, not acceptance. No separate later check is scheduled. [The tester's Mac check] is deferred until he is available.
 
-## Relationship to the phone player
+Codex also owns the unresolved musical beat-grid correction below: use the confirmed opening and inspect the tempo transitions before replacing any shared beat data. That work is recorded here, not queued as a background run; continue it in this thread after the iPad report. Keep this task In Progress until these reported defects are resolved.
 
-This is the focused regression follow-up to [the phone practice player], whose existing iPhone report also mentions missing drums and wrong phase. The broader phone-player checks remain there. Do not infer a successful physical-device check from Chromium or Linux WebKit results.
+## Playback correction — 2026-11-08
 
-[older-Mac playback]: 36-play-processed-tracks-on-older-macos-browsers.md
+Commits `c480622` and `77972c8` are merged on tinni's main. Apple browsers that advertise WebM/Opus receive a lossless rewrap through `?playback=webm`; older decoders receive AAC through `?playback=m4a`. The existing bounded conversion cache and sandboxed file paths are reused. Byte ranges support native seeking. Original audio and recording fingerprints remain unchanged.
+
+A stalled drum player used to chase a moving accompaniment with repeated seeks. Both tracks now pause, align while stationary, and resume together. Moving the drum-volume slider no longer redundantly resets playback speed. Returning to the old recording panel stops the practice controller and its recovery timer. The far-left ruler position and stepping back from bar 1 reach file time 0:00 even when the detected first downbeat is later.
+
+Codex ran compatible-playback, phone-flow, progressive-playback and files-sandbox on atom against the final source; all passed. They check exact decoded samples after WebM rewrapping, AAC/WAV compatibility, ranges and caching, actual sound at 85%, an injected drum stall, opening navigation, slow network seeks, old/new transport switching, count-in/loop behavior and original → streaming → finished-track transitions. The atom release checkout matched all 72 tested source/check/deploy files byte for byte. Linux WebKit failed twice before playback with TargetClosedError and GLib null-pointer diagnostics. T3 has no iOS simulator host. These checks do not establish successful physical-iPad playback.
+
+The first AAC-only release exposed a cold-load failure on Wasting Love: music reported a format error while drums loaded; later range requests returned valid AAC for both. Its exact first HTTP status was not captured. The cloud web container has 500 millicores. A 30-second global conversion-lock wait could expire behind a 90-second encoder. The final change rewraps Opus without re-encoding when supported and raises the lock wait to 95 seconds.
+
+## Public release evidence — 2026-11-08
+
+Final release `77972c8a3aab3fb563c7579a3b216a580d446bb5` is deployed from atom. Image digest: `sha256:a0fd9d7f5eb46d1d8ae9d5663d9d1113f01a09e3ae16a8a0c0c26cb7dc1d98d3`. Rollback remains `webapp:before-ipad-20261108`. No Git push was performed. All four public player-module SHA-256 values matched the release files; the page uses `20261108-webm` asset tags.
+
+An isolated public Chromium tab exercised iPad desktop identity and source selection. Both Wasting Love stems loaded as WebM, reported 346.941 s and returned HTTP 206/audio-webm for two-byte probes. Over 60 half-second measurements from song time 120.129 to 149.628 s, the maximum difference between reported media positions was 0.000036 s, neither track reported an error, and no recovery was needed. Every measured audio window contained a signal from both tracks (minimum peaks 0.0743 accompaniment, 0.00483 drums). These are media-clock and audio-signal measurements, not a perceptual proof of alignment on Apple hardware. A real pointer click at the ruler's left edge set both tracks to exactly 0.000 s and displayed 0:00 / 5:46.
+
+[Public measurement JSON] and [the 0:00 screenshot] retain the evidence. The screenshot comes from the isolated compatibility-path check, not an iPad. The deployment skill now records tested format/range behavior, cold AAC limitations, transport ownership and the beat-grid discrepancy.
+
+## Beat grid remains incorrect
+
+The raw beat grid starts at `0.36:1, 1.24:2, 2.08:3, 2.94:4`; automatic bar repair changes those positions to `4,1,2,3`. Antti identifies the opening as bar 1 and the music at 1.24 s as its third beat. Raw intervals are roughly 0.82 s in the opening, 0.46 s during 30–90 s, and 0.84 s afterward. Therefore merely shifting the displayed bar number or restoring raw positions would not resolve the beat-count inconsistency. Both raw and effective grids have been preserved; no cloud beat data was overwritten. Codex's next correction must establish the quarter-note pulse through these transitions and retain the original evidence.
+
+This is a focused follow-up to [the phone practice player]; the broader phone checks remain there.
+
+[Wasting Love]: https://plokkaus.vempai.men/p/wasting-love/1
+[The tester's Mac check]: 36-play-processed-tracks-on-older-macos-browsers.md
 [the phone practice player]: 27-phone-practice-player.md
+
+[Public measurement JSON]: ../../.claude/tester-compat/ipad-public-check.json
+[the 0:00 screenshot]: http://tinni/.t3/userdata/browser-artifacts/browser-screenshot-plokkaus-vempai-men-mw847k7h-dff64593.png?f

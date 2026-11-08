@@ -61,6 +61,57 @@ bypassed for the measurement. The old recording panel's visible buttons
 are `.track-play[aria-label="Play Without drums"]` etc.; its underlying
 `practice-audio button` elements are hidden by the compact track layout.
 
+## iPad practice playback and beat grids
+
+Verified 2026-11-08: Antti reported Wasting Love stuttering and drifting at
+100% in Safari and Chrome on his iPad, while Linux Chromium worked. Do not
+attribute the earlier Safari 18.7.7 requests to the tester. The iPad's desktop
+identity can be Macintosh; source selection must cover MacIntel plus touch
+as well as Apple vendor / iOS platform identifiers.
+
+The first iPad candidate requested `?playback=m4a` on Apple browsers. In
+public Wasting Love playback, music initially reported a media format error
+while drums loaded; later range requests returned valid MP4 for both.
+The exact first HTTP failure was not captured. The web container has 500
+millicores, and the conversion lock allowed only 30 s while an encoding
+could take up to 90 s. Prefer lossless WebM rewrapping of published Opus
+when `canPlayType('audio/webm; codecs="opus"')` succeeds; retain AAC for
+older decoders. The cache lock now waits 95 s. Compatible routes support
+byte ranges (including Safari's `bytes=0-1` probe). Native media seeks need 206, Content-Range and Accept-Ranges. The
+focused checks on atom verified these headers, caching and unchanged source
+bytes. The player holds both finished stems during recovery, aligns while
+paused and resumes together; chasing a moving accompaniment by repeated
+drum seeks can starve playback. Old/new transports must pause each other's
+controller, not just their audio elements, or the recovery timer restarts
+the player the visitor meant to stop.
+
+Candidate `c480622` passed compatible-playback, phone-flow (including AAC,
+a simulated drum stall, pitch at 85%, pickup navigation and slow network),
+progressive-playback and files-sandbox on atom. The released source matched
+the tested candidate byte for byte. Linux WebKit failed twice with
+`TargetClosedError` and GLib null-pointer diagnostics before playback;
+neither this nor Chromium is evidence of successful playback on iPad.
+There is no iOS simulator host in this T3 environment.
+
+Final release `77972c8` passed the same four atom checks, including exact
+sample equality after WebM rewrapping. Image digest:
+`sha256:a0fd9d7f5eb46d1d8ae9d5663d9d1113f01a09e3ae16a8a0c0c26cb7dc1d98d3`.
+Public `20261108-webm` player hashes matched. Chromium exercising iPad
+source selection loaded both Wasting Love WebM tracks (346.941 s); both
+answered a two-byte probe with 206/audio-webm. Sixty measurements across
+30 s at 100% found audio in both tracks, no errors or recovery, and at most
+0.036 ms between reported media positions. A pointer click at the left edge
+put both tracks at 0.000 s. This is not physical-iPad or perceptual alignment
+verification. Avoid describing time between tool calls as measured load
+latency: readyState was checked after loading, not timestamped on its event.
+
+Wasting Love's public raw grid starts `0.36:1, 1.24:2, 2.08:3, 2.94:4`;
+the repaired grid relabels those same times `4,1,2,3`. Raw beat intervals
+also change from about 0.82 s in the opening to 0.46 s during 30–90 s,
+then back to roughly 0.84 s. Fixing the ruler's far-left position to 0:00
+does not correct that musical grid. Preserve raw/effective evidence and
+verify a proposed whole-song beat correction before replacing shared data.
+
 Browser checks on tinni, 2026-11-08: PinchTab health succeeded but navigation twice returned `Error 503: instance not ready after 10s (may be restarting)`. T3 preview worked. Use `preview_open({})` for a blank tab; an explicit `about:blank` was rejected. For audio-position assertions, wait for the `seeked` event before switching the source: setting `currentTime` starts an asynchronous seek. A completed seek preserved 5 s → 12.5 s → 5 s on the comparison's synthetic fixture.
 
 Prepared on 2026-11-08 for the next atom checks: the task-local SSH
