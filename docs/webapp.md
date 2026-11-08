@@ -94,6 +94,36 @@ meter option POSTs `/api/rawbars`, which starts `start_rerun_job`: re-runs
 the pipeline for each variant that has `onsets.json`; cached stages make
 this take seconds, but note it renumbers bars, which orphans feedback keys.
 
+## Older browsers: recording-panel audio
+
+The recording panel tries the published audio first. A Web Audio decoder
+rejection (`EncodingError` or `NotSupportedError`) retries the same URL with
+`?playback=wav`. This applies to initialization, source reload, backing
+selection and remembered-mix export. Uploaded local recordings still decode
+locally. Source fingerprints always come from the original bytes, preserving
+saved recordings when the browser needs a compatible copy.
+
+[The compatibility helper] converts only published source, Demucs stem and
+sonification paths to PCM WAV. Cloud stand-ins are read through the bucket
+SDK; originals and bucket objects remain unchanged. The route retains the
+file sandbox headers. It serves whole files for `decodeAudioData`, not a
+streaming media player. The phone/practice player's native audio elements
+are outside this fallback's scope.
+
+Conversions use a forced input format and file/pipe protocols only, one
+conversion at a time, a 90-second timeout and a 256 MiB input/output ceiling.
+The web process keeps up to 512 MiB of temporary copies, invalidated by source
+size or modification time; a container restart discards them. Failed
+preparation returns 503 and the panel offers a retry.
+
+[The compatibility check] exercises real playback with Ogg decoding disabled,
+native playback, source identity, cloud stand-ins, cache invalidation and
+rejection of unrelated files, symlinks and disguised playlists. This
+simulation does not establish compatibility with every historical Safari.
+
+[The compatibility helper]: ../src/drum_transcribe/playback.py
+[The compatibility check]: ../checks/compatible-playback.py
+
 ## Throttling (gate.py)
 
 Creation (`/api/create`, `/api/upload`) is throttled, and editing existing

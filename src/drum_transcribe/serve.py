@@ -23,7 +23,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import atomic, coordinator, gate, ingest, jobs
+from . import atomic, coordinator, gate, ingest, jobs, playback
 from .beats import BeatGrid, regularize
 from .export import PROBLEMS
 from .ingest import (
@@ -862,7 +862,7 @@ __HELP__
 <div id="addform" hidden>
 __CREATE_FORM__
 </div>
-<script type="module" src="/static/local-recording.js?v=20261003-backing-ring"></script>
+<script type="module" src="/static/local-recording.js?v=20261108-compatible-audio"></script>
 <script>
 // Each version has its own address, /p/<project>/<version>.
 const [PROJECT, VERSION] = location.pathname.split("/").slice(2).map(decodeURIComponent);
@@ -1941,6 +1941,22 @@ class AppHandler(SimpleHTTPRequestHandler):
         file = Path(self.translate_path(self.path))
         name = parse_qs(urlparse(self.path).query).get("download", [""])[0]
         self.save_as = name if re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+", name) else None
+        if parse_qs(urlparse(self.path).query).get("playback") == ["wav"]:
+            try:
+                audio = playback.open_wav(file, self.root)
+            except ValueError:
+                self.send_error(404)
+                return
+            except Exception:  # noqa: BLE001 - bucket/decoder failures share a safe public error
+                self.send_error(503, "Compatible audio could not be prepared. Please try again.")
+                return
+            with audio:
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(os.fstat(audio.fileno()).st_size))
+                self.end_headers()
+                shutil.copyfileobj(audio, self.wfile)
+            return
         if file.is_file() and file.suffix in AUDIO_EXTS and not file.stat().st_size:
             # empty stand-in left by the cloud container's startup sync: the
             # audio stays in the bucket and the browser fetches it from there

@@ -623,7 +623,7 @@ export class Recording {
       this.backingKey = "src";
       const encoded = await r.arrayBuffer();
       this.sourceIdentity = await fingerprint(encoded);
-      this.backing = await this.ctx.decodeAudioData(encoded);
+      this.backing = await this.decodeBacking(encoded, this.version.source);
       this.track = new LocalTrack(this.ctx.sampleRate, this.backing.length);
       this.sourceFrames = this.backing.length;
       this.duration = this.backing.duration;
@@ -831,7 +831,7 @@ export class Recording {
         const bytes = await r.arrayBuffer();
         this.backing = null;
         this.backingKey = null;
-        backing = await this.ctx.decodeAudioData(bytes);
+        backing = await this.decodeBacking(bytes, this.backingFiles()[mix.backing]);
         this.backing = backing;
         this.backingKey = mix.backing;
       }
@@ -966,7 +966,7 @@ export class Recording {
       );
     const bytes = await response.arrayBuffer(),
       identity = await fingerprint(bytes);
-    const backing = await this.ctx.decodeAudioData(bytes);
+    const backing = await this.decodeBacking(bytes, this.version.source);
     this.backing = backing;
     this.backingKey = this.selected = "src";
     this.backingInvalidated = false;
@@ -1325,7 +1325,7 @@ export class Recording {
         request.progress = null;
         request.message = `Preparing ${label(key)} audio…`;
         this.sync();
-        buffer = await this.ctx.decodeAudioData(bytes);
+        buffer = await this.decodeBacking(bytes, this.backingFiles()[key], request);
       }
       if (stale()) return false;
       prepared = true;
@@ -1355,6 +1355,33 @@ export class Recording {
       if (this.pendingBacking === request) {
         this.pendingBacking = null;
         this.sync();
+      }
+    }
+  }
+  async decodeBacking(bytes, url, request) {
+    try {
+      return await this.ctx.decodeAudioData(bytes);
+    } catch (error) {
+      if (!["EncodingError", "NotSupportedError"].includes(error.name)) throw error;
+      if (request?.controller.signal.aborted) throw error;
+      // Older Safari cannot decode Ogg/Opus. Keep the original bytes' identity
+      // for saved recordings, and ask for PCM only after a decoder rejection.
+      const compatible = new URL(url, location.href);
+      compatible.searchParams.set("playback", "wav");
+      if (request) {
+        request.message = `Preparing ${label(request.key)} for this browser…`;
+        this.sync();
+      } else this.status("Preparing audio for this browser…");
+      try {
+        const response = await fetch(compatible, { signal: request?.controller.signal });
+        if (!response.ok) throw Error("Compatible audio is unavailable.");
+        const wav = request ? await this.backingBytes(response, request) : await response.arrayBuffer();
+        const buffer = await this.ctx.decodeAudioData(wav);
+        if (!request) this.messageUntil = 0;
+        return buffer;
+      } catch (failure) {
+        if (failure.name === "AbortError") throw failure;
+        throw Error("Audio could not be prepared for this browser. Choose the track again to retry.");
       }
     }
   }

@@ -178,6 +178,9 @@ submitted, the new version's tab opens. Per version:
   for the recording panel
   below the diagram plays (see [Record your own drums](#record-your-own-drums-in-the-browser)).
   The original uses the downloaded audio, including for YouTube links.
+  If an older browser cannot read a track's audio format, the recording
+  panel automatically tries a WAV copy. Its first load may take longer;
+  the song and your saved drum recording stay unchanged.
   Where local recording is unavailable, choosing a track plays it and reveals
   its player below the diagram. A YouTube original uses YouTube's player.
   A progress bar appears until
