@@ -10,7 +10,7 @@ function decorate() {
         rel: "stylesheet", href: "/static/mobile.css?v=20261108-stream"
       });
       document.head.append(css);
-      new Practice(section, section.querySelector(".flow"));
+      new Practice(section, section.recording?.ui || section.querySelector(".flow"));
       Object.assign(section.practice.el.style, { maxWidth: "40rem", margin: "1rem auto" });
     }
     section.practice.update(version);

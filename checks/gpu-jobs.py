@@ -708,7 +708,14 @@ def check_notation_off_rents_nothing_for_notation():
     rec = w.rec()
     assert len(calls) == 1 and not w.vast.created and rec["state"] == "done", rec
     auth, body = calls[0]
-    assert auth == "Bearer t" and set(body) == {"source", "drums", "no_drums", "beats"}
+    assert auth == "Bearer t" and set(body) == {"source", "drums", "no_drums", "beats", "stream"}
+    stream = body["stream"]
+    assert stream["id"] == rec["splits"][-1]["stream"]
+    assert f"/{SONG}/v1/stream.json?op=put_object" in stream["manifest"]
+    assert 0 < len(stream["drums"]) == len(stream["no_drums"]) <= 512
+    for name in ("drums", "no_drums"):
+        for index, url in enumerate(stream[name]):
+            assert f"/{SONG}/v1/stream/{stream['id']}/{name}.{index:04d}.m4a?op=put_object" in url
     assert f"/{SONG}/v1/beats_raw.json?op=put_object" in body["beats"]
     # the service sends the raw grid; the site straightens its barlines
     assert json.loads((w.root / SONG / "v1" / "beats.json").read_text())["positions"][:5] == [1, 2, 3, 4, 1]
