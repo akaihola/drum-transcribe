@@ -31,6 +31,7 @@ before increasing scale or allowing overlapping deployments.
 from __future__ import annotations
 
 import math
+import json
 import os
 import random
 import re
@@ -272,6 +273,7 @@ class _Job:
             Bucket=bucket, Key=f"{prefix}{v}/done")["Body"].read().strip()
             == str(rec["generation"]).encode()]
         root = self.vdir.resolve()
+        objs.sort(key=lambda obj: obj["Key"].endswith("/stream.json"))
         for o in objs:
             rel = o["Key"][len(prefix):]
             top = rel.split("/", 1)[0]
@@ -362,11 +364,16 @@ class _Job:
         puts: dict = {Path(k).stem: link("put_object", prefix + k) for k in STEMS}
         puts["beats"] = link("put_object", prefix + "beats_raw.json")
         if SEPARATOR in ("scaleway", "modal"):
-            count = min(512, math.ceil(_song_seconds(self.vdir) / 5.85) + 3)
+            seconds = _song_seconds(self.vdir)
+            if not math.isfinite(seconds) or seconds <= 0:
+                seconds = 240
+            count = min(512, math.ceil(seconds / 5.85) + 3)
             stream_prefix = f"{prefix}stream/{attempt['stream']}/"
             puts["stream"] = {"id": attempt["stream"], "manifest": link("put_object", prefix + "stream.json"),
                               **{name: [link("put_object", f"{stream_prefix}{name}.{i:04d}.m4a")
                                         for i in range(count)] for name in ("drums", "no_drums")}}
+            if len(json.dumps(puts).encode()) > 500 * 1024:
+                puts.pop("stream")  # long recordings still get their complete tracks
         thread = threading.Thread(target=_split, daemon=True, args=(
             self.vdir, rec["job"], link("get_object", rec["source"]), puts))
         _splitting[rec["job"]] = thread

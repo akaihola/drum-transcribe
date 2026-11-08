@@ -645,6 +645,39 @@ def service(w, fail=0, redirect=False, lose=False):
         httpd.shutdown()
 
 
+def check_partial_audio_and_grid_before_finished_tracks():
+    from drum_transcribe import streaming
+
+    w = World("scaleway")
+    w.submit(notation=False)
+    rec, etag = jobs.load(SONG, "v1")
+    rec["source"] = "sources/test/source.mp3"
+    rec["splits"] = [{"generation": rec["generation"], "stream": "deadbeefcafe"}]
+    etag = jobs.save(rec, etag)
+    prefix = f"{SONG}/v1/"
+    metadata = {"id": "deadbeefcafe", "type": streaming.MIME, "count": 1,
+                "made": 5.85, "duration": 30, "done": False}
+    w.s3.objs["results", prefix + "beats_raw.json"] = GRID
+    w.s3.objs["results", prefix + "stream.json"] = json.dumps(metadata).encode()
+    for name in ("drums", "no_drums"):
+        w.s3.objs["results", prefix + f"stream/deadbeefcafe/{name}.0000.m4a"] = b"piece"
+    w.s3.objs["results", prefix + "stream/deadbeefcafe/page.html"] = b"unsafe"
+    job = coordinator._Job(coordinator._Pass(w.root, [(rec, etag)]), rec, etag)
+    job.collect()
+    assert (job.vdir / "beats.json").is_file()
+    assert (job.vdir / "stream/deadbeefcafe/no_drums.0000.m4a").is_file()
+    assert not (job.vdir / "stream/deadbeefcafe/page.html").exists()
+    assert not rec["stems"] and rec["state"] == "open" and not w.vast.created
+    assert streaming.progress(job.vdir, rec)["made"] == 5.85
+    for key, value in (("id", "../../outside"), ("count", True), ("count", 513),
+                       ("made", float("nan")), ("type", "text/html")):
+        bad = metadata | {key: value}
+        (job.vdir / "stream.json").write_text(json.dumps(bad))
+        assert streaming.progress(job.vdir, rec) is None, bad
+    (job.vdir / "stream.json").write_text(json.dumps(metadata | {"id": "000000000000"}))
+    assert streaming.progress(job.vdir, rec) is None, "an earlier attempt's pieces escaped"
+
+
 def check_notation_off_rents_nothing_for_notation():
     # the rented GPU separating: one rental, allowed only the two tracks
     w = World()
@@ -993,7 +1026,7 @@ def check_separator_refuses_strangers_cheaply():
             assert b" 200 " in first_line(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
             stalled.sendall(b"x" * 50)  # not JSON: answered 500, no separation
             assert b" 500 " in stalled.recv(200)
-        assert sep.Handler.timeout and sep.MAX_BODY <= 1 << 16
+        assert sep.Handler.timeout and sep.MAX_BODY <= 512 * 1024
     finally:
         httpd.shutdown()
 

@@ -8,6 +8,7 @@ export class Progressive {
     this.info = info;
     this.next = 0;
     this.ticks = 0;
+    this.retryAt = 0;
     this.music = Object.assign(document.createElement("audio"), { crossOrigin: "anonymous" });
     this.music.preservesPitch = true;
     player.el.append(this.music);
@@ -37,7 +38,7 @@ export class Progressive {
   update(info) { if (info?.id === this.info.id) this.info = info; this.fill(); }
 
   async fill() {
-    if (this.filling || this.closed || this.failed) return;
+    if (this.filling || this.closed || this.failed || performance.now() < this.retryAt) return;
     this.filling = true;
     try {
       await Promise.all(this.tracks.map(t => t.open));
@@ -45,16 +46,18 @@ export class Progressive {
         const t = this.p.main.currentTime;
         if (this.music.buffered.length && this.music.buffered.end(this.music.buffered.length - 1) > t + 120) break;
         const index = this.next;
-        await Promise.all(this.tracks.map(async (track, i) => {
+        const data = await Promise.all(this.tracks.map(async (_, i) => {
           const name = i ? "drums" : "no_drums";
-          const response = await fetch(`${this.info.base}/${name}.${String(index).padStart(4, "0")}.m4a`);
+          const response = await fetch(`${this.info.base}/${name}.${String(index).padStart(4, "0")}.m4a`, {cache: "no-store"});
           if (!response.ok) throw Error(`Track piece answered ${response.status}`);
-          const data = await response.arrayBuffer();
+          return response.arrayBuffer();
+        })).catch(error => { error.retryable = true; throw error; });
+        await Promise.all(this.tracks.map(async (track, i) => {
           if (this.closed) return;
           const buffer = track.buffer;
           if (t > 60 && buffer.buffered.length && buffer.buffered.start(0) < t - 30)
             await this.change(buffer, () => buffer.remove(0, t - 30));
-          await this.change(buffer, () => buffer.appendBuffer(data));
+          await this.change(buffer, () => buffer.appendBuffer(data[i]));
         }));
         this.next++;
       }
@@ -62,7 +65,8 @@ export class Progressive {
         for (const track of this.tracks) if (track.media.readyState === "open") track.media.endOfStream();
     } catch (error) {
       // Keep the original audible. Final downloads still arrive normally.
-      this.failed = true;
+      this.failed = !error.retryable;
+      this.retryAt = performance.now() + 2000;
       this.available = false;
       this.level();
       console.warn("Early drumless playback unavailable", error.message);
@@ -84,6 +88,7 @@ export class Progressive {
   }
 
   contains(el, time, ahead) {
+    if (this.info.done) ahead = Math.min(ahead, Math.max(0, this.info.duration - time - 0.03));
     for (let i = 0; i < el.buffered.length; i++)
       if (el.buffered.start(i) <= time && el.buffered.end(i) >= time + ahead) return true;
     return false;
@@ -92,15 +97,16 @@ export class Progressive {
   tick() {
     if (this.failed || this.closed) return;
     const p = this.p, time = p.main.currentTime;
+    if (p.prerolling) return;
     for (const { el } of this.tracks) {
-      el.playbackRate = p.s.speed;
-      if (this.contains(el, time, 0.3) && !el.seeking && Math.abs(el.currentTime - time) > 0.1) {
+      if (el.playbackRate !== p.s.speed) el.playbackRate = p.s.speed;
+      if (this.contains(el, time, 0.3) && !el.seeking && Math.abs(el.currentTime - time) > 0.04) {
         el.currentTime = time;
       }
       if (p.playing && el.paused && this.contains(el, time, 0.3)) el.play().catch(() => {});
     }
     const ready = this.tracks.every(({ el }) => !el.paused && !el.seeking && el.readyState >= 3
-      && Math.abs(el.currentTime - time) < 0.1 && this.contains(el, time, this.available ? 0.3 : 2));
+      && Math.abs(el.currentTime - time) < 0.05 && this.contains(el, time, this.available ? 0.3 : 2));
     if (ready !== this.available) { this.available = ready; this.level(); }
     if (++this.ticks % 40 === 0) this.fill();
   }

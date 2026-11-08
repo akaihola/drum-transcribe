@@ -70,11 +70,11 @@ def pieces(model, wav):
     mix = ((wav - mean) / std)[None]
     size, segment = mix.shape[-1], int(model.samplerate * model.segment)
     stride = int(0.75 * segment)
-    weight = torch.cat([torch.arange(1, segment // 2 + 1),
-                        torch.arange(segment - segment // 2, 0, -1)])
+    weight = torch.cat([torch.arange(1, segment // 2 + 1, device=wav.device),
+                        torch.arange(segment - segment // 2, 0, -1, device=wav.device)])
     weight = weight / weight.max()
-    output = torch.zeros(1, len(model.sources), 2, size)
-    total = torch.zeros(size)
+    output = torch.zeros(1, len(model.sources), 2, size, device=wav.device)
+    total = torch.zeros(size, device=wav.device)
     drums = model.sources.index("drums")
     others = [i for i in range(len(model.sources)) if i != drums]
     for offset in range(0, size, stride):
@@ -94,9 +94,10 @@ def render(source, directory, grants, put):
     from demucs.audio import AudioFile  # ty: ignore[unresolved-import]
     from demucs.pretrained import get_model  # ty: ignore[unresolved-import]
 
-    model = get_model("htdemucs").models[0]
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = get_model("htdemucs").models[0].to(device)
     model.eval()
-    wav = AudioFile(source).read(streams=0, samplerate=model.samplerate, channels=2)
+    wav = AudioFile(source).read(streams=0, samplerate=model.samplerate, channels=2).to(device)
     duration = wav.shape[-1] / model.samplerate
     streams = {name: Stream() for name in ("drums", "no_drums")}
     target = directory / "htdemucs" / "source"
@@ -110,7 +111,7 @@ def render(source, directory, grants, put):
     def publish(data, made, done=False):
         index = int(manifest["count"])
         if index >= len(grants["drums"]):
-            raise RuntimeError("recording exceeds the progressive piece allowance")
+            return  # keep making the full files when a duration estimate was short
         for name in streams:
             put(grants[name][index], data[name], "audio/mp4")
         manifest.update(count=index + 1, made=made, done=done)
@@ -122,8 +123,9 @@ def render(source, directory, grants, put):
                 if previous:
                     previous.result()
                 for name, pcm in (("drums", drums), ("no_drums", music)):
-                    writers[name].write(pcm.numpy().T)
-                    streams[name].write(pcm.numpy())
+                    samples = pcm.cpu().numpy()
+                    writers[name].write(samples.T)
+                    streams[name].write(samples)
                 data = {name: stream.take() for name, stream in streams.items()}
                 previous = uploads.submit(publish, data, made)
             if previous:

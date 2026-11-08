@@ -74,6 +74,10 @@ export class Practice {
   update(v) {
     const was = this.v;
     this.v = v;
+    if (this.partial && v.drumless && (!this.playing || this.partial.failed)) {
+      this.partial.close();
+      this.partial = null;
+    }
     if (this.partial && v.stream && this.partial.info.id !== v.stream.id) {
       this.partial.close();
       this.partial = null;
@@ -94,6 +98,7 @@ export class Practice {
     }
     if (was && !was.drumless && v.drumless) this.ready();
     this.wait(v);
+    this.level();
     this.paint();
   }
 
@@ -102,6 +107,7 @@ export class Practice {
     el.dataset.url = url || "";
     if (!url) return el.removeAttribute("src");
     const t = this.main.currentTime || this.resumeAt;
+    this.resumeAt = t;
     el.src = url;
     el.preservesPitch = true;
     el.playbackRate = this.s.speed;
@@ -197,7 +203,7 @@ export class Practice {
   }
 
   // ---- transport ----------------------------------------------------------
-  async play(from = this.main.currentTime) {
+  async play(from = this.main.readyState ? this.main.currentTime : this.resumeAt) {
     if (!this.main.src) return;
     this.playing = true;
     document.title = document.title.replace(/^Ready · /, "");

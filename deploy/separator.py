@@ -63,6 +63,7 @@ def separate(links: dict) -> dict:
         with urllib.request.urlopen(links["source"], timeout=300) as r:
             src.write_bytes(r.read())
         progressive = links.get("stream")
+        os.environ.setdefault("OMP_NUM_THREADS", str(_cpus()))
         # the beat grid goes up before the tracks: the web app takes a job
         # as finished once the tracks are there, and never looks again
         if "beats" in links:
