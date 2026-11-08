@@ -31,7 +31,10 @@ finished and prints only time, method, path, a WAV-fallback flag and User-Agent.
 query strings, IPs, signed WebSocket URLs and full request headers out of
 output. The WebSocket must negotiate `trace-v1`; Node receives binary
 messages as Blobs, so decode them with `.text()`. Both details were verified
-with requests from the T3 Chromium browser. `/api/*` bypasses this Worker;
+with requests from the T3 Chromium browser. The helper bounds API requests
+to 15 seconds and exits after deleting the tail: native WebSocket close
+handshakes otherwise kept the local Node process alive after successful
+deletion. A two-second run verified cleanup and process exit. `/api/*` bypasses this Worker;
 a visitor just leaving a page open may produce no tail events. Ask for a
 page reload or a track download during the observation window. This cannot
 recover past requests or prove which person made an unidentified request.
