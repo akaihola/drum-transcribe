@@ -9,6 +9,43 @@ Read [cloud operations](../../../docs/operations.md?f) and [GPU workers](../../.
 
 For the temporary drum-slowdown comparison, read [the experiment record](../../../docs/drum-slowdown-experiment.md?f). Verified 2026-11-08 by source inspection: its fixed application route is `/experiments/drum-slowdown`; results belong under the existing sandboxed `/files/` route, never an exception that executes bucket HTML. The record contains measured atom timings, dated cloud pricing, Bungee build/input constraints and tested atom commands. Use the experiment's `publish.sh` only after `render validate` succeeds; it uploads 44 audio/JSON artifacts, builds the trusted page and requests a web redeploy. Verify readiness and public playback separately. The `_experiments/` bucket prefix avoids adding a source-less research entry to the regular song list (its name filter accepts only `[a-z0-9-]+`).
 
+## Browser identity and old-macOS playback
+
+Verified 2026-11-08: the Scaleway application logs for 16:25–16:55 UTC
+contained 3,087 web requests but no User-Agent headers. Python's default
+request logger records path/status and a loopback proxy address; it cannot
+identify a visitor's browser. Do not infer Safari/macOS versions from those
+logs. Cloudflare GraphQL exposes `userAgent` in
+`ZoneHttpRequestsAdaptiveGroupsDimensions`, but the existing Worker token
+was denied `zone.analytics.read`; the older DNS token failed authentication.
+
+The Worker token can create a **live** tail for `plokkaus-front`. Run from
+the project checkout on tinni, where the ignored Worker credentials live:
+
+```bash
+node .agents/skills/drum-transcribe-deployment/scripts/tail-browser-agents.mjs .secrets.cloudflare-worker.env 180
+```
+
+The [helper](scripts/tail-browser-agents.mjs) deletes its temporary tail when
+finished and prints only time, method, path and User-Agent. Keep cookies,
+query strings, IPs, signed WebSocket URLs and full request headers out of
+output. The WebSocket must negotiate `trace-v1`; Node receives binary
+messages as Blobs, so decode them with `.text()`. Both details were verified
+with requests from the T3 Chromium browser. `/api/*` bypasses this Worker;
+a visitor just leaving a page open may produce no tail events. Ask for a
+page reload or a track download during the observation window. This cannot
+recover past requests or prove which person made an unidentified request.
+
+The recording panel's `decodeAudioData` failure can happen during its
+mandatory Original initialization before a selected stem is downloaded.
+The cloud currently publishes Ogg/Opus originals as well as processed
+stems. [WebKit's release note](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/#media)
+places Ogg support at Safari 18.4 on macOS 15.4 and the corresponding mobile
+OS releases. Do not treat a simulated decoder failure as a real old-Mac test.
+[The focused regression](../../../checks/compatible-playback.py) disables
+Ogg decoding and checks audible PCM fallback, switching, original-byte
+fingerprints, cloud stand-ins and file-sandbox restrictions.
+
 Browser checks on tinni, 2026-11-08: PinchTab health succeeded but navigation twice returned `Error 503: instance not ready after 10s (may be restarting)`. T3 preview worked. Use `preview_open({})` for a blank tab; an explicit `about:blank` was rejected. For audio-position assertions, wait for the `seeked` event before switching the source: setting `currentTime` starts an asynchronous seek. A completed seek preserved 5 s → 12.5 s → 5 s on the comparison's synthetic fixture.
 
 Prepared on 2026-11-08 for the next atom checks: the task-local SSH
