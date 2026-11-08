@@ -235,6 +235,11 @@ submitted, the new version's tab opens. Per version:
   has finished);
 - a **"?" help button** on every page opens illustrated instructions.
 
+Typing a song name searches after a one-second pause; **Make drumless track**
+can still search immediately. Results scroll inside their own panel, so you
+can browse up to 30 matches without a very long page. Links and files still
+wait for your explicit action. Choosing a result starts processing.
+
 **On a phone** a song opens as a **practice player** for the track
 without drums:
 
