@@ -23,8 +23,9 @@ for row in manifest['renders']:
 files.append(root / 'manifest.json')  # Publish the index after its audio.
 s3, bucket = results_bucket()
 for path in files:
-    key = path.relative_to('output').as_posix()
-    s3.upload_file(str(path), bucket, key)
+    key = '_experiments/' + path.relative_to('output').as_posix()
+    s3.upload_file(str(path), bucket, key, ExtraArgs={"ContentType":
+        {".json": "application/json", ".m4a": "audio/mp4", ".wav": "audio/wav"}[path.suffix]})
     assert s3.head_object(Bucket=bucket, Key=key)['ContentLength'] == path.stat().st_size
 print(f'Uploaded and checked sizes of {len(files)} experiment files.', flush=True)
 PY
