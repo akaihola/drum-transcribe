@@ -13,6 +13,7 @@
 // "practice:<song>/<version>"); the front page lists them as Your songs,
 // and its ▶ opens the song with #play to carry on at once.
 import { BeatGrid } from "./recording-grid.js";
+import { Progressive } from "./progressive.js?v=20261108-stream";
 
 const SLOWEST = 0.5, FASTEST = 1.25, AHEAD = 0.2;  // s of clicks scheduled ahead
 const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -73,8 +74,19 @@ export class Practice {
   update(v) {
     const was = this.v;
     this.v = v;
-    this.track(this.main, v.drumless || v.source);
-    this.track(this.drums, v.drumless && v.drums);
+    if (this.partial && v.stream && this.partial.info.id !== v.stream.id) {
+      this.partial.close();
+      this.partial = null;
+    }
+    if (!v.drumless && v.stream && !this.partial && Progressive.supported(v.stream.type))
+      this.partial = new Progressive(this, v.stream);
+    if (this.partial) {
+      this.track(this.main, v.source);
+      this.partial.update(v.stream);
+    } else {
+      this.track(this.main, v.drumless || v.source);
+      this.track(this.drums, v.drumless && v.drums);
+    }
     if (v.tracked && this.gridFor !== v.progress.sig) {  // new results may bring a new grid
       this.gridFor = v.progress.sig;
       fetch(v.beats).then(r => r.json()).then(b => { this.grid = new BeatGrid(b); this.paint(); })
@@ -110,6 +122,8 @@ export class Practice {
     card.querySelector("b").textContent = ["Fetching the song", "Taking out the drums"][step];
     card.querySelector("span").textContent = t.eta != null ? `· ${minutes(t.eta)} left`
       : t.state === "queued" ? "· waiting its turn" : t.state === "stopped" ? "· interrupted" : "";
+    if (v.stream) card.querySelector("span").textContent =
+      `· drumless track made to ${clock(v.stream.made)} of ${clock(v.stream.duration)}`;
     const [got, split] = card.querySelectorAll(".pp-bar i"), pct = t.pct || 0;
     got.style.width = `${step ? 10 : pct / 10}%`;  // fetching: the bar's first tenth
     split.style.width = `${step ? pct * 0.9 : 0}%`;  // taking out the drums: the rest
@@ -154,6 +168,7 @@ export class Practice {
       this.level();
     }
     await this.ctx.resume();
+    this.partial?.audio();
   }
 
   // The music's gains: silent through a count-in, else the mix. The drums
@@ -166,6 +181,7 @@ export class Practice {
       g.gain.cancelScheduledValues(0);
       g.gain.setValueAtTime(off ? 0 : Math.min(1, i ? d : 2 - d), at ?? this.ctx.currentTime);
     });
+    this.partial?.level(off, at);
   }
 
   beep(at, pos, level = 0.5) {  // the recording panel's click: high on "one"
@@ -221,12 +237,14 @@ export class Practice {
     if (this.prerolling) {  // before 0:00 the music waits (it may be playing: a loop's next pass)
       this.main.pause();
       this.drums.pause();
+      this.partial?.music.pause();
     } else this.start();
     this.timer ??= setInterval(() => this.tick(), 25);
   }
 
   seek(t, clicksFrom = t) {
     for (const el of [this.main, this.drums]) if (el.src) el.currentTime = t;
+    if (this.partial) this.partial.music.currentTime = t;
     this.seekedTo = t;
     this.seekedMs = performance.now();
     this.clickedTo = clicksFrom;
@@ -234,7 +252,11 @@ export class Practice {
   }
 
   start() {
-    for (const el of [this.main, this.drums]) if (el.src) el.play().catch(() => {});
+    for (const el of [this.main, this.drums, ...(this.partial ? [this.partial.music] : [])]) if (el.src) {
+      el.preservesPitch = true;
+      el.playbackRate = this.s.speed;
+      el.play().catch(() => {});
+    }
   }
 
   pause() {
@@ -243,6 +265,7 @@ export class Practice {
     this.timer = null;
     this.main.pause();
     this.drums.pause();
+    this.partial?.music.pause();
     this.stopBeeps();
     if (this.countTo != null) {  // stopped while counting in: back to where it would start
       this.seek(this.countTo);
@@ -254,6 +277,11 @@ export class Practice {
     this.remember();
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
     this.paint();
+    if (this.partial && this.v.drumless) {
+      this.partial.close();
+      this.partial = null;
+      this.update(this.v);
+    }
   }
 
   stopBeeps() {
@@ -288,7 +316,8 @@ export class Practice {
     // on a phone's network a seek takes seconds, and starting it again every
     // few ticks kept them from ever arriving (126 requests per jump).
     const d = this.drums;
-    if (d.src && !d.paused && !d.seeking && performance.now() - this.seekedMs > 1500
+    this.partial?.tick();
+    if (!this.partial && d.src && !d.paused && !d.seeking && performance.now() - this.seekedMs > 1500
         && Math.abs(d.currentTime - m.currentTime) > 0.1) d.currentTime = m.currentTime;
     if (++this.ticks % 4 === 0) this.paint();
     if (this.ticks % 80 === 0) this.remember();  // every 2 s
@@ -331,7 +360,8 @@ export class Practice {
   set(change) {
     const old = this.s.speed;
     Object.assign(this.s, change);
-    for (const el of [this.main, this.drums]) el.playbackRate = this.s.speed;
+    for (const el of [this.main, this.drums, ...(this.partial ? [this.partial.music] : [])])
+      el.playbackRate = this.s.speed;
     if (this.playing && this.ctx)  // the same song position on the audio clock
       this.anchor = this.ctx.currentTime - (this.ctx.currentTime - this.anchor) * old / this.s.speed;
     if ("drums" in change && this.countTo == null) this.level();

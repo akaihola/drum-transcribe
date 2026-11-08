@@ -149,7 +149,7 @@ def version_progress(vdir: Path, running: bool, rec: dict | None = None) -> dict
     # changes whenever the page has something new to show
     results = [*vdir.glob("source.*"), *filter(None, stems),
                *vdir.glob("*/sonification.ogg"), *vdir.glob("*/score.musicxml"),
-               vdir / "beats.json", vdir / "keep-raw-bars"]
+               vdir / "beats.json", vdir / "keep-raw-bars", vdir / "stream.json"]
     sig = " ".join([str(job), *(f"{f.relative_to(vdir)}@{f.stat().st_mtime_ns}"
                                 for f in results if f.exists())])
     return {"job": job, "tasks": tasks, "sig": sig}

@@ -34,7 +34,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-MAX_BODY = 64 * 1024  # three links: a few kB
+MAX_BODY = 512 * 1024  # bounded grants for the two progressive tracks
 _ONE = threading.Lock()  # one separation at a time: each takes the instance's processors
 
 
@@ -62,9 +62,7 @@ def separate(links: dict) -> dict:
         src = Path(tmp) / "source"  # Demucs and ffmpeg tell the format by its content
         with urllib.request.urlopen(links["source"], timeout=300) as r:
             src.write_bytes(r.read())
-        _run([sys.executable, "-m", "demucs.separate", "--two-stems", "drums",
-              "--other-method", "add", "-n", "htdemucs", "-o", tmp, str(src)],
-             env=os.environ | {"OMP_NUM_THREADS": str(_cpus())})
+        progressive = links.get("stream")
         # the beat grid goes up before the tracks: the web app takes a job
         # as finished once the tracks are there, and never looks again
         if "beats" in links:
@@ -72,6 +70,16 @@ def separate(links: dict) -> dict:
                 _put(links["beats"], json.dumps(beats(src, Path(tmp))).encode(), "application/json")
             except Exception as e:  # noqa: BLE001 - no grid, but the tracks still count
                 print(f"no beat grid: {e!r}", file=sys.stderr, flush=True)
+        if progressive:
+            import torch  # ty: ignore[unresolved-import]
+            from progressive import render
+
+            torch.set_num_threads(_cpus())
+            render(src, Path(tmp), progressive, _put)
+        else:
+            _run([sys.executable, "-m", "demucs.separate", "--two-stems", "drums",
+                  "--other-method", "add", "-n", "htdemucs", "-o", tmp, str(src)],
+                 env=os.environ | {"OMP_NUM_THREADS": str(_cpus())})
         for name in ("drums", "no_drums"):
             ogg = Path(tmp) / f"{name}.ogg"
             # 48 kHz, ~110 kbps a channel: the project's own Opus copies

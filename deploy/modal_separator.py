@@ -24,7 +24,8 @@ image = (modal.Image.debian_slim(python_version="3.12")
          .run_commands("python -c \"from demucs.pretrained import get_model; get_model('htdemucs')\"",
                        "python -c \"from beat_this.inference import File2Beats; "
                        "File2Beats('final0', device='cpu')\"")
-         .add_local_file(Path(__file__).with_name("separator.py"), "/root/separator.py"))
+         .add_local_file(Path(__file__).with_name("separator.py"), "/root/separator.py")
+         .add_local_file(Path(__file__).with_name("progressive.py"), "/root/progressive.py"))
 app = modal.App("drum-transcribe-separator", image=image)
 
 

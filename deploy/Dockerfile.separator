@@ -13,6 +13,6 @@ ENV TORCH_HOME=/app/torch
 RUN python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
     && python -c "from beat_this.inference import File2Beats; File2Beats('final0', device='cpu')"
 WORKDIR /app
-COPY separator.py ./
+COPY separator.py progressive.py ./
 ENV PORT=8080
 CMD ["python", "separator.py"]

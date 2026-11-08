@@ -30,6 +30,7 @@ before increasing scale or allowing overlapping deployments.
 
 from __future__ import annotations
 
+import math
 import os
 import random
 import re
@@ -41,6 +42,7 @@ from pathlib import Path
 from . import gate, ingest, jobs, split, vast
 from .beats import BeatGrid, regularize
 from .ingest import AUDIO_EXTS, marker
+from .progress import _song_seconds
 
 IMAGE = "ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04b"  # stems-first, with the beat grid
 LABEL = "drum-transcribe/"  # every rental is <LABEL><job>/<claim>; others aren't ours
@@ -127,7 +129,7 @@ def reconcile(root: Path) -> bool:
         job.push_log()
     if p.vast_ok:
         p.sweep()
-    return any(rec["state"] == "open" and not rec["stems"] and jobs.unsettled(rec)
+    return any(rec["state"] == "open" and not rec["stems"] and (rec["source"] or jobs.unsettled(rec))
                for rec, _ in p.recs)
 
 
@@ -273,11 +275,15 @@ class _Job:
         for o in objs:
             rel = o["Key"][len(prefix):]
             top = rel.split("/", 1)[0]
+            current_stream = rec.get("splits", [])[-1].get("stream") if rec.get("splits") else None
+            partial = bool(current_stream) and o["Key"] in fresh and (
+                rel == "stream.json" or bool(re.fullmatch(
+                    rf"stream/{current_stream}/(?:drums|no_drums)\.[0-9]{{4}}\.m4a", rel)))
             if (Path(rel).name in LOCAL or rel.endswith("/done") or _seen.get(o["Key"]) == o["ETag"]
                     or (top in rec["variants"] and top not in done)
                     or (top == "stems" and not stems)
                     or (top not in (*rec["variants"], "workers", "stems") and not done
-                        and not (top in SHARED and stems and o["Key"] in fresh))):
+                        and not partial and not (top in SHARED and o["Key"] in fresh))):
                 continue
             path = (root / rel).resolve()
             if not path.is_relative_to(root):  # a rented host wrote this name
@@ -340,8 +346,9 @@ class _Job:
             self.fail(f"could not make the drumless track on {SEPARATOR}: "
                       f"{why or 'the site restarted during the last try'}")
             return
-        rec["splits"].append({"generation": rec["generation"], "backend": SEPARATOR,
-                              "started": time.time()})
+        attempt = {"generation": rec["generation"], "backend": SEPARATOR,
+                   "started": time.time(), "stream": uuid.uuid4().hex[:12]}
+        rec["splits"].append(attempt)
         self.save()
         self.log(marker(f"separating drums stem on {SEPARATOR} "
                         f"(try {tries + 1} of {SPLIT_TRIES})"))
@@ -352,8 +359,14 @@ class _Job:
                                              Params={"Bucket": bucket, "Key": key})
 
         prefix = f"{rec['song']}/{rec['version']}/"
-        puts = {Path(k).stem: link("put_object", prefix + k) for k in STEMS}
+        puts: dict = {Path(k).stem: link("put_object", prefix + k) for k in STEMS}
         puts["beats"] = link("put_object", prefix + "beats_raw.json")
+        if SEPARATOR in ("scaleway", "modal"):
+            count = min(512, math.ceil(_song_seconds(self.vdir) / 5.85) + 3)
+            stream_prefix = f"{prefix}stream/{attempt['stream']}/"
+            puts["stream"] = {"id": attempt["stream"], "manifest": link("put_object", prefix + "stream.json"),
+                              **{name: [link("put_object", f"{stream_prefix}{name}.{i:04d}.m4a")
+                                        for i in range(count)] for name in ("drums", "no_drums")}}
         thread = threading.Thread(target=_split, daemon=True, args=(
             self.vdir, rec["job"], link("get_object", rec["source"]), puts))
         _splitting[rec["job"]] = thread

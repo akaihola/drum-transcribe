@@ -38,6 +38,7 @@ from .ingest import (
     title_of,
 )
 from .progress import playback_stem, version_progress, wants_notation
+from .streaming import progress as stream_progress
 
 DOWNLOADS = [
     ("score.mscz", "MuseScore file"),
@@ -840,8 +841,10 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261106-bar">
-    <script type="module" src="/static/mobile.js?v=20261106-bar"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-stream">
+    <script type="module" src="/static/mobile.js?v=20261108-stream"><\\/script>`);
+} else {
+  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-stream"><\\/script>`);
 }
 </script>
 </head>
@@ -1792,12 +1795,14 @@ def scan_output(root: Path) -> dict:
                              or fixed.positions.tolist() != g.positions.tolist())
             except (OSError, ValueError, KeyError):
                 pass  # no grid yet
+            stream = stream_progress(vdir, rec)
             versions.append({
                 "name": vdir.name,
                 "source": f"{rel}/{sources[0].name}" if sources else None,
                 "sourceIdentity": f"{sources[0].name}:{sources[0].stat().st_size}:"
                 f"{sources[0].stat().st_mtime_ns}" if sources else None,
                 "youtube": youtube_id(vdir),
+                "stream": stream | {"base": f"{rel}/stream/{stream['id']}"} if stream else None,
                 "beats": f"{rel}/beats.json",
                 "irregular": irregular,
                 "raw_bars": rec["raw_bars"] if rec else (vdir / "keep-raw-bars").exists(),

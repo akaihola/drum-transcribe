@@ -1,0 +1,151 @@
+"""Hear the real early player, its pitch, joins, fallback and final handover.
+
+Run on atom with the main environment, Playwright, numpy and ffmpeg.
+Uses generated tones and local HTTP only; it never submits a cloud song.
+"""
+
+import base64
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+from playwright.sync_api import sync_playwright
+
+from drum_transcribe import serve, streaming
+from drum_transcribe.beats import BeatGrid
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy"))
+from progressive import Stream
+
+root = Path(tempfile.mkdtemp())
+version = root / "early-song" / "1"
+directory = version / "stream" / "deadbeefcafe"
+directory.mkdir(parents=True)
+sr = 44100
+t = np.arange(30 * sr) / sr
+tones = {"source": 0.2 * np.sin(2 * np.pi * 330 * t),
+         "no_drums": 0.2 * np.sin(2 * np.pi * 440 * t),
+         "drums": 0.2 * np.sin(2 * np.pi * 2000 * t)}
+for name, tone in tones.items():
+    target = version / ("source.ogg" if name == "source" else name + ".ogg")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr),
+                    "-ac", "1", "-i", "pipe:0", "-c:a", "libopus", str(target)],
+                   input=tone.astype(np.float32).tobytes(), check=True)
+    if name == "source":
+        continue
+    encoder = Stream()
+    try:
+        for i in range(6):
+            pcm = np.stack([tone[i * 5 * sr:(i + 1) * 5 * sr]] * 2)
+            encoder.write(pcm)
+            data = encoder.take()
+            if i == 5:
+                data += encoder.close()
+            (directory / f"{name}.{i:04d}.m4a").write_bytes(data)
+    finally:
+        encoder.abort()
+
+metadata = {"id": "deadbeefcafe", "duration": 30, "made": 10, "count": 2,
+            "type": streaming.MIME, "done": False}
+manifest = version / "stream.json"
+
+
+def publish(count, made, done=False):
+    metadata.update(count=count, made=made, done=done)
+    manifest.write_text(json.dumps(metadata))
+
+
+publish(2, 10)
+BeatGrid(np.arange(0, 30, 0.5), np.tile([1, 2, 3, 4], 15)).save(version / "beats.json")
+httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(serve.AppHandler, root=root))
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+url = f"http://localhost:{httpd.server_port}"
+
+record = """async seconds => {
+ const p=document.querySelector('section[data-song]').practice;
+ const chunks=[], tap=p.ctx.createScriptProcessor(4096,1,1);
+ const gains=[...p.gains, ...(p.partial?.gain ? [p.partial.gain] : [])];
+ gains.forEach(g=>g.connect(tap));tap.connect(p.ctx.destination);
+ tap.onaudioprocess=e=>chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+ await new Promise(r=>setTimeout(r,seconds*1000));
+ gains.forEach(g=>g.disconnect(tap));tap.disconnect();
+ const pcm=new Float32Array(chunks.reduce((n,c)=>n+c.length,0));
+ chunks.reduce((n,c)=>(pcm.set(c,n),n+c.length),0);
+ const bytes=new Uint8Array(pcm.buffer);let value='';
+ for(let i=0;i<bytes.length;i+=32768)value+=String.fromCharCode(...bytes.subarray(i,i+32768));
+ return {pcm:btoa(value),sampleRate:p.ctx.sampleRate};
+}"""
+
+
+def sound(page, frequency, seconds=2):
+    captured = page.evaluate(record, seconds)
+    pcm = np.frombuffer(base64.b64decode(captured["pcm"]), np.float32)
+    assert len(pcm) > captured["sampleRate"], "no Web Audio output"
+    bins = np.abs(np.fft.rfft(pcm * np.hanning(len(pcm))))
+    pitch = np.argmax(bins) * captured["sampleRate"] / len(pcm)
+    assert abs(pitch - frequency) < 3, (pitch, frequency)
+    windows = pcm[:len(pcm) // 480 * 480].reshape(-1, 480)
+    assert np.min(np.sqrt(np.mean(windows ** 2, axis=1))) > 0.01, "gap or silence in early audio"
+    print(f"ok early audio {pitch:.1f} Hz, no silent 10 ms windows", flush=True)
+
+
+def check(browser, width):
+    publish(2, 10)
+    context = browser.new_context(viewport={"width": width, "height": 760})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url + "/p/early-song/1")
+    page.wait_for_selector(".pp-play")
+    page.wait_for_function("document.querySelector('section[data-song]').practice?.partial?.next === 2")
+    page.evaluate("document.querySelector('section[data-song]').practice.set({speed:0.85})")
+    page.click(".pp-play")
+    page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
+    sound(page, 440)
+    # A join around 5 s belongs to one continuous encoding, without silence.
+    page.evaluate("document.querySelector('section[data-song]').practice.move(4)")
+    page.wait_for_timeout(500)
+    sound(page, 440, 2.5)
+    page.evaluate("document.querySelector('section[data-song]').practice.set({drums:2})")
+    sound(page, 2000)
+    page.evaluate("document.querySelector('section[data-song]').practice.move(18)")
+    page.wait_for_function("!document.querySelector('section[data-song]').practice.partial.available")
+    sound(page, 330)
+    publish(6, 30, True)
+    page.evaluate("refreshVersion('1')")
+    page.wait_for_function("document.querySelector('section[data-song]').practice.partial.next === 6")
+    page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
+    sound(page, 2000)
+    stems = version / "stems" / "htdemucs" / "source"
+    stems.mkdir(parents=True, exist_ok=True)
+    for name in ("drums", "no_drums"):
+        (stems / (name + ".ogg")).write_bytes((version / (name + ".ogg")).read_bytes())
+    page.evaluate("refreshVersion('1')")
+    page.wait_for_function("!!document.querySelector('section[data-song]').practice.v.drumless")
+    page.click(".pp-play")
+    page.wait_for_function("!document.querySelector('section[data-song]').practice.partial")
+    page.click(".pp-play")
+    sound(page, 2000)
+    assert not errors, errors
+    print(f"ok {width}px: original fallback, return to drumless, pitch, drums and final handover", flush=True)
+    for name in ("drums", "no_drums"):
+        (stems / (name + ".ogg")).unlink()
+    context.close()
+
+
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        for width in (390, 1280):
+            check(browser, width)
+        browser.close()
+finally:
+    httpd.shutdown()
+
+print("all progressive playback checks passed")
