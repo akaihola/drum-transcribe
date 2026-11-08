@@ -251,7 +251,10 @@ without drums:
   plays). The loop shows as a teal band on the ruler; drag its edges to
   make it longer or shorter, always in whole bars.
 - **Click** plays a metronome that follows the song's own beat, also
-  where the band speeds up or slows down. **Count-in** plays one bar of
+  where the band speeds up or slows down. All clicks sound the same by
+  default. Turn **Accent** on for a higher click on beat one of each bar,
+  including during the count-in; the song remembers your choice.
+  **Count-in** plays one bar of
   clicks before the music starts, and before every pass of the loop.
 - At the bottom: **−1 bar**, the big **▶** and **⟲ again** (back to the
   loop's start, or to where you last pressed play).

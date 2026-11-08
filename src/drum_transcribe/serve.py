@@ -472,7 +472,8 @@ HELP_HTML = """
   without drums: the bar ruler (tap or drag to move), <b>Drums</b> to bring
   the drums back in, <b>Speed</b> without changing the pitch, <b>Loop</b>
   (the 4 bars around the playhead; drag the teal band's edges), <b>Click</b>
-  and <b>Count-in</b> (a bar of clicks before playing and before each loop
+  (even clicks; turn <b>Accent</b> on for a higher beat one) and
+  <b>Count-in</b> (a bar of clicks before playing and before each loop
   pass), and the big &#9654;. A Bluetooth pedal's Space and arrow keys work
   too. <b>&#8943;</b> at the top holds the downloads, the notation, recording
   yourself, all files, the technical log and this help. A <b>Score</b> tab
@@ -841,10 +842,10 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-aac-mixer">
-    <script type="module" src="/static/mobile.js?v=20261108-aac-mixer"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-accent">
+    <script type="module" src="/static/mobile.js?v=20261108-accent"><\\/script>`);
 } else {
-  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-aac-mixer"><\\/script>`);
+  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-accent"><\\/script>`);
 }
 </script>
 </head>

@@ -88,7 +88,8 @@ html.mobile.madd :is(.mtabs, .mplay) { display: none; }
 .pp-row button { width: 52px; height: 52px; padding: 0; border: 1.5px solid var(--hairline); border-radius: 50%;
   background: var(--card); font: 500 26px/1 var(--sans); color: var(--ink); cursor: pointer; }
 .pp-row button + output { flex: 1; min-width: 0; text-align: center; font-size: 22px; color: var(--ink); }
-.pp-toggles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pp-toggles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 24rem) { .pp-toggles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pp-toggles button { display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 60px; padding: 4px; border: 1.5px solid var(--hairline); border-radius: 16px;
   background: var(--card); font: 500 17px/1.2 var(--sans); color: var(--ink); cursor: pointer; }

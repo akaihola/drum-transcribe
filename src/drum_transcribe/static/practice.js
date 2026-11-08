@@ -38,6 +38,7 @@ const HTML = `<audio crossorigin="anonymous" preload="metadata"></audio>
   <output></output><button type="button" data-act="faster" aria-label="Faster">+</button></div>
 <div class="pp-toggles"><button type="button" data-act="loop" aria-pressed="false">Loop<small></small></button>
   <button type="button" data-act="click" aria-pressed="false">Click<small>follows the song</small></button>
+  <button type="button" data-act="accent" aria-pressed="false">Accent<small>beat one</small></button>
   <button type="button" data-act="countIn" aria-pressed="false">Count-in<small>1 bar</small></button></div>
 <div class="pp-transport"><button type="button" data-act="back">−1<small>bar</small></button>
   <button type="button" class="pp-play" data-act="toggle"></button>
@@ -46,7 +47,7 @@ const HTML = `<audio crossorigin="anonymous" preload="metadata"></audio>
 export class Practice {
   constructor(section, before) {
     section.practice = this;
-    this.s = { speed: 1, drums: 0, loop: null, click: false, countIn: false };  // [from, to) bars
+    this.s = { speed: 1, drums: 0, loop: null, click: false, accent: false, countIn: false };  // [from, to) bars
     this.key = `practice:${PROJECT}/${section.dataset.song}`;
     const saved = JSON.parse(localStorage[this.key] || "null");
     if (saved) Object.assign(this.s, saved.s);
@@ -327,7 +328,7 @@ export class Practice {
     const now = (ctx.currentTime - this.anchor) * s.speed, ahead = now + AHEAD * s.speed;
     if (g) for (const b of g.clicks(this.clickedTo, ahead))
       if (s.click || (this.countTo != null && b.t < this.countTo - 0.01))
-        this.beep(this.anchor + b.t / s.speed, b.pos);
+        this.beep(this.anchor + b.t / s.speed, s.accent ? b.pos : 0);
     this.clickedTo = Math.max(this.clickedTo, ahead);
     if (this.countTo != null && ahead >= this.countTo) {
       const at = this.anchor + this.countTo / s.speed;
@@ -422,7 +423,7 @@ export class Practice {
     if (what === "slower" || what === "faster")
       this.set({ speed: Math.round(Math.min(FASTEST, Math.max(SLOWEST,
         s.speed + (what === "faster" ? 0.05 : -0.05))) * 100) / 100 });
-    if (what === "click" || what === "countIn") this.set({ [what]: !s[what] });
+    if (["click", "accent", "countIn"].includes(what)) this.set({ [what]: !s[what] });
     if (what === "loop" && g) {  // the 4 bars around the playhead
       const { bar } = g.barAt(this.main.currentTime + 0.05), from = Math.max(1, bar - (bar - 1) % 4);
       this.set({ loop: s.loop ? null : [from, from + 4] });
@@ -491,7 +492,7 @@ export class Practice {
     out.textContent = !this.drums.src ? "not yet" : !mix ? "off" : mix < 100 ? `${mix} %`
       : mix === 100 ? "original" : mix < 200 ? `music ${200 - mix} %` : "drums only";
     el.querySelector(".pp-row:not(label) output").textContent = `${Math.round(s.speed * 100)} %`;
-    for (const k of ["loop", "click", "countIn"]) {
+    for (const k of ["loop", "click", "accent", "countIn"]) {
       const b = el.querySelector(`[data-act="${k}"]`);
       b.disabled = !g;
       b.setAttribute("aria-pressed", k === "loop" ? !!s.loop : s[k]);

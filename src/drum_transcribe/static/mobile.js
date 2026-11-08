@@ -4,7 +4,7 @@
 // notation, recording yourself and the technical log. The page's own
 // players stay in the hidden .flow, so live refresh and the score work as
 // on a computer.
-import { Practice } from "./practice.js?v=20261108-aac-mixer";
+import { Practice } from "./practice.js?v=20261108-accent";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

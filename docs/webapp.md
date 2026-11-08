@@ -50,7 +50,7 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 
 **Your songs.** The practice player (phones) keeps each version's place
 and settings in `localStorage["practice:<song>/<version>"]` as `{s:
-{speed, drums, loop, click, countIn}, t, at}`, written when the version
+{speed, drums, loop, click, accent, countIn}, t, at}`, written when the version
 is shown on opening, on every change, every 2 s while playing and on
 `pagehide`. The front page lists the entries whose version still exists in
 `/api/index`, newest `at` first, above the form, with a status chip from
@@ -468,7 +468,11 @@ stage; task 27 replaced them with the player, following
   (`anchor` = audio time of 0:00, re-read from the drumless element's
   `currentTime` when it strays by over 30 ms) and schedules the clicks
   0.2 s ahead on the audio clock: every beat with Click, the bar before
-  the start with Count-in. A count-in runs from the downbeat of the bar
+  the start with Count-in. Clicks are uniform by default; Accent raises
+  beat one's pitch for both Click and Count-in. The choice is remembered
+  per version, with missing `accent` in older settings treated as false.
+  The two-tone ready chime is independent of Accent.
+  A count-in runs from the downbeat of the bar
   before the start's bar: the music seeks 0.3 s earlier still (so its
   clock runs before the first click is due) and both gains stay at 0
   until the start; before 0:00 the music is paused, the audio clock
