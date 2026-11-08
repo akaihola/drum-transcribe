@@ -53,10 +53,11 @@ availability test. A MediaSource blob URL exists even while the original is
 audible beyond the buffered section, so the control can appear usable without
 affecting sound. Starting the original before slow first chunks arrive can
 leave playback ahead. Task 33 is reopened after Antti reported this symptom;
-his browser/device is not inferred from it. The prepared correction names the
-current mode, disables that inaudible mix and offers Play ready part, seeking
-to the first interval buffered in both tracks. Browser checks must include
-late first chunks with the original already beyond that interval.
+his browser/device is not inferred from it. The correction names the current
+mode, disables that inaudible mix and offers Play ready part, seeking to the
+first interval buffered in both tracks. A loop outside that interval is cleared.
+Browser checks must include late first chunks with the original already beyond
+that interval.
 
 A read-only replay in an isolated Chromium tab used the existing Creedence
 stream `3ccfa877da40`, count 2, made 11.7 s and done=false in local page state;
@@ -67,6 +68,52 @@ peaks were 0.041335/0.038008; gains were original=0, drums=0/music=1 then
 original=0, drums=1/music=0. These are stored-chunk replay measurements, not
 a new processing run or a test on Antti's browser. A rushed replay before
 source readiness produced no playback; do not count that as codec evidence.
+
+Released 2026-11-08 from main `5c246da09d22713b413c00a4813cd457bc1c6461`,
+ready 20:25:52Z, web digest
+`sha256:f23cc54d3c6d4aabc8e6786652041cea5781a219a186740a72332257ac653bdb`.
+Rebasing changed documentation only; application, deployment, configuration and
+checks matched atom-tested `74d660d717548057da91f0c9c726821ff304087c`.
+The regression passed at 390/1280 px with the original at 18 s before 10 s of
+chunks arrived, then original/drumless/drums-only audio measurements, joins,
+85% pitch, fallback and finished reload. Phone-flow, newcomers, file sandbox,
+hostile names and compatible playback also passed. All five versioned practice
+assets matched public hashes. The separator was unchanged.
+
+Public Creedence replay with only two stored chunks buffered to 11.029333 s:
+at 40.640452 s the mix was disabled and gains original/drums/music were 1/0/0.
+Play ready part returned to separated audio. At 5.208376/5.930731 s, drumless
+and drums-only peaks were 0.019941/0.123748, gains 0/0/1 then 0/1/0, without
+media errors. A fresh 390px page loaded the phone module and offered the same
+action. This changes local browser state only; it is not a new processing run
+or evidence of Antti's browser. One earlier desktop replay returned
+`MEDIA_ELEMENT_ERROR: Format error` for the original; `audio.load()` recovered
+and the fresh phone page did not reproduce it. Its cause is unverified.
+The experiment retained 21 sounds, 84 rating buttons and a 206/1024-byte range.
+
+## Incremental YouTube search
+
+Released and verified 2026-11-08 with the same web image: typing text waits
+one second, then searches. Links/files still wait for explicit submission;
+choosing a result creates the song. `.search-status` holds the status outside
+the `.hits` scroll region. Aborted or superseded replies cannot replace the
+current query. Thirty Herbie Hancock matches appeared after a measured
+1000 ms pause. The region was 266px high at 390×664 and 320px at 1280×800;
+scrolling it from 0 to 500px retained the page's 210px position. Selecting a
+live result was deliberately not tested because it starts a separation.
+The mocked atom browser check covers that explicit selection and stale replies.
+
+Dallape main `7222b71f6cdbad153fdbff9a855babd70cc0afca` raises its bounded
+flat request from six to thirty. Its 77 backend tests and Node checks passed.
+Image `sha256:6d7d513ca5b9c26f9cd6e633d500aaf01aa2fb7948dc82539b0402119044ecbf`
+was ready at 20:25:08Z, before the web release. The previous image, baked
+lockfile and frontend configuration are retained on atom for rollback.
+
+Playwright 1.64 calls route handlers with both Route and Request when their
+signature accepts them. `lambda route, created=created` therefore replaced the
+captured list with a Request. The check now accepts `_request` before its
+captured default; the rerun passed. Keep callback capture independent of the
+API's positional arguments.
 
 ## Browser identity and old-macOS playback
 
