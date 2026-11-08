@@ -36,7 +36,7 @@ provide background; their historical plans do not set task status.
 ## In Progress
 
 - [~] [36] Play processed tracks on older macOS browsers
-      <!-- hai:{"id":"simple-e210c992-256f-45a6-b58a-76655d0b9d26","createdAt":"2026-11-08T16:49:44.844Z","updatedAt":"2026-11-08T16:49:44.844Z"} -->
+      <!-- hai:{"id":"simple-e210c992-256f-45a6-b58a-76655d0b9d26","createdAt":"2026-11-08T16:49:44.844Z","updatedAt":"2026-11-08T17:09:19.987Z"} -->
 
 ## Completed / Accepted
 

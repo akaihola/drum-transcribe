@@ -27,7 +27,7 @@ node .agents/skills/drum-transcribe-deployment/scripts/tail-browser-agents.mjs .
 ```
 
 The [helper](scripts/tail-browser-agents.mjs) deletes its temporary tail when
-finished and prints only time, method, path and User-Agent. Keep cookies,
+finished and prints only time, method, path, a WAV-fallback flag and User-Agent. Keep cookies,
 query strings, IPs, signed WebSocket URLs and full request headers out of
 output. The WebSocket must negotiate `trace-v1`; Node receives binary
 messages as Blobs, so decode them with `.text()`. Both details were verified
@@ -35,6 +35,10 @@ with requests from the T3 Chromium browser. `/api/*` bypasses this Worker;
 a visitor just leaving a page open may produce no tail events. Ask for a
 page reload or a track download during the observation window. This cannot
 recover past requests or prove which person made an unidentified request.
+On this date the tail observed Safari `Version/18.7.7` opening Wasting Love;
+the visitor's identity was unconfirmed. `Mac OS X 10_15_7` does not establish
+the actual OS: [WebKit freezes the reported version](https://bugs.webkit.org/show_bug.cgi?id=216593),
+and mobile Safari can also present a Macintosh identity.
 
 The recording panel's `decodeAudioData` failure can happen during its
 mandatory Original initialization before a selected stem is downloaded.
@@ -44,7 +48,15 @@ places Ogg support at Safari 18.4 on macOS 15.4 and the corresponding mobile
 OS releases. Do not treat a simulated decoder failure as a real old-Mac test.
 [The focused regression](../../../checks/compatible-playback.py) disables
 Ogg decoding and checks audible PCM fallback, switching, original-byte
-fingerprints, cloud stand-ins and file-sandbox restrictions.
+fingerprints, cloud stand-ins and file-sandbox restrictions. Release
+`9c9b26d` passed this check plus recording loading regressions, file sandbox,
+hostile names and phone flow on atom. The deployed image digest is
+`sha256:04714c5e8f5b1cefbf9b95af969bd9f54ffa9a90fb2240e29a74f501c0561efb`.
+Public Chromium with Ogg decoding disabled played both Sting stems through
+the WAV fallback; the original PCM played when the YouTube preview was
+bypassed for the measurement. The old recording panel's visible buttons
+are `.track-play[aria-label="Play Without drums"]` etc.; its underlying
+`practice-audio button` elements are hidden by the compact track layout.
 
 Browser checks on tinni, 2026-11-08: PinchTab health succeeded but navigation twice returned `Error 503: instance not ready after 10s (may be restarting)`. T3 preview worked. Use `preview_open({})` for a blank tab; an explicit `about:blank` was rejected. For audio-position assertions, wait for the `seeked` event before switching the source: setting `currentTime` starts an asynchronous seek. A completed seek preserved 5 s → 12.5 s → 5 s on the comparison's synthetic fixture.
 

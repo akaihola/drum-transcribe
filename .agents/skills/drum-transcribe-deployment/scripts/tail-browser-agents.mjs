@@ -21,8 +21,9 @@ try {
     const u=new URL(r.url); if(u.hostname!=='plokkaus.vempai.men')return;
     const ua=r.headers?.['user-agent']??r.headers?.['User-Agent'];
     count++; if(!ua)return;
-    const key=ua+' '+u.pathname;
-    if(!seen.has(key)){seen.set(key,true);console.log(JSON.stringify({time:d.eventTimestamp,method:r.method,path:u.pathname,userAgent:ua}));}
+    const compatible=u.searchParams.get('playback')==='wav';
+    const key=ua+' '+u.pathname+' '+compatible;
+    if(!seen.has(key)){seen.set(key,true);console.log(JSON.stringify({time:d.eventTimestamp,method:r.method,path:u.pathname,compatible,userAgent:ua}));}
    }catch {console.log('Unparsed Worker event (contents withheld).')}
   });
   const stop = () => { clearTimeout(timer); ws.close(); resolve(); };
