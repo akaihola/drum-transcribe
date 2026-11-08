@@ -155,7 +155,10 @@ def refine_onsets(data, candidates):
     envelope = librosa.onset.onset_strength(y=data.mean(axis=1), sr=SR, hop_length=256)
     frames = np.clip(np.rint(np.asarray(candidates) / 256).astype(int), 0, len(envelope)-1)
     backtracked = librosa.onset.onset_backtrack(frames, envelope) * 256
-    return sorted({int(t) for t in backtracked if 0.01 * SR < t < len(data) - 0.01 * SR})
+    # An early candidate can precede its local minimum; never jump to an older hit.
+    refined = [int(t) if 0.01 * SR < t and 0 <= candidate-t <= .05*SR else candidate
+               for candidate, t in zip(candidates, backtracked)]
+    return sorted({int(t) for t in refined if 0.01 * SR < t < len(data) - 0.01 * SR})
 
 
 def sliced(data, onsets, policy, engine="rubberband-r3"):
@@ -223,12 +226,12 @@ def render(root):
                 "cpu": Path("/proc/cpuinfo").read_text().split("model name", 1)[-1].splitlines()[0].lstrip("\t: "),
                 "logical_cpus": os.cpu_count(), "versions": {}, "renders": [], "onsets": {},
                 "input_gain": input_gain,
-                "onset_review": "Automatic candidate peaks backtracked to spectral-flux minima; raw and refined maps retained. Not manually verified ground truth.",
+                "onset_review": "Automatic candidate peaks backtracked at most 50 ms to spectral-flux minima; raw and refined maps retained. Not manually verified ground truth.",
                 "extraction": json.loads((root / "extraction.json").read_text())}
     manifest.update(json.loads(Path(__file__).with_name("research.json").read_text()))
     manifest["parameters"] = {"sample_rate": SR, "pre_attack_ms": 5, "attack_ms": 30,
                               "tail_fade_ms": 3, "loop_crossfade_max_ms": 10,
-                              "boundary_crossfade_ms": 5, "engine_min_input_frames": 4096,
+                              "max_backtrack_ms": 50, "boundary_crossfade_ms": 5, "engine_min_input_frames": 4096,
                               "timing": "First and repeat passes per method, including internal I/O and final WAV write. Four-minute estimates use 12 times the repeat plus any positive first-pass excess once, onset detection and AAC encoding. First use can include import/JIT startup; this is not a separately isolated cold-start benchmark."}
     for package in ["numpy", "librosa", "soundfile", "demucs", "torch", "pytsmod", "libtsm"]:
         try:

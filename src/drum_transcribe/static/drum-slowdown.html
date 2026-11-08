@@ -48,12 +48,12 @@ function estimates(){
 async function choose(row){
   const token=++switching;
   const intent=pending||{playing:!player.paused,position:current?player.currentTime*(current.category==='reference'?1:data.rate):0};
-  pending=intent;const sourcePosition=$('keep').checked?intent.position:0;
+  pending=intent;
   player.pause();current=row;$('now').textContent=row.label;player.src=base+row.audio;
   if(row.category!=='reference'){$('estimate-method').value=row.id;estimates()}
   $('player-note').replaceChildren(text('span','Preview: AAC, 256 kbit/s · '),link('Lossless WAV',base+row.wav));
   try{await new Promise((resolve,reject)=>{player.onloadedmetadata=resolve;player.onerror=()=>reject(new Error('Audio could not be loaded'));player.load()});
-    if(token!==switching)return;player.currentTime=Math.min(sourcePosition/(row.category==='reference'?1:data.rate),Math.max(0,player.duration-.05));
+    if(token!==switching)return;player.currentTime=Math.min(($('keep').checked?intent.position:0)/(row.category==='reference'?1:data.rate),Math.max(0,player.duration-.05));
     if(intent.playing)await player.play();
   }catch(error){if(token===switching)$('status').textContent=error.message}
   if(token!==switching)return;pending=null;

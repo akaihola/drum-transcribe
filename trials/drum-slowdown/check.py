@@ -51,7 +51,8 @@ if "--detectors" in __import__("sys").argv:
         index = round(t*SR)
         recording[index:index+len(burst)] = burst[:, None] * np.array([1, .5])
     late = [round(SR*t) for t in [t+.015 for t in hit_times]]
-    maps = {"late markers": run.refine_onsets(recording, late)}
+    maps = {"late markers": run.refine_onsets(recording, late),
+            "early markers": run.refine_onsets(recording, [round(SR*(t-.005)) for t in hit_times])}
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory) / "hits.wav"
         sf.write(source, recording, SR, subtype="FLOAT")
@@ -62,7 +63,7 @@ if "--detectors" in __import__("sys").argv:
         peaks = np.flatnonzero(result[:, 0] == .8)
         expected = np.rint(np.array(hit_times)*SR/RATE).astype(int)
         assert len(peaks) == 3, (name, markers, peaks)
-        selected = list(range(3)) if name == "late markers" else [
+        selected = list(range(3)) if name.endswith("markers") else [
             i for i, t in enumerate(hit_times) if any(abs(m/SR-t) < .06 for m in markers)]
         assert len(selected) >= 2, (name, markers)
         errors = [min(abs(peaks-expected[i]))/SR*1000 for i in selected]
