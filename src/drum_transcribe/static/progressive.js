@@ -94,6 +94,15 @@ export class Progressive {
     return false;
   }
 
+  readyRange() {
+    const [music, drums] = this.tracks.map(t => t.el.buffered);
+    for (let i = 0; i < music.length; i++) for (let j = 0; j < drums.length; j++) {
+      const from = Math.max(music.start(i), drums.start(j)), to = Math.min(music.end(i), drums.end(j));
+      if (to - from >= 2) return [from, to];
+    }
+    return null;
+  }
+
   tick() {
     if (this.failed || this.closed) return;
     const p = this.p, time = p.main.currentTime;

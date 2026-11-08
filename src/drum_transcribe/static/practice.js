@@ -30,6 +30,8 @@ const HTML = `<audio crossorigin="anonymous" preload="metadata"></audio>
   <p class="pp-note">Meanwhile ▶ plays the original, and switches to the drumless
   track by itself. You can also leave: the song waits for you on the front page,
   and when it is ready this page chimes and its tab says “Ready”.</p></div>
+<div class="pp-source" hidden><p role="status"></p>
+  <button type="button" data-act="ready" hidden>Play ready part</button></div>
 <div class="pp-ruler" aria-label="Position: tap or drag; drag the loop's edges to change it">
   <div class="pp-nums"></div><div class="pp-band" hidden></div><div class="pp-head"></div></div>
 <p class="pp-where"><span></span><span></span></p>
@@ -420,6 +422,13 @@ export class Practice {
   act(what) {
     const s = this.s, g = this.grid;
     if (what === "toggle") this.toggle();
+    if (what === "ready") {
+      const range = this.partial?.readyRange(), loop = this.loopTimes();
+      if (range) {
+        if (loop && (loop[0] < range[0] || loop[1] > range[1])) this.set({loop: null});
+        this.play(range[0]);
+      }
+    }
     if (what === "slower" || what === "faster")
       this.set({ speed: Math.round(Math.min(FASTEST, Math.max(SLOWEST,
         s.speed + (what === "faster" ? 0.05 : -0.05))) * 100) / 100 });
@@ -486,10 +495,24 @@ export class Practice {
     band.hidden = !loop || !Number.isFinite(d);
     if (!band.hidden) Object.assign(band.style, { left: pct(loop[0]), width: pct(loop[1] - loop[0]) });
     const drums = el.querySelector("input"), out = el.querySelector("label output");
-    drums.disabled = !this.drums.src;
+    const separated = this.partial ? !!this.partial.available : !!this.v?.drumless;
+    drums.disabled = !separated;
     drums.value = s.drums;
+    const notice = el.querySelector(".pp-source"), ready = notice.querySelector("button");
+    notice.hidden = !this.v?.stream || (!this.partial && !!this.v?.drumless);
+    if (!notice.hidden) {
+      const range = this.partial?.readyRange(), outside = range && (t < range[0] || t > range[1] - 2);
+      const message = !this.partial ? "This browser plays the full drumless track when processing finishes."
+        : this.partial.failed ? "Early audio could not load. The original plays until the full track is ready."
+        : separated ? (this.playing ? "Playing separated audio." : "Separated audio is ready here.")
+        : outside ? `Original at this position. Drumless ready from ${clock(range[0])} to ${clock(range[1])}.`
+        : range && !this.playing ? "Drumless audio is ready here. Press Play."
+        : "Loading separated audio. Playing the original meanwhile.";
+      if (notice.querySelector("p").textContent !== message) notice.querySelector("p").textContent = message;
+      ready.hidden = !outside || separated || !!this.partial?.failed;
+    }
     const mix = Math.round(s.drums * 100);
-    out.textContent = !this.drums.src ? "not yet" : !mix ? "off" : mix < 100 ? `${mix} %`
+    out.textContent = !separated ? "not yet" : !mix ? "off" : mix < 100 ? `${mix} %`
       : mix === 100 ? "original" : mix < 200 ? `music ${200 - mix} %` : "drums only";
     el.querySelector(".pp-row:not(label) output").textContent = `${Math.round(s.speed * 100)} %`;
     for (const k of ["loop", "click", "accent", "countIn"]) {

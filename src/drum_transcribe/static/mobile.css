@@ -70,6 +70,12 @@ html.mobile.madd :is(.mtabs, .mplay) { display: none; }
 .pp-wait li.done::before { content: "✓"; color: var(--teal); }
 .pp-wait li.now::before { content: "●"; color: var(--brass); }
 .pp-wait .pp-note { margin: 10px 0 0; font-size: 15px; color: var(--ink-quiet); }
+.pp-source { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem;
+  padding: .8rem; border: 1px solid var(--hairline); border-radius: 12px; background: var(--card); }
+.pp-source[hidden] { display: none; }
+.pp-source p { flex: 1 1 12rem; margin: 0; }
+.pp-source button { min-height: 44px; padding: .4rem 1rem; border: 1px solid var(--ink-quiet);
+  border-radius: 999px; background: var(--paper); color: var(--ink); cursor: pointer; }
 .pp-ruler { position: relative; height: 72px; border: 1px solid var(--hairline); border-radius: 8px;
   background: repeating-linear-gradient(90deg, transparent 0 7px, var(--paper) 7px 8px) 0 28px / 100% 32px no-repeat,
               var(--card); touch-action: pan-y; cursor: pointer; overflow: hidden; }

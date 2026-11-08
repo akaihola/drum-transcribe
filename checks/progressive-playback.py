@@ -134,9 +134,15 @@ def check(browser, width):
     if evidence:
         page.screenshot(path=str(evidence / f"original-{width}.png"), full_page=True)
     sound(page, 330)
+    page.evaluate("initialPractice.move(18)")
     publish(2, 10)
     page.evaluate("refreshVersion('1')")
     page.wait_for_function("initialPractice.partial?.next === 2")
+    page.wait_for_selector('[data-act="ready"]:visible')
+    assert page.locator('.pp-row input').is_disabled(), "original fallback must not offer an inaudible mix"
+    assert "Original at this position" in page.locator('.pp-source').inner_text()
+    sound(page, 330)
+    page.click('[data-act="ready"]')
     assert page.evaluate("initialPractice === document.querySelector('section[data-song]').practice && initialPractice.playing")
     page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
     if evidence:
