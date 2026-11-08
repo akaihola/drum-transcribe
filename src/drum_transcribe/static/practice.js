@@ -13,7 +13,7 @@
 // "practice:<song>/<version>"); the front page lists them as Your songs,
 // and its ▶ opens the song with #play to carry on at once.
 import { BeatGrid } from "./recording-grid.js";
-import { Progressive } from "./progressive.js?v=20261108-start";
+import { Progressive } from "./progressive.js?v=20261108-ready-part";
 
 const SLOWEST = 0.5, FASTEST = 1.25, AHEAD = 0.2;  // s of clicks scheduled ahead
 // Safari's Ogg timeline can differ between stems (WebKit 293310), and

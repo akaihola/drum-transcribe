@@ -778,3 +778,15 @@ and final Opus files. These checks submit no cloud songs.
 [The early player]: ../src/drum_transcribe/static/progressive.js?f
 [The browser regression check]: ../checks/progressive-playback.py?f
 [The service check]: ../checks/progressive-service.py?f
+
+### When playback has passed the ready part
+
+The original may already be ahead when the first chunks arrive. In that
+case the player continues the original, names that mode, and disables the
+Drums slider until separated audio is actually available at its position.
+**Play ready part** explicitly seeks to the first interval buffered in both
+tracks. It clears a loop outside that available interval. Unsupported or
+failed early playback is labelled rather than implying the mix is active.
+The browser regression covers late chunks while the original is already at
+18 seconds, verifies original output, then presses the ready action and
+measures separated audio before testing the mix and final handover.
