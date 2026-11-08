@@ -433,9 +433,9 @@ tool survey: [`docs/adt-landscape.md`][adt-landscape].
 The [ADTOF][adtof] model weights are licensed for non-commercial use.
 
 The [0.4× drum-slowdown experiment][slowdown-experiment] compares ways to
-slow a passage while keeping drum hits clear. Its listening page and
-measurement scripts are being prepared; the requested recording has not
-yet been processed or published.
+slow a passage while keeping drum hits clear. [Listen to 19 slowed versions][slowdown-listen]
+of a 20-second Cantaloupe Island passage, with the original mix and isolated
+drums for reference, plus measured timings and estimated computing costs.
 
 Developer/agent documentation starts at [`AGENTS.md`][agents]; deeper topics
 live under [`docs/`][docs].
@@ -452,3 +452,5 @@ live under [`docs/`][docs].
 [pipeline-variants]: #pipeline-variants
 [slowdown-experiment]: docs/drum-slowdown-experiment.md
 [uv]: https://docs.astral.sh/uv/
+
+[slowdown-listen]: https://plokkaus.vempai.men/experiments/drum-slowdown

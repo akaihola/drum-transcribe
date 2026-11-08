@@ -5,10 +5,10 @@ with the original mix and unstretched drums as references. The experiment
 shows which artifacts belong to separation and which appear during slowdown.
 It also estimates the time and computing cost for a four-minute recording.
 
-**Status, 2026-11-08:** all 21 stereo WAV/AAC pairs passed technical checks
-on atom. The coordinator is publishing and checking [the listening page];
-[the experiment task] stays In Progress until live verification finishes.
-No sound-quality winner is claimed; the automatic onset maps are imperfect.
+**Status, 2026-11-08:** [the listening page] is live with all 21 files.
+Atom audio checks and public browser checks passed. The work is complete;
+[the experiment task] awaits Antti’s acceptance in [the coordinator thread].
+No sound-quality winner is claimed; automatic onset maps are imperfect.
 
 ## Material and controls
 
@@ -60,7 +60,7 @@ prototype, not a guarantee of natural cymbal decays.
 Overlapping cymbals, false markers and missed quiet hits still challenge
 slicing. PyTSMod and libtsm process left and right independently; listen for
 changes in stereo placement. Every preview and WAV stayed below full scale;
-the largest decoded AAC peak was 0.477.
+the largest decoded AAC peak was 0.462.
 
 ## Methods versus applications
 
@@ -97,27 +97,27 @@ is charged to an individual song.
 
 | Method | 20 s first / repeat | Estimated 4 min slowdown |
 | --- | --- | --- |
-| Rubber Band R2 · percussion setting | 0.654 / 0.648 s | 17.2 s |
-| Rubber Band R3 | 2.414 / 2.431 s | 38.6 s |
-| Bungee · open-source engine | 0.408 / 0.418 s | 14.2 s |
-| SoundTouch | 0.126 / 0.132 s | 12.1 s |
-| SoX WSOLA | 1.332 / 1.339 s | 26.0 s |
-| FFmpeg atempo | 0.259 / 0.270 s | 12.9 s |
-| librosa phase vocoder | 1.769 / 0.671 s | 18.3 s |
-| PyTSMod WSOLA · independent L/R | 0.846 / 0.845 s | 20.1 s |
-| Harmonic/percussive hybrid · independent L/R | 3.890 / 3.886 s | 56.2 s |
+| Rubber Band R2 · percussion setting | 0.639 / 0.648 s | 17.1 s |
+| Rubber Band R3 | 2.413 / 2.413 s | 38.5 s |
+| Bungee · open-source engine | 0.407 / 0.407 s | 14.1 s |
+| SoundTouch | 0.132 / 0.134 s | 11.8 s |
+| SoX WSOLA | 1.336 / 1.336 s | 26.0 s |
+| FFmpeg atempo | 0.260 / 0.265 s | 12.8 s |
+| librosa phase vocoder | 1.752 / 0.690 s | 18.6 s |
+| PyTSMod WSOLA · independent L/R | 0.848 / 0.846 s | 20.3 s |
+| Harmonic/percussive hybrid · independent L/R | 3.887 / 3.860 s | 56.0 s |
 | aubio silence | 0.066 / 0.053 s | 16.0 s |
-| aubio tail loop | 0.051 / 0.053 s | 11.9 s |
-| aubio tail stretch rubberband r3 | 4.057 / 4.072 s | 60.5 s |
-| aubio tail stretch soundtouch | 0.686 / 0.685 s | 30.6 s |
-| aubio tail stretch bungee | 0.992 / 0.990 s | 22.9 s |
-| librosa silence | 0.068 / 0.053 s | 17.7 s |
-| librosa tail loop | 0.054 / 0.056 s | 12.3 s |
-| librosa tail stretch rubberband r3 | 4.442 / 4.429 s | 65.2 s |
-| librosa tail stretch soundtouch | 0.757 / 0.760 s | 35.0 s |
-| librosa tail stretch bungee | 1.115 / 1.114 s | 25.0 s |
+| aubio tail loop | 0.051 / 0.055 s | 11.9 s |
+| aubio tail stretch rubberband r3 | 4.020 / 4.066 s | 60.4 s |
+| aubio tail stretch soundtouch | 0.683 / 0.667 s | 30.6 s |
+| aubio tail stretch bungee | 0.991 / 0.982 s | 22.8 s |
+| librosa silence | 0.082 / 0.074 s | 17.8 s |
+| librosa tail loop | 0.081 / 0.081 s | 12.4 s |
+| librosa tail stretch rubberband r3 | 4.527 / 4.629 s | 67.6 s |
+| librosa tail stretch soundtouch | 0.848 / 0.796 s | 35.8 s |
+| librosa tail stretch bungee | 1.084 / 1.094 s | 24.5 s |
 
-Extraction plus slowdown and preview encoding is approximately **110–164
+Extraction plus slowdown and preview encoding is approximately **110–166
 seconds** on atom by these assumptions. A four-minute song was not run;
 fixed startup and workload differences make linear estimates uncertain.
 
@@ -198,10 +198,26 @@ On atom, 2026-11-08:
   label and constraining its width restored a 390 px document at 390 px.
   This is desktop Chromium at phone dimensions, not an iPhone test.
 
-Live URL, public media delivery and final screenshots are being checked by
-the coordinator before the task is marked complete. Technical checks are
-not an auditory ranking. Antti's listening comparison is the intended
-quality assessment; this report does not claim a human audition.
+Public verification, 2026-11-08: all 21 AAC files loaded with exact 20/50 s
+browser durations. The deployed HTML matches the release checkout's SHA-256;
+the drums preview matches its recorded audio hash. A WAV range request
+returned HTTP 206. Rapid switching preserved playback at 12.61 s, switching
+back reached 5.04 s, and Restart during loading played from 0.11 s. The live
+390 px page had no horizontal overflow. Experiment files do not appear in
+the regular song index.
+
+Web release: `f92d38f`; rendered audio: `d11c186`; image digest:
+`sha256:1bc1093ce2187084c696b83706cbcd55844b36bd56470050ca557eba02875ea2`.
+The [saved measurements], [audio checks] and [browser checks] retain the
+results. [The live-page screenshot] shows the 50-second player and methods.
+
+Technical checks are not an auditory ranking. Antti's listening comparison
+is the intended quality assessment; this report does not claim a human
+audition. To accept the completed experiment, open the page, play the
+references and selected slowed methods, check switching and the estimates,
+and reply `/accept` in the coordinator thread. Otherwise report the method
+and audio timestamp there. Acceptance records the experiment's completion;
+it does not select an algorithm for product integration.
 
 [the coordinator thread]: t3-thread://v1/f92bcff5-0a79-4401-80af-ac7a2ad7eada
 [the experiment task]: tasks/35-compare-drum-extraction-and-transient-preserving-slowdown-at-0-4x.md
@@ -223,3 +239,8 @@ quality assessment; this report does not claim a human audition.
 
 [the listening page]: https://plokkaus.vempai.men/experiments/drum-slowdown
 [The publication helper]: ../trials/drum-slowdown/publish.sh
+
+[saved measurements]: ../trials/drum-slowdown/results/2026-11-08-manifest.json
+[audio checks]: ../trials/drum-slowdown/results/2026-11-08-validation.json
+[browser checks]: ../trials/drum-slowdown/results/2026-11-08-browser.json
+[The live-page screenshot]: ../trials/drum-slowdown/results/2026-11-08-player.png

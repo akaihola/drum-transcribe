@@ -13,6 +13,7 @@ Browser checks on tinni, 2026-11-08: PinchTab health succeeded but navigation tw
 
 Verified on 2026-11-08:
 
+- The live slowdown route serves trusted HTML; `_experiments/gzokyqx3jiw/slowdown-20261108/` holds 44 objects. After web redeployment, all 21 AAC URLs loaded through `/files/` redirects, browser fetch verified the drums hash, and a WAV byte-range request returned 206. The research directory was absent from `/api/index`. Keep the page source in the application; never relax the `/files/` sandbox to run uploaded HTML.
 - Atom → tinni SSH fetch failed with `sign_and_send_pubkey: signing failed ... agent refused operation`. Transfer a Git bundle through a temporary read-only HTTP server on tinni when authenticated atom access already exists. Serve only a directory containing nonsecret release bundles; compare SHA-256 and stop the server afterward.
 - `FETCH_HEAD` belongs to each worktree. Fetch the bundle with `git -C ~/prg/drum-transcribe-deploy fetch BUNDLE main` before `git -C ~/prg/drum-transcribe-deploy checkout --detach FETCH_HEAD`; fetching in the main checkout does not update the deployment worktree's `FETCH_HEAD`.
 - Atom's Playwright constraint was `playwright~=1.64.0`; its existing Nix browser path worked. Read `$UV_CONSTRAINT` for future runs instead of retaining that pin. Both repository security checks passed using the deployment source on `PYTHONPATH` and the main checkout's Python environment.

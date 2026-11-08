@@ -1,0 +1,174 @@
+{
+  "host": "atom",
+  "results": [
+    {
+      "id": "mix",
+      "duration": 20,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.46234452724456787,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "drums",
+      "duration": 20,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.44934308528900146,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "rubberband-r2",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.42148372530937195,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "rubberband-r3",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.41462159156799316,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "bungee",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.4351145029067993,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "soundtouch",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.45119255781173706,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "sox",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.4525042772293091,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "ffmpeg",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.43577682971954346,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "librosa",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.33477669954299927,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "pytsmod-wsola",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.4515930414199829,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "libtsm-hybrid",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.40676164627075195,
+      "exact_attack_windows": 0
+    },
+    {
+      "id": "aubio-silence",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.4513239562511444,
+      "exact_attack_windows": 130
+    },
+    {
+      "id": "aubio-tail-loop",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.45219942927360535,
+      "exact_attack_windows": 130
+    },
+    {
+      "id": "aubio-tail-stretch-rubberband-r3",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.435152143239975,
+      "exact_attack_windows": 130
+    },
+    {
+      "id": "aubio-tail-stretch-soundtouch",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.45246028900146484,
+      "exact_attack_windows": 130
+    },
+    {
+      "id": "aubio-tail-stretch-bungee",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.40196800231933594,
+      "exact_attack_windows": 130
+    },
+    {
+      "id": "librosa-silence",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.45108139514923096,
+      "exact_attack_windows": 157
+    },
+    {
+      "id": "librosa-tail-loop",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.4522361755371094,
+      "exact_attack_windows": 157
+    },
+    {
+      "id": "librosa-tail-stretch-rubberband-r3",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.44879668951034546,
+      "exact_attack_windows": 157
+    },
+    {
+      "id": "librosa-tail-stretch-soundtouch",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.4516335129737854,
+      "exact_attack_windows": 157
+    },
+    {
+      "id": "librosa-tail-stretch-bungee",
+      "duration": 50.0,
+      "finite_stereo": true,
+      "unclipped_wav": true,
+      "decoded_aac_peak": 0.4494134783744812,
+      "exact_attack_windows": 157
+    }
+  ],
+  "limitation": "Technical checks do not verify onset accuracy or listening quality."
+}

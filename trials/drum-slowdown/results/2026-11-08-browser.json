@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-08",
+  "url": "https://plokkaus.vempai.men/experiments/drum-slowdown",
+  "release": "f92d38f",
+  "page_sha256": "811d2c43aa925031a17c3ab1770c5c5559bf480a07096f50071b67ed25d79c14",
+  "media": {
+    "loaded": 21,
+    "reference_durations": 20,
+    "slowdown_durations": 50,
+    "drums_preview_hash_matches": true,
+    "wav_range_response_status": 206
+  },
+  "playback": {
+    "rapid": {
+      "position": 12.610678,
+      "playing": true
+    },
+    "back": 5.044293,
+    "restarted": {
+      "position": 0.110523,
+      "playing": true
+    },
+    "costRows": 6,
+    "overflow": false
+  },
+  "mobile": {
+    "viewport_width": 390,
+    "document_width": 390,
+    "browser": "Desktop Chromium at phone dimensions; not an iPhone"
+  },
+  "song_index_excludes_experiment": true
+}
