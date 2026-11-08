@@ -191,6 +191,19 @@ When mocking native media getters, make descriptors configurable before
 restoring them: otherwise the final alignment assertion still reads the
 mock's quantized positions.
 
+Released on 2026-11-08 as `0ce3baa`, image digest
+`sha256:0192ad60e1eed8697b00474dc80d84f30562e80459301efbd0d5fb7f4fec0dd1`.
+The timing, phone-flow, progressive-playback, compatible-playback and file
+sandbox checks passed on atom; release code matched tested `99f82ca` byte
+for byte. Public `20261108-clocks` script hashes matched. A 22-second
+Chromium recording sampled one startup hold, then both tracks audible in
+43 half-second samples, including after a rewind; there were no media
+errors and reported positions differed by at most 8 ms. AAC probes used an
+existing browser cache, so their fast metadata arrivals do not establish
+improved cold conversion time. The first conversion delay remains; the
+player now labels preparation/buffering. Physical iPad click timing and
+post-rewind continuity still require Antti's listening check.
+
 Verified 2026-11-08: Antti reported Wasting Love stuttering and drifting at
 100% in Safari and Chrome on his iPad, while Linux Chromium worked. Do not
 attribute the earlier Safari 18.7.7 requests to the tester. The iPad's desktop
