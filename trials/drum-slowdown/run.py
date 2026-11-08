@@ -293,7 +293,12 @@ def render(root):
         try:
             raw_hits = detect(drums, root / "drums.wav", detector)
             hits = refine_onsets(drums, raw_hits)
+            first_seconds = time.perf_counter() - start
+            start = time.perf_counter()
+            raw_hits = detect(drums, root / "drums.wav", detector)
+            hits = refine_onsets(drums, raw_hits)
             manifest["onsets"][detector] = {"seconds": time.perf_counter() - start,
+                                            "first_seconds": first_seconds,
                                             "raw_times": [n / SR for n in raw_hits],
                                             "times": [n / SR for n in hits]}
         except Exception as error:  # noqa: BLE001 - each detector failure is recorded
@@ -327,11 +332,13 @@ def render(root):
         row["audio"] = "renders/" + path.name
         row["wav"] = "renders/" + path.with_suffix(".wav").name
         detector = row["id"].split("-", 1)[0] if row["category"] == "slices" else ""
-        row["onset_seconds"] = manifest["onsets"].get(detector, {}).get("seconds", 0)
+        onset_record = manifest["onsets"].get(detector, {})
+        row["onset_seconds"] = onset_record.get("seconds", 0)
+        row["onset_first_excess_seconds"] = max(0, onset_record.get("first_seconds", 0)-row["onset_seconds"])
         row["first_pass_excess_seconds"] = max(0, row["first_seconds"] - row["seconds"])
         row["four_minute_linear_seconds"] = (
             (row["seconds"] + row["onset_seconds"] + row["encoding_seconds"]) * 240 / LENGTH
-            + row["first_pass_excess_seconds"])
+            + row["first_pass_excess_seconds"] + row["onset_first_excess_seconds"])
     save_json(root / "manifest.json", manifest)
 
 
