@@ -842,10 +842,10 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-accent">
-    <script type="module" src="/static/mobile.js?v=20261108-accent"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-ready-part">
+    <script type="module" src="/static/mobile.js?v=20261108-ready-part"><\\/script>`);
 } else {
-  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-accent"><\\/script>`);
+  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-ready-part"><\\/script>`);
 }
 </script>
 </head>

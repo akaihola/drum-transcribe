@@ -272,7 +272,8 @@ The card says how far the drumless track has been made. Press **▶** to
 practise the available part; if you jump ahead of it, you hear the original
 until the drumless track catches up. The player names what you are hearing.
 If you have played past the ready part, **Play ready part** jumps back to it;
-the Drums slider is enabled only while the separated audio is actually playing. On phones and computers, the practice
+the Drums slider is enabled only while the separated audio is actually playing.
+On phones and computers, the practice
 player appears from the start and stays after processing; desktop recording
 tools remain below it. Slow-down, the drums slider, bars and loop work on
 the available part. A browser without the required AAC streaming support
