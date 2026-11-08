@@ -2,6 +2,7 @@
 
 Run on atom with the main environment, Playwright, numpy and ffmpeg.
 Uses generated tones and local HTTP only; it never submits a cloud song.
+An optional first argument is the directory for phone/desktop screenshots.
 """
 
 import base64
@@ -108,6 +109,10 @@ def check(browser, width):
     page.evaluate("document.querySelector('section[data-song]').practice.set({speed:0.85})")
     page.click(".pp-play")
     page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
+    if len(sys.argv) > 1:
+        evidence = Path(sys.argv[1])
+        evidence.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(evidence / f"early-{width}.png"), full_page=True)
     sound(page, 440)
     # A join around 5 s belongs to one continuous encoding, without silence.
     page.evaluate("document.querySelector('section[data-song]').practice.move(4)")
