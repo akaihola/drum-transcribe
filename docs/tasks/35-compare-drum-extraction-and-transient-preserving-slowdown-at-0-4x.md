@@ -1,6 +1,6 @@
 Antti can now compare 19 slowed versions of the same drum passage on [the live listening page](https://plokkaus.vempai.men/experiments/drum-slowdown), alongside the original mix and isolated drums. Each slowed file covers 11:35–11:55 from the requested Cantaloupe Island recording at 0.4×, lasting 50 seconds. The page shows measured atom timings and explicitly labelled four-minute computing-cost scenarios.
 
-Completed 2026-11-08. Owner of the next action: Antti, for acceptance in [the coordinator thread](t3-thread://v1/f92bcff5-0a79-4401-80af-ac7a2ad7eada). No processing or publication work remains. No GPU rental or recurring scheduler was created.
+Follow-up in progress, 2026-11-08. Owner of the next action: the coordinator implementing row-level Scaleway estimates and persistent No / Maybe / Good / Excellent ratings with copy/download export in [the coordinator thread](t3-thread://v1/f92bcff5-0a79-4401-80af-ac7a2ad7eada). The coordinator will verify rating persistence, export and phone layout, then deploy the page update. No GPU rental or recurring scheduler was created.
 
 ## Results and checks
 
@@ -17,3 +17,8 @@ Automatic markers are not manually verified ground truth; no sound-quality winne
 Open the live page above. Play Original mix and Extracted drums, then several slowed methods. Check that switching retains the musical position and that the time/cost selector is understandable. If the comparison meets the request, reply `/accept` in the coordinator thread. This accepts the experiment, not an algorithm choice or product integration. If something is wrong, reply there with the method, audio timestamp and observed problem; the coordinator will correct it.
 
 The coordinator thread stays open for this acceptance. It can be snoozed until a chosen time: no agent work remains to delay, and snoozing does not accept the deliverable.
+
+
+## Requested ratings follow-up
+
+2026-11-08: show the four-minute Scaleway price beside every sound and add No / Maybe / Good / Excellent controls. Keep ratings in this browser and provide a labelled text copy for this research thread plus a downloadable JSON backup. References distinguish encoding-only from extraction plus encoding; slowed items include extraction, slowdown and encoding under the existing 6 vCPU / 12 GB scenario.
