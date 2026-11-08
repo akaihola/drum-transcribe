@@ -125,7 +125,7 @@ def search(browser):
     assert note(page).startswith("Invite accepted"), note(page)
     page.fill("input[name=url]", "toto rosanna")
     page.get_by_role("button", name="Make drumless track").click()
-    page.wait_for_selector("form.create .hits:has-text('works only on the cloud site')")
+    page.wait_for_selector("form.create .search-status:has-text('works only on the cloud site')")
     print("ok  without Dallapé (the laptop site) words say plainly that search isn't there")
 
     dallape = ThreadingHTTPServer(("127.0.0.1", 0), Dallape)

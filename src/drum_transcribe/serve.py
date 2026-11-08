@@ -233,7 +233,11 @@ STYLE = """
   form.create .link button:hover, form.create button.pick:hover { background: none;
     border-color: var(--ink-quiet); }
   form.create .or { display: block; margin: .4rem 0; color: var(--ink-quiet); }
-  form.create .hits { margin-top: .6rem; color: var(--ink-quiet); }
+  form.create .search-status { margin: .6rem 0 .3rem; color: var(--ink-quiet); }
+  form.create .hits { margin-top: .3rem; max-height: min(40vh, 26rem); overflow-y: auto;
+    overscroll-behavior-y: contain; scrollbar-gutter: stable; border: 1px solid var(--hairline);
+    border-radius: 10px; color: var(--ink-quiet); }
+  form.create .hits:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   form.create .hits button { display: flex; gap: .7rem; align-items: center; width: 100%;
     min-height: 56px; margin: 0 0 .4rem; padding: .35rem; text-align: left; font-weight: 400;
     color: var(--ink); background: none; border: 1.5px solid var(--hairline); border-radius: 8px; }
@@ -615,7 +619,8 @@ CREATE_FORM = """
     autocomplete="off" spellcheck="false" placeholder="Song name or link"
     aria-label="Words to search YouTube for, or a link to a song (YouTube or a music file)">
     <button type="button" class="paste" hidden onclick="pasteLink(this.form)">Paste</button></div>
-  <div class="hits" hidden aria-live="polite"></div>
+  <p class="search-status" role="status" hidden></p>
+  <div class="hits" hidden role="region" aria-label="YouTube search results" tabindex="0"></div>
   <span class="or">or</span>
   <button type="button" class="pick" onclick="this.form.file.click()">Pick a song file</button>
   <input type="file" name="file" accept="audio/*,video/*" hidden
@@ -667,15 +672,20 @@ async function showAllowance(form, said = "") {
 // Dallapé). A tap on one makes its drumless track, as its pasted link would.
 // Titles and channels go in as text, never as HTML.
 async function searchYouTube(form, words) {
-  const hits = form.querySelector(".hits"), say = text => hits.replaceChildren(text);
+  clearTimeout(form.searchTimer);
+  form.searchController?.abort();
+  const controller = form.searchController = new AbortController();
+  const hits = form.querySelector(".hits"), status = form.querySelector(".search-status");
+  const say = text => { status.hidden = false; status.textContent = text; };
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   const length = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   form.querySelector(".pending").textContent = "";
-  hits.hidden = false;
+  hits.hidden = true;
   say("Searching YouTube…");
   try {
-    const resp = await fetch("/api/search?" + new URLSearchParams({ q: words }));
+    const resp = await fetch("/api/search?" + new URLSearchParams({ q: words }), {signal: controller.signal});
     const d = await resp.json();
+    if (form.searchController !== controller || form.url.value.trim() !== words) return;
     if (!resp.ok) return say(d.error);
     if (!d.results.length) return say("No videos found. Try other words, or paste a link.");
     hits.replaceChildren(...d.results.map(v => {
@@ -687,18 +697,23 @@ async function searchYouTube(form, words) {
       b.type = "button";
       b.append(img, text);
       b.onclick = () => {
+        if (form.url.value.trim() !== words) return;
         form.url.value = `https://www.youtube.com/watch?v=${v.id}`;
-        hits.hidden = true;
+        hits.hidden = status.hidden = true;
         submitCreate(form);
       };
       return b;
     }));
+    hits.hidden = false;
+    say(`${d.results.length} matches. Choose a song, or scroll for more.`);
   } catch (e) {
-    say("Search failed: " + e.message);
+    if (e.name !== "AbortError" && form.searchController === controller) say("Search failed: " + e.message);
   }
 }
 
 async function submitCreate(form) {
+  clearTimeout(form.searchTimer);
+  form.searchController?.abort();
   const status = form.querySelector(".pending");
   const file = form.file.files[0], url = form.url.value.trim();
   if (!file && !url) {
@@ -738,6 +753,18 @@ async function submitCreate(form) {
     status.textContent = "Failed: " + e.message;
     form.file.value = "";
   }
+}
+
+for (const form of document.querySelectorAll("form.create")) {
+  form.url.addEventListener("input", () => {
+    clearTimeout(form.searchTimer);
+    form.searchController?.abort();
+    form.querySelector(".hits").hidden = true;
+    form.querySelector(".search-status").hidden = true;
+    const words = form.url.value.trim();
+    if (words && !/^[a-z]+:[/][/]/i.test(words) && !form.file.files.length)
+      form.searchTimer = setTimeout(() => searchYouTube(form, words), 1000);
+  });
 }
 
 for (const b of document.querySelectorAll("form.create .paste"))
