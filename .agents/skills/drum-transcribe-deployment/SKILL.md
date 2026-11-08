@@ -146,7 +146,13 @@ failed the final-track audio assertion; the real service check had not run.
 The pane and receipt agreed on exit status, and no password appeared in the
 captured output. Interrupted delivery remains untested. Do not claim a
 delivered result until its receipt says `delivered: true`. No login polling
-watcher is needed.
+watcher is needed. On 2026-11-08, pasting immediately into a fresh Bash pane
+with a trailing newline submitted the whole block before bracketed-paste
+mode was ready and reached the SSH password prompt. That attempt was stopped
+before authentication. Prepare a paste copy with its final newline removed,
+wait for the Bash prompt, then paste without Enter. The corrected paste left
+the closing `)` in the input buffer and no child SSH process; Antti submits
+it. Do not rely on `tmux paste-buffer -p` alone to prevent execution.
 
 Desktop acceptance defect, verified 2026-11-08: `b095ff9` only creates a
 desktop practice player after `version.stream` exists; opening before that
