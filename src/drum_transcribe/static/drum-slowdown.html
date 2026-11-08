@@ -2,6 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <title>Drum slowdown listening experiment · Plokkaus</title>
 <style>
 :root{color-scheme:dark;--bg:#10191d;--card:#18262c;--ink:#edf6ef;--muted:#afc1be;--line:#34494d;--accent:#c9e899;--radius:16px;font:16px/1.55 system-ui,sans-serif}
@@ -11,7 +12,7 @@
 <header><a href="/">← Plokkaus</a><p class="eyebrow">Temporary listening experiment · 8 November 2026</p>
 <h1>Slower drums.<br>What happens to the attack?</h1>
 <p>The same 20-second passage, isolated drums, and several ways to slow it to <strong>0.4×</strong>. Listen for clear hits, cymbal decay, gaps and repeated sounds.</p>
-<p class="muted"><a href="https://youtu.be/GZOkyQx3jIw?t=695">Source: 11:35–11:55</a> · Slowed result: 50 seconds · Pitch preserved except in an explicitly labelled control.</p></header>
+<p class="muted"><a href="https://youtu.be/GZOkyQx3jIw?t=695">Herbie Hancock · Cantaloupe Island · 11:35–11:55</a> · Slowed result: 50 seconds · All slowdown methods preserve pitch.</p></header>
 <div id="status" role="status">Loading experiment results…</div>
 <section class="panel sticky" aria-label="Comparison player">
 <div class="row"><span class="badge">Current method</span><span id="now">No result loaded</span></div>
@@ -22,26 +23,40 @@
 <div class="grid"><section class="panel"><h2>Choose a sound</h2><label>Show <select id="filter"><option value="all">Every method</option><option value="reference">Original-speed references</option><option value="whole-stretch">Whole-track stretching</option><option value="slices">Onset slices</option></select></label><div id="methods"></div></section>
 <section class="panel"><h2>What to listen for</h2><p><strong>Whole-track stretching</strong> lengthens the entire sound. Listen for softened or doubled hits.</p><p><strong>Slices with silence</strong> replay each hit at its original speed, farther apart. Attacks stay short; gaps can sound choppy.</p><p><strong>Stretched tails</strong> leave the first 35 ms of each slice untouched and lengthen the rest. A missed or false onset can put an attack in the stretched part.</p><p><strong>Repeated tails</strong> fill the gap by repeating the decay with short crossfades. Listen for flutter and unnaturally sustained cymbals.</p><p id="gain" class="muted"></p>
 <details><summary>Onset markers and experiment controls</summary><p id="onset-note"></p><label>Detector <select id="detector"></select></label><canvas id="wave" aria-label="Drum waveform and detected onset markers"></canvas><p class="muted">Green lines are candidate attacks. The horizontal axis is the original 20-second excerpt. These markers are not ground truth.</p><p>The extraction uses five seconds of surrounding audio on each side. All slowdown methods receive the same stereo drum stem. Slice starts follow the performance timing, without moving hits onto a beat grid.</p><p id="provenance"></p><a id="manifest" href="#">Download measurements and parameters</a></details></section></div>
-<section class="panel"><h2>Time and cost for a four-minute piece</h2><p>A four-minute input becomes ten minutes at 0.4×. Extraction happens once; slowdown cost depends on the selected method.</p><p id="hardware" class="muted"></p><div class="scroll"><table><thead><tr><th>Method</th><th>Measured 20 s clip</th><th>Estimated 4 min slowdown</th></tr></thead><tbody id="timings"></tbody></table></div>
-<div id="environments"><p>Compute-environment estimates have not been published yet.</p></div><p class="muted">Linear estimates multiply clip runtime by 12. Startup and model loading do not scale this way; estimates are planning figures, not measurements of a four-minute run.</p></section>
+<section class="panel"><h2>Time and cost for a four-minute piece</h2><p>A four-minute input becomes ten minutes at 0.4×. Extraction happens once; slowdown cost depends on the selected method.</p><p id="hardware" class="muted"></p>
+<div class="row"><label>Estimate method <select id="estimate-method"></select></label><label>Assumed GPU extraction <select id="gpu-seconds"><option value="30">30 seconds</option><option value="60" selected>60 seconds</option><option value="180">180 seconds</option></select></label></div>
+<div class="scroll"><table><thead><tr><th>Compute environment</th><th>Extraction + slowdown</th><th>Estimated cost</th></tr></thead><tbody id="totals"></tbody></table></div>
+<p class="muted">Atom uses measured clip timings. Cloud rows are scenarios: CPU slowdown is assumed to take the same time as on atom, not measured on those services. The GPU selector is an assumption, not a speed ranking. Download and cold-start time are excluded except the explicitly dated Vast startup; Modal prices include an additional 60 seconds of idle retention. Prices checked 8 November 2026, before tax, allowances, storage and transfer. ¹ Local electricity assumes 50 W at €0.20/kWh; neither was measured. ² Vast is an illustrative budget at an assumed hourly rate, not a current offer or an invoice estimate; image-pull time is not GPU-billed, while storage can accrue.</p>
+<details><summary>Individual method measurements</summary><div class="scroll"><table><thead><tr><th>Method</th><th>20 s clip: first / repeat</th><th>Estimated 4 min slowdown + encoding</th></tr></thead><tbody id="timings"></tbody></table></div></details>
+<details><summary>Price sources and assumptions</summary><div id="environments"><p>Compute-environment estimates have not been published yet.</p></div></details><p class="muted">Slowdown estimates multiply repeat runtime, onset analysis and preview encoding by 12, then add any first-pass excess once. Extraction uses the 30-second run × 8. These are planning approximations; fixed startup costs and CPU scheduling do not scale exactly with audio duration.</p></section>
 <section class="panel"><h2>Coverage and limitations</h2><div id="coverage"><p>Method coverage and source review are being prepared.</p></div><p>“Rendered” means a file passed the technical checks. It is not a sound-quality verdict. Listen to the original mix and extracted drums first: separation artifacts can otherwise be mistaken for slowdown artifacts.</p><details><summary>Sources and reproducibility</summary><div id="sources"></div></details></section>
 </main>
 <script>
 const base='/files/gzokyqx3jiw/slowdown-20261108/', $=id=>document.getElementById(id), player=$('player');
-let data, current, switching=0;
+let data, current, switching=0, pending=null;
 const time=s=>s<60?s.toFixed(2)+' s':(s/60).toFixed(1)+' min';
 function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e}
 function link(label,url){const a=text('a',label);const target=new URL(url,location.href);if(['http:','https:'].includes(target.protocol))a.href=target.href;return a}
 function tableRows(id,rows){const target=$(id);target.replaceChildren();for(const values of rows){const row=document.createElement('tr');for(const value of values)row.append(text('td',value));target.append(row)}}
+function estimates(){
+  const row=data.renders.find(r=>r.id===$('estimate-method').value);if(!row)return;
+  const slow=row.four_minute_linear_seconds,local=data.extraction.four_minute_linear_seconds+slow,cpu=200+slow,gpu=Number($('gpu-seconds').value)+slow,vast=20*240/276+slow+510;
+  const rows=[['Atom · Ryzen 7 7840U',time(local),'€0 rental; ~€'+(local*50/3600000*.20).toFixed(5)+' electricity¹'],['Scaleway · 6 vCPU / 12 GB',time(cpu)+' · historical CPU scenario','€'+(cpu*(6*.00001+12*.000002)).toFixed(4)]];
+  for(const [name,rate] of [['T4',.000164],['L4',.000222],['A10',.000306]])rows.push(['Modal '+name+' · 1 CPU core / 4 GiB',time(gpu)+' · assumed','$'+((gpu+60)*(rate+.0000131+4*.00000222)).toFixed(4)]);
+  rows.push(['Vast RTX 3090 · September 25 startup scenario',time(vast)+' · includes 8.5 min startup','$'+(vast*.18/3600).toFixed(4)+' if all time billed at assumed $0.18/hour²']);tableRows('totals',rows);
+}
 async function choose(row){
-  const token=++switching, wasPlaying=!player.paused;
-  const sourcePosition=$('keep').checked&&current?player.currentTime*(current.category==='reference'?1:data.rate):0;
+  const token=++switching;
+  const intent=pending||{playing:!player.paused,position:current?player.currentTime*(current.category==='reference'?1:data.rate):0};
+  pending=intent;const sourcePosition=$('keep').checked?intent.position:0;
   player.pause();current=row;$('now').textContent=row.label;player.src=base+row.audio;
+  if(row.category!=='reference'){$('estimate-method').value=row.id;estimates()}
   $('player-note').replaceChildren(text('span','Preview: AAC, 256 kbit/s · '),link('Lossless WAV',base+row.wav));
   try{await new Promise((resolve,reject)=>{player.onloadedmetadata=resolve;player.onerror=()=>reject(new Error('Audio could not be loaded'));player.load()});
     if(token!==switching)return;player.currentTime=Math.min(sourcePosition/(row.category==='reference'?1:data.rate),Math.max(0,player.duration-.05));
-    if(wasPlaying)await player.play();
-  }catch(error){$('status').textContent=error.message}
+    if(intent.playing)await player.play();
+  }catch(error){if(token===switching)$('status').textContent=error.message}
+  if(token!==switching)return;pending=null;
   for(const article of $('methods').children)article.classList.toggle('active',article.dataset.id===row.id);
 }
 function methods(){
@@ -60,13 +75,14 @@ async function waveform(){
   }catch(error){ctx.fillStyle='#afc1be';ctx.fillText('Waveform unavailable: '+error.message,10,170)}
   ctx.strokeStyle='#c9e899';for(const t of data.onsets[$('detector').value]?.times||[]){const x=t/data.input_seconds*900;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,180);ctx.stroke()}
 }
-$('filter').onchange=methods;$('detector').onchange=waveform;$('loop').onchange=()=>player.loop=$('loop').checked;$('restart').onclick=()=>{player.currentTime=0;player.play().catch(e=>$('status').textContent=e.message)};
+$('filter').onchange=methods;$('detector').onchange=waveform;$('estimate-method').onchange=estimates;$('gpu-seconds').onchange=estimates;$('loop').onchange=()=>player.loop=$('loop').checked;$('restart').onclick=()=>{if(pending){pending.position=0;pending.playing=true}player.currentTime=0;player.play().catch(e=>$('status').textContent=e.message)};
 (async()=>{try{
   const response=await fetch(base+'manifest.json',{cache:'no-store'});if(!response.ok)throw Error('Results are not published yet (HTTP '+response.status+').');data=await response.json();
   const successful=data.renders.filter(r=>r.status==='rendered');$('status').textContent=successful.length+' playable results · measured '+data.created.slice(0,10);
   $('gain').textContent='Every preview uses the same gain ('+(20*Math.log10(data.common_gain)).toFixed(1)+' dB); no per-method loudness normalization. Gaps naturally lower average loudness. Use headphones at a comfortable volume.';
   $('hardware').textContent='Measured on '+data.host+': '+data.cpu+'. Drum extraction: '+time(data.extraction.seconds)+' for '+data.extraction.context_seconds+' seconds including context; linear four-minute estimate '+time(data.extraction.four_minute_linear_seconds)+'. Download excluded.';
-  tableRows('timings',successful.filter(r=>r.category!=='reference').map(r=>[r.label,time(r.seconds),time(r.four_minute_linear_seconds)]));
+  const slowed=successful.filter(r=>r.category!=='reference');for(const row of slowed){const option=text('option',row.label);option.value=row.id;$('estimate-method').append(option)}$('estimate-method').value='rubberband-r3';estimates();
+  tableRows('timings',slowed.map(r=>[r.label,time(r.first_seconds)+' / '+time(r.seconds),time(r.four_minute_linear_seconds)]));
   $('onset-note').textContent=data.onset_review;for(const [name,record] of Object.entries(data.onsets)){if(record.times){const option=text('option',name+' · '+record.times.length+' markers');option.value=name;$('detector').append(option)}}
   $('provenance').textContent='Versions: '+Object.entries(data.versions).map(([k,v])=>k+' '+v).join(', ');$('manifest').href=base+'manifest.json';
   if(data.environments){$('environments').replaceChildren();for(const e of data.environments){const p=document.createElement('p');p.append(text('strong',e.name+': '),document.createTextNode(e.estimate+' '+e.basis));if(e.url)p.append(document.createTextNode(' '),link('Source',e.url));$('environments').append(p)}}

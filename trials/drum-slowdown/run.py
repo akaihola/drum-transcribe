@@ -24,6 +24,7 @@ import soundfile as sf  # ty: ignore[unresolved-import]  # atom's audio environm
 
 URL = "https://youtu.be/GZOkyQx3jIw"
 START, LENGTH, CONTEXT, RATE, SR = 695, 20, 5, 0.4, 44100
+NATIVE_RESULTS: list[dict] = []
 
 
 def command(args):
@@ -80,6 +81,8 @@ def stretch(data, length, engine):
     if not len(data) or length < 1:
         return np.zeros((max(0, length), 2))
     ratio = length / len(data)
+    expected_native = length
+    padded = 0
     if engine == "librosa":
         import librosa  # ty: ignore[unresolved-import]  # atom's audio environment
         result = librosa.effects.time_stretch(data.T, rate=1 / ratio).T
@@ -94,11 +97,17 @@ def stretch(data, length, engine):
     else:
         with tempfile.TemporaryDirectory(prefix="drum-slowdown-") as directory:
             source, output = Path(directory) / "in.wav", Path(directory) / "out.wav"
-            sf.write(source, data, SR, subtype="FLOAT" if engine != "soundtouch" else "PCM_16")
+            # Give short-tail engines enough analysis context, without adding another hit.
+            padded = max(0, 4096 - len(data))
+            engine_data = np.pad(data, ((0, padded), (0, 0)))
+            expected_native = round(len(engine_data) * ratio)
+            sf.write(source, engine_data, SR, subtype="FLOAT" if engine != "soundtouch" else "PCM_16")
             if engine.startswith("rubberband"):
-                command(["rubberband", "-3" if engine.endswith("r3") else "-2",
-                         *([] if engine.endswith("r3") else ["-c", "6"]),
-                         "--time", ratio, source, output])
+                process = command(["rubberband", "-3" if engine.endswith("r3") else "-2",
+                                   *([] if engine.endswith("r3") else ["-c", "6"]),
+                                   "--time", ratio, source, output])
+                if "clipping detected" in (process.stdout + process.stderr).lower():
+                    raise ValueError("Rubber Band reported clipping/automatic gain adjustment")
             elif engine == "soundtouch":
                 command(["soundstretch", source, output, f"-tempo={(1 / ratio - 1) * 100}"])
             elif engine == "bungee":
@@ -117,8 +126,11 @@ def stretch(data, length, engine):
                 raise ValueError(f"Unknown engine: {engine}")
             result, rate = sf.read(output, always_2d=True)
             assert rate == SR
-    if abs(len(result) - length) > SR * 0.15:
-        raise ValueError(f"{engine}: unexpected duration {len(result)/SR:.3f}s, wanted {length/SR:.3f}s")
+    NATIVE_RESULTS.append({"frames": len(result), "expected": expected_native,
+                           "input_padding": padded, "trimmed": max(0, len(result)-length),
+                           "output_padding": max(0, length-len(result))})
+    if not len(result) or abs(len(result) - expected_native) > min(SR * 0.15, expected_native * 0.1):
+        raise ValueError(f"{engine}: unexpected duration {len(result)/SR:.3f}s, wanted {expected_native/SR:.3f}s before analysis-padding removal")
     # Libraries differ slightly in end padding. Preserve the common timeline.
     return np.pad(result, ((0, max(0, length - len(result))), (0, 0)))[:length]
 
@@ -133,6 +145,17 @@ def detect(data, source, method):
         times = librosa.onset.onset_detect(y=data.mean(axis=1), sr=SR, hop_length=256,
                                           backtrack=False, units="time").tolist()
     return sorted({round(t * SR) for t in times if 0.01 < t < LENGTH - 0.01})
+
+
+def refine_onsets(data, candidates):
+    """Move strength peaks back to preceding spectral-flux minima for slicing."""
+    import librosa  # ty: ignore[unresolved-import]  # atom's audio environment
+    if not candidates:
+        return []
+    envelope = librosa.onset.onset_strength(y=data.mean(axis=1), sr=SR, hop_length=256)
+    frames = np.clip(np.rint(np.asarray(candidates) / 256).astype(int), 0, len(envelope)-1)
+    backtracked = librosa.onset.onset_backtrack(frames, envelope) * 256
+    return sorted({int(t) for t in backtracked if 0.01 * SR < t < len(data) - 0.01 * SR})
 
 
 def sliced(data, onsets, policy, engine="rubberband-r3"):
@@ -153,8 +176,11 @@ def sliced(data, onsets, policy, engine="rubberband-r3"):
             if fade:
                 rendered[len(piece)-fade:len(piece)] *= np.linspace(1, 0, fade)[:, None]
         elif policy == "tail-stretch":
-            rendered = np.concatenate((piece[:protected],
-                                       stretch(piece[protected:], size - protected, engine)))
+            tail = stretch(piece[protected:], size - protected, engine)
+            blend = min(round(0.005 * SR), len(piece) - protected, len(tail))
+            ramp = np.linspace(0, 1, blend)[:, None]
+            tail[:blend] = piece[protected:protected+blend] * (1-ramp) + tail[:blend] * ramp
+            rendered = np.concatenate((piece[:protected], tail))
         else:
             tail = piece[protected:]
             fade = min(round(0.01 * SR), len(tail) // 3)
@@ -175,22 +201,34 @@ def sliced(data, onsets, policy, engine="rubberband-r3"):
         if fade:
             rendered[-fade:] *= np.linspace(1, 0, fade)[:, None]
         output[targets[i]:targets[i+1]] = rendered
+        if i:
+            previous_protected = min(attack, boundaries[i] - boundaries[i-1])
+            blend = min(round(0.005 * SR), begin, targets[i] - targets[i-1] - previous_protected)
+            if blend > 0:
+                ramp = np.linspace(0, 1, blend)[:, None]
+                previous = output[targets[i]-blend:targets[i]]
+                previous[:] = previous * (1-ramp) + data[begin-blend:begin] * ramp
     return output
 
 
 def render(root):
     drums, rate = sf.read(root / "drums.wav", always_2d=True)
     assert rate == SR and drums.shape == (LENGTH * SR, 2)
+    mix = sf.read(root / "mix.wav", always_2d=True)[0]
+    input_gain = min(1, 0.5 / max(np.max(np.abs(drums)), np.max(np.abs(mix)), 1e-12))
+    drums = (drums * input_gain).astype(np.float32).astype(float)
     manifest: dict[str, Any] = {"source_url": URL, "source_start": START, "input_seconds": LENGTH,
                 "rate": RATE, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "host": platform.node(), "platform": platform.platform(),
                 "cpu": Path("/proc/cpuinfo").read_text().split("model name", 1)[-1].splitlines()[0].lstrip("\t: "),
                 "logical_cpus": os.cpu_count(), "versions": {}, "renders": [], "onsets": {},
-                "onset_review": "Automatic candidate markers; not manually verified",
+                "input_gain": input_gain,
+                "onset_review": "Automatic candidate peaks backtracked to spectral-flux minima; raw and refined maps retained. Not manually verified ground truth.",
                 "extraction": json.loads((root / "extraction.json").read_text())}
     manifest.update(json.loads(Path(__file__).with_name("research.json").read_text()))
     manifest["parameters"] = {"sample_rate": SR, "pre_attack_ms": 5, "attack_ms": 30,
                               "tail_fade_ms": 3, "loop_crossfade_max_ms": 10,
+                              "boundary_crossfade_ms": 5, "engine_min_input_frames": 4096,
                               "timing": "First and repeat passes per method, including internal I/O and final WAV write. Four-minute estimates use 12 times the repeat plus any positive first-pass excess once, onset detection and AAC encoding. First use can include import/JIT startup; this is not a separately isolated cold-start benchmark."}
     for package in ["numpy", "librosa", "soundfile", "demucs", "torch", "pytsmod", "libtsm"]:
         try:
@@ -211,6 +249,7 @@ def render(root):
     output.mkdir(exist_ok=True)
 
     def attempt(identifier, label, category, function):
+        NATIVE_RESULTS.clear()
         start = time.perf_counter()
         row = {"id": identifier, "label": label, "category": category}
         try:
@@ -226,7 +265,13 @@ def render(root):
             row.update(seconds=time.perf_counter() - start, duration=len(data) / SR,
                        first_seconds=first_seconds,
                        peak=float(np.max(np.abs(data))),
-                       rms=float(np.sqrt(np.mean(data ** 2))), status="rendered")
+                       rms=float(np.sqrt(np.mean(data ** 2))), status="processed")
+            if NATIVE_RESULTS:
+                row["engine_frames"] = {"calls": len(NATIVE_RESULTS),
+                    "zero_padded_inputs": sum(r["input_padding"] > 0 for r in NATIVE_RESULTS),
+                    "min_native_fraction": min(r["frames"] / r["expected"] for r in NATIVE_RESULTS),
+                    "max_output_padding": max(r["output_padding"] for r in NATIVE_RESULTS),
+                    "max_trimmed": max(r["trimmed"] for r in NATIVE_RESULTS)}
         except Exception as error:  # noqa: BLE001 - each failure is a visible experiment result
             detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else str(error)
             row.update(status="failed", error=detail[-1600:])
@@ -234,7 +279,7 @@ def render(root):
         save_json(root / "manifest.json", manifest)
         print(json.dumps(row), flush=True)
 
-    attempt("mix", "Original mix · 1×", "reference", lambda: sf.read(root / "mix.wav", always_2d=True)[0])
+    attempt("mix", "Original mix · 1×", "reference", lambda: mix * input_gain)
     attempt("drums", "Extracted drums · 1×", "reference", lambda: drums)
     for engine, label in [("rubberband-r2", "Rubber Band R2 · percussion setting"), ("rubberband-r3", "Rubber Band R3"),
                           ("bungee", "Bungee · open-source engine"),
@@ -246,11 +291,18 @@ def render(root):
     for detector in ["aubio", "librosa"]:
         start = time.perf_counter()
         try:
-            hits = detect(drums, root / "drums.wav", detector)
+            raw_hits = detect(drums, root / "drums.wav", detector)
+            hits = refine_onsets(drums, raw_hits)
             manifest["onsets"][detector] = {"seconds": time.perf_counter() - start,
+                                            "raw_times": [n / SR for n in raw_hits],
                                             "times": [n / SR for n in hits]}
         except Exception as error:  # noqa: BLE001 - each detector failure is recorded
             manifest["onsets"][detector] = {"error": str(error)}
+            for suffix in ["silence", "tail-loop", "tail-stretch-rubberband-r3",
+                           "tail-stretch-soundtouch", "tail-stretch-bungee"]:
+                manifest["renders"].append({"id": f"{detector}-{suffix}",
+                    "label": f"{detector} {suffix}", "category": "slices", "status": "failed",
+                    "error": f"Onset detection failed: {error}"})
             continue
         for policy in ["silence", "tail-loop", "tail-stretch"]:
             engines = ["rubberband-r3", "soundtouch", "bungee"] if policy == "tail-stretch" else ["rubberband-r3"]
@@ -258,14 +310,19 @@ def render(root):
                 name = f"{detector}-{policy}" + (f"-{engine}" if policy == "tail-stretch" else "")
                 attempt(name, name.replace("-", " "), "slices",
                         lambda p=policy, e=engine, h=hits: sliced(drums, h, p, e))
-    good = [r for r in manifest["renders"] if r["status"] == "rendered"]
+    good = [r for r in manifest["renders"] if r["status"] == "processed"]
     gain = min(1, 0.95 / max(1e-12, max(r["peak"] for r in good)))
     manifest["common_gain"] = gain
     for row in good:
         path = output / f"{row['id']}.m4a"
         start = time.perf_counter()
-        ffmpeg(output / f"{row['id']}.wav", path, "-af", f"volume={gain}",
-               "-c:a", "aac", "-b:a", "256k")
+        try:
+            ffmpeg(output / f"{row['id']}.wav", path, "-af", f"volume={gain}",
+                   "-c:a", "aac", "-b:a", "256k")
+        except (OSError, subprocess.CalledProcessError) as error:
+            row.update(status="failed", error=f"Preview encoding failed: {error}")
+            continue
+        row["status"] = "rendered"
         row["encoding_seconds"] = time.perf_counter() - start
         row["audio"] = "renders/" + path.name
         row["wav"] = "renders/" + path.with_suffix(".wav").name
@@ -282,6 +339,7 @@ def validate(root):
     manifest = json.loads((root / "manifest.json").read_text())
     assert len(manifest["renders"]) == 21
     drums, _ = sf.read(root / "drums.wav", always_2d=True)
+    drums = (drums * manifest["input_gain"]).astype(np.float32).astype(float)
     records = []
     for row in manifest["renders"]:
         assert row["status"] == "rendered", row
@@ -292,6 +350,11 @@ def validate(root):
         metadata = json.loads(command(["ffprobe", "-v", "error", "-show_entries",
                                        "format=duration", "-of", "json", root / row["audio"]]).stdout)
         assert abs(float(metadata["format"]["duration"]) - duration) < 0.1
+        decoded = subprocess.run(["ffmpeg", "-v", "error", "-i", str(root / row["audio"]),
+                                  "-f", "f32le", "-"], check=True, capture_output=True).stdout
+        preview = np.frombuffer(decoded, dtype="<f4")
+        assert preview.size and np.isfinite(preview).all() and np.max(np.abs(preview)) < 1
+        preview_peak = float(np.max(np.abs(preview)))
         checked = 0
         if row["category"] == "slices":
             detector = row["id"].split("-", 1)[0]
@@ -304,7 +367,7 @@ def validate(root):
                 checked += 1
         row["audio_sha256"] = hashlib.sha256((root / row["audio"]).read_bytes()).hexdigest()
         records.append({"id": row["id"], "duration": duration, "finite_stereo": True,
-                        "unclipped_wav": True, "exact_attack_windows": checked})
+                        "unclipped_wav": True, "decoded_aac_peak": preview_peak, "exact_attack_windows": checked})
     save_json(root / "validation.json", {"host": platform.node(), "results": records,
                                          "limitation": "Technical checks do not verify onset accuracy or listening quality."})
     save_json(root / "manifest.json", manifest)
