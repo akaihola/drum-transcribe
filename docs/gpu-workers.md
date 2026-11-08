@@ -407,6 +407,21 @@ them (decided 2026-11-04, task 25):
 | `modal` | the same service as a Modal web endpoint on a T4 GPU (`deploy/modal_separator.py`) |
 | `replicate` | Replicate's hosted htdemucs (`ryan5453/demucs` v1.0.0, version id in `REPLICATE_VERSION`) |
 
+The progressive-playback release adds optional paired AAC pieces on
+Scaleway and Modal. It finds and uploads the beat grid first, then publishes
+one continuous encoding of each track in pieces while Demucs works. The
+original remains the player's clock and fallback. Vast and Replicate keep
+their existing whole-track behavior. The final Opus tracks still arrive in
+the same place and are used for downloads and later visits.
+
+The optional `stream` request member contains a random attempt ID, a
+manifest upload link and an array of upload links for each track. The
+manifest is uploaded only after both pieces exist. The web coordinator
+collects progress every ten seconds while separation is running and accepts
+pieces only from the latest attempt. Upload grants and request size are
+bounded; a recording whose duration was underestimated still gets complete
+tracks even after its piece grants run out. See [early playback protocol].
+
 Our service has one contract on both platforms: `POST` with
 `Authorization: Bearer $SEPARATOR_TOKEN` and the JSON
 `{"source": …, "drums": …, "no_drums": …, "beats": …}`, four presigned
@@ -426,7 +441,7 @@ can't even start an instance: a private Scaleway container (`X-Auth-Token`,
 an IAM key) or Modal's proxy auth (`Modal-Key`, `Modal-Secret`); the web
 app sends those from `SEPARATOR_HEADERS`. Itself it refuses to start
 without a token, checks the token before reading a request's body, takes
-at most 64 KiB of it, gives a client 60 s to send it, runs one separation
+at most 512 KiB of it, gives a client 60 s to send it, runs one separation
 at a time and answers health checks (GET) meanwhile. Its image has torch, Demucs,
 beat_this and ffmpeg only, not the notation software. Modal ends an HTTP request at 150 s with a redirect that the
 client follows (Python's urllib follows four, so 12.5 min in all); a T4
@@ -487,3 +502,5 @@ about 68 s and the two uploads 2 s; 86.6 s pinned to 6 logical processors
 Scaleway's own speed,
 start-up and the full trip from a phone are still to be measured there
 (task 25's "Done when").
+
+[early playback protocol]: webapp.md?f#early-drumless-playback

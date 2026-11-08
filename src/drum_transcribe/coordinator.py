@@ -30,8 +30,8 @@ before increasing scale or allowing overlapping deployments.
 
 from __future__ import annotations
 
-import math
 import json
+import math
 import os
 import random
 import re

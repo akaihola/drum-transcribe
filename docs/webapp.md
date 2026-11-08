@@ -676,3 +676,67 @@ MuseScore polling, which intentionally stops on hidden, paused pages. The snippe
 replacement, WAV round trips, gain/clipping comparison, storage failures,
 interruption safety, no recording write requests, and source-change protection.
 They establish software behavior, not physical-device latency.
+
+
+## Early drumless playback
+
+The first part of a new song can be practised while the separator makes
+the rest. This is available with the Scaleway and Modal services on browsers
+that support AAC in Media Source Extensions. The original plays at positions
+that have not been made or are not held in memory; the drumless track
+returns once both separated tracks are buffered and in step. A normal
+full-track player remains the fallback on other browsers.
+
+[The service encoder] runs Demucs with no random shifts and finalizes the
+overlap before publishing it. It clips at 0.99, writes full WAVs for the
+normal Opus downloads and runs one 128 kbit/s AAC encoder per track. Each
+piece continues the same fragmented MP4 file. Concatenating the pieces must
+produce one decodable recording, without reinitializing the decoder at joins.
+The beat grid is uploaded before the first piece. The separation request
+is authenticated before reading its bounded 512 KiB body.
+
+The coordinator grants a fresh twelve-hex-digit ID per separation attempt.
+Only that attempt's fixed audio names are collected. The progress manifest
+is collected after the local audio placeholders exist; the client retries a
+briefly missing pair without appending one track twice. [Progress validation]
+rejects path-like IDs, unexpected MIME types, stale attempts, invalid
+numbers and more than 512 published pieces. The browser receives a generated
+same-origin base path rather than addresses supplied by the manifest.
+
+The stream's bucket files are named as follows (ID and index are generated):
+
+```text
+SONG/VERSION/stream.json
+SONG/VERSION/stream/ATTEMPT_ID/drums.0000.m4a
+SONG/VERSION/stream/ATTEMPT_ID/no_drums.0000.m4a
+```
+
+The manifest reports the ID, count, made time, total duration, fixed AAC
+MIME type and completion flag. The files retain the existing sandbox and
+nosniff headers. The temporary listening experiment continues to use its
+trusted application route and its separate `_experiments/` data; this
+feature does not add a way to execute uploaded HTML.
+
+[The early player] keeps at most about two minutes ahead and removes old
+buffered media behind the playhead. The original is its clock; AAC music
+and drums follow it, with Web Audio gains choosing the available pair or
+the original. It keeps pitch while slowing down. A final-file arrival
+chimes as before. Active early playback continues until a safe pause;
+stopped or failed early players move directly to the finished tracks.
+Desktop pages add the early practice controls during separation, leaving
+their existing tools available. Your songs and final download URLs keep
+their existing formats.
+
+[The browser regression check] generates real AAC pieces and records the
+actual player output at phone and desktop sizes. It checks 440 Hz at 85%,
+continuous joins, drums-only playback, a jump into unavailable audio,
+return to the separated tracks and final-file handover. [The service check]
+runs real Demucs against local HTTP upload URLs in the service image; it
+checks publication order, early availability, concatenated AAC decoding
+and final Opus files. These checks submit no cloud songs.
+
+[The service encoder]: ../deploy/progressive.py?f
+[Progress validation]: ../src/drum_transcribe/streaming.py?f
+[The early player]: ../src/drum_transcribe/static/progressive.js?f
+[The browser regression check]: ../checks/progressive-playback.py?f
+[The service check]: ../checks/progressive-service.py?f

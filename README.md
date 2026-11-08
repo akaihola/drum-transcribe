@@ -259,11 +259,22 @@ count-in need the song's beats, which are found while the drums are
 taken out. Songs added before November 2026 without notation have none;
 there the ruler shows minutes and **−1 bar** moves 5 seconds.
 
-While the drums are still being taken out, a card shows the steps and
-roughly how long is left. **▶** already plays the original meanwhile,
-and switches to the track without drums by itself the moment it is
-ready. When it is ready, the page chimes and its tab title says
-"Ready".
+While the drums are being taken out, the cloud site's Scaleway and Modal
+services can make the first part playable before the whole song is ready.
+The card says how far the drumless track has been made. Press **▶** to
+practise the available part; if you jump ahead of it, you hear the original
+until the drumless track catches up. Both phones and computers get this
+early practice player. Slow-down, the drums slider, bars and loop work on
+the available part. A browser without the required AAC streaming support
+keeps playing the original until the finished tracks arrive.
+
+Fetching fills the first tenth of the progress bar in grey; extraction
+fills the rest in brass. The page chimes and its tab says "Ready" when
+the finished tracks arrive. If you are playing the early track, it keeps
+playing continuously and changes to the finished file at the next pause.
+Downloads and later visits use the finished tracks as before. The
+[slower-drums listening experiment][slowdown-listen] stays available
+separately, with its sounds and ratings unchanged.
 
 **On the home screen:** in the phone's browser menu, **Add to Home
 screen** (on an iPhone: Share → **Add to Home Screen**) puts a teal drum

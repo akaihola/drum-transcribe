@@ -347,7 +347,7 @@ the IAM application and policy needs a key allowed to manage IAM (the
 
 ```bash
 set -a; . ./.secrets.separator.env; set +a
-rm -rf .build-ctx-sep && mkdir .build-ctx-sep && cp deploy/separator.py .build-ctx-sep/
+rm -rf .build-ctx-sep && mkdir .build-ctx-sep && cp deploy/separator.py deploy/progressive.py .build-ctx-sep/
 podman build -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcribe/separator:latest .build-ctx-sep
 rm -rf .build-ctx-sep
 , scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
