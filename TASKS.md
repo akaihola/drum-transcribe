@@ -36,7 +36,7 @@ provide background; their historical plans do not set task status.
 ## In Progress
 
 - [~] [37] Keep iPad practice tracks in sync and restore the opening
-      <!-- hai:{"id":"simple-e879ec27-30d0-43f4-afb6-62b716c2104a","createdAt":"2026-11-08T17:16:07.330Z","updatedAt":"2026-11-08T20:51:22.015Z"} -->
+      <!-- hai:{"id":"simple-e879ec27-30d0-43f4-afb6-62b716c2104a","createdAt":"2026-11-08T17:16:07.330Z","updatedAt":"2026-11-08T21:03:15.831Z"} -->
 
 - [~] [36] Play processed tracks on older macOS browsers
       <!-- hai:{"id":"simple-e210c992-256f-45a6-b58a-76655d0b9d26","createdAt":"2026-11-08T16:49:44.844Z","updatedAt":"2026-11-08T17:28:15.809Z"} -->

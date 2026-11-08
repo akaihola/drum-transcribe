@@ -2,9 +2,19 @@ Antti confirms that the click is still similarly late on the iPad with Bluetooth
 
 ## Owner and next action
 
-Codex acts next in [this playback thread]: inspect the click/media clock relationship and replace the unverified timing assumption with a measurement in Safari. Build and test a short browser timing diagnostic using generated pulses through the same production player, deploy it from atom, then provide Antti one link that measures the actual click-to-media offset and browser clock behavior. Preserve the AAC mixer, old-Mac fallback, recovery correction, optional accent, other working-tree changes and shared beat data. The earlier Bluetooth comparison is complete; do not ask Antti to repeat it. Keep this task In Progress.
+Antti acts next: open [the timing diagnostic] in Safari on the iPad, press **Run timing check**, keep the page visible for about 20 seconds, then press **Copy result** and paste it into [this playback thread]. The page rewinds automatically and measures generated AAC pulses against the production player's click; no microphone is used. Copy even an incomplete result, because its browser/clock data can still help. If preparation fails before Run becomes available, report the visible message. Codex will use the returned offset and clock samples to correct the remaining click delay. This is a device measurement, and the task stays In Progress. The earlier Bluetooth comparison is complete.
+
+The thread stays open for Antti's result. Snoozing only hides it until the chosen reminder or manual return; no automatic iPad check runs while waiting. Returning the measurement lets Codex continue in this thread.
 
 Codex also owns the preserved opening-grid discrepancy: establish the quarter-note pulse through the tempo transitions before proposing a shared-grid correction. The first AAC preparation can still take about a minute; Codex's next startup action is to assess preparing compatible tracks when stems are published. Neither follow-up has a separate background run queued. The tester's old-Mac check remains deferred until he is available.
+
+## Timing diagnostic released — 2026-11-08
+
+The diagnostic is merged and live from `e84096fcad94da127a533efa00577d8e7de41b54`, image digest `sha256:21596d70eebe91577dfbe09e031cb56dc38897c2cd4c1e037fc4bece218cf743`. It adds a fixed trusted page, JavaScript and a 14,496-byte generated AAC fixture. The production player code and song data are unchanged by this diagnostic release. Rollback on atom is `webapp:before-audio-diagnostic-20261108`; no Git push was performed. Released source/check/deploy/configuration files matched tested candidate `ed96ef5f857a656def63a6280aa416fa827fccdc` byte for byte.
+
+Codex ran the diagnostic and file-sandbox checks on atom. The diagnostic captured seven media pulses and seven click pulses in each phase. The ordinary Chromium click measured 0 ms before and after rewind. Deliberately scheduling the oscillator 250 ms late measured median 244.104 ms before and 234.646 ms after rewind, within the check's 35 ms tolerance. This demonstrates detection of a real audio-graph delay, rather than an assertion about mocked clock properties. The clipboard-denied fallback selected the complete result, Your songs remained unchanged, and 390/1280-pixel layouts had no horizontal overflow. The fixture generator is retained for reproduction on atom.
+
+On the public site, Chromium captured all seven pulses in each channel in both phases, with median click-minus-beat offsets −1.020 and −3.061 ms, no media errors and no hidden-page interruption. The diagnostic HTML, JavaScript, AAC fixture and imported production-player hashes matched the merged files. [Public diagnostic data] and [public diagnostic screenshot] retain that evidence. This verifies the diagnostic in Chromium; its Safari startup and measurements require Antti's run. The copy result includes browser identity, clock samples and signed offsets, and uploads nothing automatically. It measures rendered audio before the physical output device. The deployment skill documents the new path, user steps, test results and limitations.
 
 ## Physical clock-correction result — 2026-11-08
 
@@ -81,3 +91,7 @@ This is a focused follow-up to [the phone practice player]; the broader phone ch
 
 [Clock check output]: ../../.claude/tester-compat/ipad-clocks-check-evidence.txt
 [public clock-release samples]: ../../.claude/tester-compat/ipad-clocks-public-proof.json
+
+[the timing diagnostic]: https://plokkaus.vempai.men/experiments/audio-timing
+[Public diagnostic data]: ../../.claude/tester-compat/ipad-diagnostic-public-proof.json
+[public diagnostic screenshot]: http://tinni/.t3/userdata/browser-artifacts/browser-screenshot-plokkaus-vempai-men-mw8bjbk2-b11c9c61.png?f
