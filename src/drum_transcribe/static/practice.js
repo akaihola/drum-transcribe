@@ -216,6 +216,19 @@ export class Practice {
     this.beeps.push(tone);
   }
 
+  outputTime() {  // the audio frame reaching the device, not the render-ahead clock
+    const ctx = this.ctx, stamp = ctx.getOutputTimestamp?.();
+    if (stamp?.performanceTime > 0 && stamp.contextTime > 0)
+      return Math.min(ctx.currentTime, stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000);
+    return Math.max(0, ctx.currentTime - (ctx.outputLatency || 0));
+  }
+
+  mediaClock() {
+    // Antti's iPad reports the audible position; Chromium reports ahead of it.
+    // Keep this mapping separate from scheduling future clicks.
+    return appleAudio ? this.outputTime() : this.ctx.currentTime;
+  }
+
   // ---- transport ----------------------------------------------------------
   async play(from = this.main.readyState ? this.main.currentTime : this.resumeAt) {
     if (!this.main.src) return;
@@ -268,11 +281,14 @@ export class Practice {
   }
 
   seek(t, clicksFrom = t) {
+    this.stopBeeps();
     this.resumeAt = t;
     for (const el of [this.main, this.drums]) if (el.src) el.currentTime = t;
     if (this.partial) this.partial.music.currentTime = t;
     this.seekedTo = t;
     this.seekedMs = performance.now();
+    this.clockMediaTime = null;
+    this.driftSince = null;
     this.clickedTo = clicksFrom;
     this.anchor = this.ctx ? this.ctx.currentTime + 0.1 - clicksFrom / this.s.speed : 0;
   }
@@ -280,7 +296,7 @@ export class Practice {
   start() {
     for (const el of [this.main, this.drums, ...(this.partial ? [this.partial.music] : [])]) if (el.src) {
       el.preservesPitch = true;
-      el.playbackRate = this.s.speed;
+      if (el.playbackRate !== this.s.speed) el.playbackRate = this.s.speed;
       el.preload = "auto";
       el.play().catch(() => {});
     }
@@ -324,11 +340,17 @@ export class Practice {
         this.start();
       }
     } else if (!m.paused && m.currentTime > this.seekedTo + 0.02) {
-      const a = ctx.currentTime - m.currentTime / s.speed;  // where 0:00 is on the audio clock
-      if (Math.abs(a - this.anchor) > 0.03) this.anchor = a;
+      // Older WebKit repeats cached positions between 250 ms GPU updates.
+      // Re-anchoring on an unchanged value makes the clock creep backwards.
+      if (m.currentTime !== this.clockMediaTime) {
+        const a = this.mediaClock() - m.currentTime / s.speed;
+        if (this.clockMediaTime == null || Math.abs(a - this.anchor) > 0.03) this.anchor = a;
+        this.clockMediaTime = m.currentTime;
+      }
     } else return;  // the music is starting: its clock can't be read yet
-    const now = (ctx.currentTime - this.anchor) * s.speed, ahead = now + AHEAD * s.speed;
-    if (g) for (const b of g.clicks(this.clickedTo, ahead))
+    const now = ((this.prerolling ? ctx.currentTime : this.mediaClock()) - this.anchor) * s.speed;
+    const render = (ctx.currentTime - this.anchor) * s.speed, ahead = render + AHEAD * s.speed;
+    if (g) for (const b of g.clicks(Math.max(this.clickedTo, render - 0.01), ahead))
       if (s.click || (this.countTo != null && b.t < this.countTo - 0.01))
         this.beep(this.anchor + b.t / s.speed, s.accent ? b.pos : 0);
     this.clickedTo = Math.max(this.clickedTo, ahead);
@@ -348,26 +370,39 @@ export class Practice {
     const m = this.main, d = this.drums;
     if (!d.src) return false;
     const ready = [m, d].every(el => !el.seeking && el.readyState >= 3);
-    const drift = Math.abs(d.currentTime - m.currentTime);
+    const drift = d.currentTime - m.currentTime, now = performance.now();
     if (this.syncing) {
       if (ready) {
-        if (drift > 0.03) d.currentTime = m.currentTime;
+        if (this.realign) {
+          this.realign = false;
+          this.seek(m.currentTime);  // one shared target; wait for both seeks
+        }
         else {
           this.syncing = false;
-          this.seekedMs = performance.now();
+          this.seekedMs = now;
+          this.clockMediaTime = null;
           this.clickedTo = m.currentTime;
           this.start();
+          this.paint();
         }
       }
       return true;
     }
-    if (!ready || d.paused || (drift > 0.1 && performance.now() - this.seekedMs > 1500)) {
+    if (Math.abs(drift) <= 0.1 || Math.sign(drift) !== this.driftDirection)
+      this.driftSince = null;
+    this.driftDirection = Math.sign(drift);
+    if (Math.abs(drift) > 0.1) this.driftSince ??= now;
+    // A single coarse position sample must not interrupt otherwise good audio.
+    const outOfSync = now - this.seekedMs > 1500 && this.driftSince != null && now - this.driftSince > 600;
+    if (!ready || d.paused || outOfSync) {
       // Hold the music still while the drums catch up. Chasing a moving
       // target by seeking every tick can leave only occasional hits audible.
       this.syncing = true;
+      this.realign = !m.seeking && !d.seeking;
       m.pause();
       d.pause();
       this.stopBeeps();
+      this.paint();
       return true;
     }
     return false;
@@ -412,8 +447,14 @@ export class Practice {
     Object.assign(this.s, change);
     for (const el of [this.main, this.drums, ...(this.partial ? [this.partial.music] : [])])
       if (el.playbackRate !== this.s.speed) el.playbackRate = this.s.speed;
-    if (this.playing && this.ctx)  // the same song position on the audio clock
-      this.anchor = this.ctx.currentTime - (this.ctx.currentTime - this.anchor) * old / this.s.speed;
+    if (this.playing && this.ctx && old !== this.s.speed) {
+      const now = this.prerolling ? this.ctx.currentTime : this.mediaClock();
+      const t = (now - this.anchor) * old;
+      this.anchor = now - t / this.s.speed;
+      this.stopBeeps();
+      this.clickedTo = t;
+      this.clockMediaTime = null;
+    }
     if ("drums" in change && this.countTo == null) this.level();
     this.remember();
     this.paint();
@@ -473,10 +514,13 @@ export class Practice {
   }
 
   paint() {
-    const el = this.el, s = this.s, g = this.grid, m = this.main, d = m.duration, t = m.currentTime;
-    const [where, time] = el.querySelectorAll(".pp-where span"), pos = g?.barAt(t + 0.01);
+    const el = this.el, s = this.s, g = this.grid, m = this.main, d = m.duration;
+    const t = this.playing && !m.paused && !this.syncing && this.clockMediaTime != null
+      ? Math.max(0, (this.outputTime() - this.anchor) * s.speed) : m.currentTime;
+    const [where, time] = el.querySelectorAll(".pp-where span"), pos = g?.barAt(t);
     where.innerHTML = pos && pos.bar >= 1 ? `Bar <b>${pos.bar}</b> · beat ${Number(pos.beat) | 0}` : "";
-    time.textContent = Number.isFinite(d) ? `${clock(t)} / ${clock(d)}` : "";
+    time.textContent = this.playing && !m.readyState ? "Preparing audio…"
+      : this.syncing ? "Buffering…" : Number.isFinite(d) ? `${clock(t)} / ${clock(d)}` : "";
     const pct = x => `${Math.min(100, x / d * 100)}%`;
     if (Number.isFinite(d)) {
       el.querySelector(".pp-head").style.left = pct(t);

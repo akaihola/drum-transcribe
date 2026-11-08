@@ -496,9 +496,10 @@ def your_songs(browser):
     print("ok  PHONE_SONGS=mine: phones list only their own songs, computers everyone's")
 
 
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-    for check in (front_page, invite_link, search, used_up, player, slow_network, recovery_and_opening, wait, your_songs):
-        check(browser)
-    browser.close()
-print("all phone-flow checks passed")
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        for check in (front_page, invite_link, search, used_up, player, slow_network, recovery_and_opening, wait, your_songs):
+            check(browser)
+        browser.close()
+    print("all phone-flow checks passed")
