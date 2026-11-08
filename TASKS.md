@@ -35,9 +35,6 @@ provide background; their historical plans do not set task status.
 
 ## In Progress
 
-- [~] [39] Make the practice click accent optional and off by default
-      <!-- hai:{"id":"simple-989109ec-0098-4013-aba3-1765b20db8ba","createdAt":"2026-11-08T19:58:05.404Z","updatedAt":"2026-11-08T19:58:05.404Z"} -->
-
 - [~] [37] Keep iPad practice tracks in sync and restore the opening
       <!-- hai:{"id":"simple-e879ec27-30d0-43f4-afb6-62b716c2104a","createdAt":"2026-11-08T17:16:07.330Z","updatedAt":"2026-11-08T20:05:25.340Z"} -->
 
@@ -45,6 +42,9 @@ provide background; their historical plans do not set task status.
       <!-- hai:{"id":"simple-e210c992-256f-45a6-b58a-76655d0b9d26","createdAt":"2026-11-08T16:49:44.844Z","updatedAt":"2026-11-08T17:28:15.809Z"} -->
 
 ## Completed / Accepted
+
+- [ ] [39] Make the practice click accent optional and off by default
+      <!-- hai:{"id":"simple-989109ec-0098-4013-aba3-1765b20db8ba","createdAt":"2026-11-08T19:58:05.404Z","updatedAt":"2026-11-08T20:08:46.847Z"} -->
 
 - [x] [35] Compare drum extraction and transient-preserving slowdown at 0.4x
       <!-- hai:{"id":"simple-b574f3e6-8d2d-46d1-958c-4c11860b899a","createdAt":"2026-11-08T10:31:56.277Z","updatedAt":"2026-11-08T13:37:59.570Z"} -->

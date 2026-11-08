@@ -20,6 +20,14 @@ The button is disabled without a beat grid. Checked layouts at 320, 390 and
 practice/CSS change, update the query versions in `serve.py`, `mobile.js`
 and `progressive-desktop.js` together so both layouts load the new assets.
 
+Released the same day from `5c89d41a`, after all 27 phone-flow checks passed
+on atom. Public Wasting Love playback confirmed uniform/optional accented
+clicks and the saved off setting after reload. Browser-fetched hashes of the
+four changed static assets matched the merged source; Python urllib's
+request to the same public static route returned 403. Use browser fetch for
+that check. Noninteractive atom checks also required
+`LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib` for NumPy.
+
 For the temporary drum-slowdown comparison, read [the experiment record](../../../docs/drum-slowdown-experiment.md?f). Verified 2026-11-08 by source inspection: its fixed application route is `/experiments/drum-slowdown`; results belong under the existing sandboxed `/files/` route, never an exception that executes bucket HTML. The record contains measured atom timings, dated cloud pricing, Bungee build/input constraints and tested atom commands. Use the experiment's `publish.sh` only after `render validate` succeeds; it uploads 44 audio/JSON artifacts, builds the trusted page and requests a web redeploy. Verify readiness and public playback separately. The `_experiments/` bucket prefix avoids adding a source-less research entry to the regular song list (its name filter accepts only `[a-z0-9-]+`).
 
 ## Unlimited access invitations
