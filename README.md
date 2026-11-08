@@ -429,6 +429,14 @@ the GPU machinery, is a developer task: see [`docs/gpu-workers.md`][gpu-workers]
 
 ## Honest limitations
 
+The release targets are **Linux, macOS, Windows and Android** (Antti's
+decision, 8 November 2026). iPhone support is lower priority. On an iPhone
+15, testing found stuttering or missing drums at 85%, incorrect drum speed
+or alignment afterward, a small loop gap, silent-switch muting and playback
+stopping when locked. The Home Screen app also failed to retain songs and
+practice settings. These iPhone defects remain unresolved; the earlier
+player descriptions are not confirmation that those behaviors work there.
+
 Even the best available models mishear some things: toms are the weakest
 category, hi-hat vs. ride gets confused, and flams, chokes, and open/closed
 hi-hat are not detected at all. Every score needs a human check — that is
