@@ -7,6 +7,7 @@
 <style>
 :root{color-scheme:dark;--bg:#10191d;--card:#18262c;--ink:#edf6ef;--muted:#afc1be;--line:#34494d;--accent:#c9e899;--radius:16px;font:16px/1.55 system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{width:min(1120px,94%);margin:32px auto 70px}a{color:var(--accent)}header{max-width:800px;margin-bottom:30px}.eyebrow{font-size:.8rem;text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1;margin:.35em 0}h2{font-size:1.35rem;margin:0 0 12px}p{margin:10px 0}small,.muted{color:var(--muted)}.panel{padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.row>*{min-width:0}button,select{font:inherit;border-radius:9px;border:1px solid var(--line);padding:9px 13px;background:var(--bg);color:var(--ink)}button{cursor:pointer}button:hover,button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button:disabled{opacity:.4;cursor:default}audio{width:100%;margin:14px 0 5px}.badge{font-size:.8rem;padding:3px 9px;border:1px solid var(--line);border-radius:20px;color:var(--accent)}#methods{margin-top:16px}article{border-top:1px solid var(--line);padding:15px 0}article:first-child{border:0}article h3{font-size:1rem;margin:0}article .row{justify-content:space-between}article p{font-size:.9rem;color:var(--muted)}.active{border-left:3px solid var(--accent);padding-left:12px}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500}.scroll{overflow:auto}details{margin:16px 0}summary{cursor:pointer;color:var(--accent)}canvas{width:100%;height:150px;background:var(--bg);border-radius:10px}#status{padding:12px 0;color:var(--accent)}#now{font-size:1.2rem;font-weight:650}.sticky{position:sticky;top:12px;z-index:2;box-shadow:0 12px 24px #0004}label{display:inline-flex;gap:8px;align-items:center;max-width:100%;flex-wrap:wrap}select{min-width:0;max-width:100%}input{accent-color:var(--accent)}@media(max-width:600px){main{margin-top:20px}.panel{padding:16px}.sticky{position:static}th,td{padding:8px 5px}}
+.price{color:var(--accent)}.ratings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0 4px}.ratings button{padding:8px 4px;font-size:.85rem;min-height:40px}.ratings button[aria-pressed=true]{background:var(--accent);color:var(--bg);font-weight:650}.rating-label{font-size:.8rem;color:var(--muted)}#rating-tools{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}#rating-tools p{font-size:.85rem}#rating-text{width:100%;min-height:150px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px/1.5 system-ui}#rating-export:not([open]){display:none}@media(max-width:380px){.ratings{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <main>
 <header><a href="/">← Plokkaus</a><p class="eyebrow">Temporary listening experiment · 8 November 2026</p>
@@ -19,8 +20,9 @@
 <audio id="player" controls preload="metadata"></audio>
 <div class="row"><button id="restart" disabled>Start at the beginning</button><label><input id="loop" type="checkbox">Loop excerpt</label><label><input id="keep" type="checkbox" checked>Keep position when switching</label></div>
 <p id="player-note" class="muted">The files are already slowed down. Playback speed remains 1×.</p>
+<div id="rating-tools"><div class="row"><button id="copy-ratings" disabled>Copy ratings</button><button id="download-ratings" disabled>Download ratings</button><span id="rating-count" class="badge">0 rated</span></div><p id="rating-status" class="muted" role="status">Ratings stay in this browser. Copy them and paste into our research conversation to send them back.</p><details id="rating-export"><summary>Ratings text — select and copy</summary><textarea id="rating-text" aria-label="Ratings to copy" readonly></textarea></details></div>
 </section>
-<div class="grid"><section class="panel"><h2>Choose a sound</h2><label>Show <select id="filter"><option value="all">Every method</option><option value="reference">Original-speed references</option><option value="whole-stretch">Whole-track stretching</option><option value="slices">Onset slices</option></select></label><div id="methods"></div></section>
+<div class="grid"><section class="panel"><h2>Choose a sound</h2><p class="muted">Scaleway estimates use 6 vCPU / 12 GB and include extraction, slowdown and encoding where applicable. <a href="#costs">Assumptions and exclusions ↓</a></p><p class="muted">Rate each sound below. Tap the selected rating again to clear it.</p><label>Show <select id="filter"><option value="all">Every method</option><option value="reference">Original-speed references</option><option value="whole-stretch">Whole-track stretching</option><option value="slices">Onset slices</option></select></label><div id="methods"></div><button id="copy-ratings-bottom" disabled>Copy ratings</button></section>
 <section class="panel"><h2>What to listen for</h2><p><strong>Whole-track stretching</strong> lengthens the entire sound. Listen for softened or doubled hits.</p><p><strong>Slices with silence</strong> replay each hit at its original speed, farther apart. Attacks stay short; gaps can sound choppy.</p><p><strong>Stretched tails</strong> leave the first 35 ms of each slice untouched and lengthen the rest. A missed or false onset can put an attack in the stretched part.</p><p><strong>Repeated tails</strong> fill the gap by repeating the decay with short crossfades. Listen for flutter and unnaturally sustained cymbals.</p><p id="gain" class="muted"></p>
 <details><summary>Onset markers and experiment controls</summary><p id="onset-note"></p><label>Detector <select id="detector"></select></label><canvas id="wave" aria-label="Drum waveform and detected onset markers"></canvas><p class="muted">Green lines are candidate attacks. The horizontal axis is the original 20-second excerpt. These markers are not ground truth.</p><p>The extraction uses five seconds of surrounding audio on each side. All slowdown methods receive the same stereo drum stem. Slice starts follow the performance timing, without moving hits onto a beat grid.</p><p id="provenance"></p><a id="manifest" href="#">Download measurements and parameters</a></details></section></div>
 <section class="panel" id="costs"><h2>Time and cost for a four-minute piece</h2><p>A four-minute input becomes ten minutes at 0.4×. Extraction happens once; slowdown cost depends on the selected method.</p><p id="hardware" class="muted"></p>
@@ -34,14 +36,34 @@
 <script>
 const base='/files/_experiments/gzokyqx3jiw/slowdown-20261108/', $=id=>document.getElementById(id), player=$('player');
 let data, current, switching=0, pending=null;
+const ratingOptions=['No','Maybe','Good','Excellent'], ratingKey='plokkaus:drum-slowdown:gzokyqx3jiw:20261108', scalewayRate=6*.00001+12*.000002;
+let ratings={}, ratingStorage=true;
+try{const saved=JSON.parse(localStorage.getItem(ratingKey)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))ratings=saved}catch{ratingStorage=false}
 const time=s=>s<60?s.toFixed(2)+' s':(s/60).toFixed(1)+' min';
 function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e}
 function link(label,url){const a=text('a',label);const target=new URL(url,location.href);if(['http:','https:'].includes(target.protocol))a.href=target.href;return a}
 function tableRows(id,rows){const target=$(id);target.replaceChildren();for(const values of rows){const row=document.createElement('tr');for(const value of values)row.append(text('td',value));target.append(row)}}
+function scaleway(row){const seconds=(row.id==='mix'?0:200)+row.four_minute_linear_seconds;return{seconds,cost:seconds*scalewayRate}}
+function ratingReport(){return{experiment:'https://plokkaus.vempai.men/experiments/drum-slowdown',source:data.source_url,source_start_seconds:data.source_start,excerpt_seconds:data.input_seconds,slowdown_rate:data.rate,exported_at:new Date().toISOString(),scaleway_assumption:'6 vCPU / 12 GB, EUR 0.000084/s; 200 s historical extraction plus atom processing/encoding extrapolation; before tax and allowances, excluding download, cold start, storage and transfer.',rated:data.renders.filter(r=>ratings[r.id]).map(r=>({id:r.id,label:r.label,...ratings[r.id],scaleway_four_minute_eur:scaleway(r).cost})),total_items:data.renders.length}}
+function updateRatings(){
+  const report=ratingReport(),count=report.rated.length;$('rating-count').textContent=count+' / '+report.total_items+' rated';
+  for(const id of ['copy-ratings','copy-ratings-bottom','download-ratings'])$(id).disabled=!count;for(const id of ['copy-ratings','copy-ratings-bottom'])$(id).textContent='Copy ratings';
+  $('rating-text').value=['Drum slowdown ratings · 11:35–11:55 · 0.4×',report.experiment,count+' / '+report.total_items+' rated; unrated items omitted.','Scaleway estimates: four-minute input, 6 vCPU / 12 GB; assumptions on the page.','',...report.rated.map(r=>r.rating+' — '+r.label+' ['+r.id+'] · ~€'+r.scaleway_four_minute_eur.toFixed(4))].join('\n');
+}
+function rate(row,value,group){
+  if(ratings[row.id]?.rating===value)delete ratings[row.id];else ratings[row.id]={rating:value,audio_sha256:row.audio_sha256,updated_at:new Date().toISOString()};
+  try{localStorage.setItem(ratingKey,JSON.stringify(ratings));ratingStorage=true}catch{ratingStorage=false}
+  for(const button of group.children)button.setAttribute('aria-pressed',String(ratings[row.id]?.rating===button.textContent));
+  $('rating-status').textContent=ratingStorage?'Saved in this browser. Copy ratings and paste into our research conversation to send them back.':'This browser could not save ratings. Copy or download them before closing the page.';updateRatings();
+}
+async function copyRatings(button){
+  updateRatings();try{await navigator.clipboard.writeText($('rating-text').value);button.textContent='Copied — paste into our conversation';$('rating-status').textContent='Copied. Paste into our research conversation to send your ratings.'}catch{$('rating-export').open=true;$('rating-text').focus();$('rating-text').select();$('rating-status').textContent='Automatic copy is unavailable. Copy the selected text below, or use Download ratings.'}
+}
+function downloadRatings(){const url=URL.createObjectURL(new Blob([JSON.stringify(ratingReport(),null,2)+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='drum-slowdown-ratings-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);$('rating-status').textContent='Attach the downloaded ratings file in our research conversation.'}
 function estimates(){
   const row=data.renders.find(r=>r.id===$('estimate-method').value);if(!row)return;
-  const slow=row.four_minute_linear_seconds,local=data.extraction.four_minute_linear_seconds+slow,cpu=200+slow,gpu=Number($('gpu-seconds').value)+slow,vast=20*240/276+slow+510;
-  const rows=[['Atom · Ryzen 7 7840U',time(local),'€0 rental; ~€'+(local*50/3600000*.20).toFixed(5)+' electricity¹'],['Scaleway · 6 vCPU / 12 GB',time(cpu)+' · historical CPU scenario','€'+(cpu*(6*.00001+12*.000002)).toFixed(4)]];
+  const slow=row.four_minute_linear_seconds,local=data.extraction.four_minute_linear_seconds+slow,cpu=scaleway(row),gpu=Number($('gpu-seconds').value)+slow,vast=20*240/276+slow+510;
+  const rows=[['Atom · Ryzen 7 7840U',time(local),'€0 rental; ~€'+(local*50/3600000*.20).toFixed(5)+' electricity¹'],['Scaleway · 6 vCPU / 12 GB',time(cpu.seconds)+' · historical CPU scenario','€'+cpu.cost.toFixed(4)]];
   for(const [name,rate] of [['T4',.000164],['L4',.000222],['A10',.000306]])rows.push(['Modal '+name+' · 1 CPU core / 4 GiB',time(gpu)+' · assumed','$'+((gpu+60)*(rate+.0000131+4*.00000222)).toFixed(4)]);
   rows.push(['Vast RTX 3090 · September 25 startup scenario',time(vast)+' · includes 8.5 min startup','$'+(vast*.18/3600).toFixed(4)+' if all time billed at assumed $0.18/hour²']);tableRows('totals',rows);
 }
@@ -65,7 +87,12 @@ function methods(){
     const article=document.createElement('article');article.dataset.id=row.id;article.classList.toggle('active',current?.id===row.id);
     const heading=document.createElement('div');heading.className='row';heading.append(text('h3',row.label));
     const button=text('button',row.status==='rendered'?'Listen':'Unavailable');button.disabled=row.status!=='rendered';button.onclick=()=>choose(row);heading.append(button);article.append(heading);
-    article.append(text('p',row.status==='rendered'?time(row.duration)+' audio · '+time(row.seconds)+' to render':row.error));$('methods').append(article)
+    article.append(text('p',row.status==='rendered'?time(row.duration)+' audio · '+time(row.seconds)+' to render':row.error));
+    const cost=scaleway(row),price=text('p',row.status==='rendered'?'Scaleway / 4 min: ~€'+cost.cost.toFixed(4)+' · '+time(cost.seconds):'Scaleway estimate unavailable');price.className='price';article.append(price);
+    const scope=row.id==='mix'?'Encoding only; no extraction or slowdown.':row.id==='drums'?'Extraction + encoding; no slowdown.':'Extraction + slowdown + encoding.';article.append(text('p',scope));
+    const group=document.createElement('div');group.className='ratings';group.setAttribute('role','group');group.setAttribute('aria-label','Rating for '+row.label);
+    for(const value of ratingOptions){const button=text('button',value);button.disabled=row.status!=='rendered';button.setAttribute('aria-pressed',String(ratings[row.id]?.rating===value));button.onclick=()=>rate(row,value,group);group.append(button)}
+    const label=text('span','Your rating');label.className='rating-label';article.append(label,group);$('methods').append(article)
   }
 }
 async function waveform(){
@@ -75,6 +102,7 @@ async function waveform(){
   }catch(error){ctx.fillStyle='#afc1be';ctx.fillText('Waveform unavailable: '+error.message,10,170)}
   ctx.strokeStyle='#c9e899';for(const t of data.onsets[$('detector').value]?.times||[]){const x=t/data.input_seconds*900;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,180);ctx.stroke()}
 }
+for(const id of ['copy-ratings','copy-ratings-bottom'])$(id).onclick=()=>copyRatings($(id));$('download-ratings').onclick=downloadRatings;
 $('filter').onchange=methods;$('detector').onchange=waveform;$('estimate-method').onchange=estimates;$('gpu-seconds').onchange=estimates;$('loop').onchange=()=>player.loop=$('loop').checked;$('restart').onclick=()=>{if(pending){pending.position=0;pending.playing=true}player.currentTime=0;player.play().catch(e=>$('status').textContent=e.message)};
 (async()=>{try{
   const response=await fetch(base+'manifest.json',{cache:'no-store'});if(!response.ok)throw Error('Results are not published yet (HTTP '+response.status+').');data=await response.json();
@@ -88,6 +116,7 @@ $('filter').onchange=methods;$('detector').onchange=waveform;$('estimate-method'
   if(data.environments){$('environments').replaceChildren();for(const e of data.environments){const p=document.createElement('p');p.append(text('strong',e.name+': '),document.createTextNode(e.estimate+' '+e.basis));if(e.url)p.append(document.createTextNode(' '),link('Source',e.url));$('environments').append(p)}}
   if(data.coverage){$('coverage').replaceChildren();for(const item of data.coverage)$('coverage').append(text('p',item))}
   for(const source of data.sources||[]){const p=document.createElement('p');p.append(link(source.title,source.url));$('sources').append(p)}
+  ratings=Object.fromEntries(data.renders.filter(r=>r.status==='rendered'&&ratingOptions.includes(ratings[r.id]?.rating)&&ratings[r.id].audio_sha256===r.audio_sha256).map(r=>[r.id,ratings[r.id]]));updateRatings();if(!ratingStorage)$('rating-status').textContent='Saved ratings could not be read. Copy or download new ratings before closing the page.';
   methods();$('restart').disabled=false;await choose(successful.find(r=>r.id==='drums')||successful[0]);await waveform();
 }catch(error){$('status').textContent=error.message}})();
 </script>
