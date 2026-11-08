@@ -20,9 +20,14 @@ Enter and enters the password in the pane. The reporter uses a private
 receipt and prints a short success/failure line. Offline simulation verified
 SSH exit 7, capture exit 0, report content and server cleanup; the helper's
 authenticated dry run verified this exact thread and preserved its settings.
-A live run of this new block, interrupted delivery and password-prompt behavior
-have not been verified. Do not claim a delivered result until its receipt says
-`delivered: true`. No login polling watcher is needed.
+Two live runs on 2026-11-08 returned automatically to this thread with
+`delivered: true`: an SSH connection closure (255), then a browser check
+failure (SSH 1, capture 0). The latter checked out `106b778` on atom and
+failed the final-track audio assertion; the real service check had not run.
+The pane and receipt agreed on exit status, and no password appeared in the
+captured output. Interrupted delivery remains untested. Do not claim a
+delivered result until its receipt says `delivered: true`. No login polling
+watcher is needed.
 
 Verified on 2026-11-08 during the search release:
 
