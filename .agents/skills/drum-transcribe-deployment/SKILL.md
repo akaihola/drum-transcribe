@@ -159,7 +159,9 @@ mode was ready and reached the SSH password prompt. That attempt was stopped
 before authentication. Prepare a paste copy with its final newline removed,
 wait for the Bash prompt, then paste without Enter. The corrected paste left
 the closing `)` in the input buffer and no child SSH process; Antti submits
-it. Do not rely on `tmux paste-buffer -p` alone to prevent execution.
+it. Release guards must compare full commit IDs: atom returned eight
+characters for `rev-parse --short HEAD` where tinni returned seven, so an
+otherwise correct checkout failed the 2026-11-08 AAC handoff before its tests. Do not rely on `tmux paste-buffer -p` alone to prevent execution.
 
 Desktop acceptance defect, verified 2026-11-08: `b095ff9` only creates a
 desktop practice player after `version.stream` exists; opening before that
