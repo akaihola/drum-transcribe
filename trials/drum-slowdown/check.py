@@ -21,7 +21,9 @@ print("No-onset and short-final-slice cases remain finite; output length is exac
 
 # Regression: an engine must not turn an empty result into a successful silent tail.
 from unittest.mock import patch
+
 import run
+
 with patch.object(run, "command"), patch.object(run.sf, "read", return_value=(np.zeros((0, 2)), SR)):
     try:
         run.stretch(np.ones((1200, 2)) * 0.2, 3000, "rubberband-r3")
@@ -42,6 +44,7 @@ print("Empty engine output rejected; attack/tail and slice joins are continuous"
 if "--detectors" in __import__("sys").argv:
     import tempfile
     from pathlib import Path
+
     import soundfile as sf
     recording = np.zeros((2*SR, 2))
     hit_times = [.25, .725, 1.23]
