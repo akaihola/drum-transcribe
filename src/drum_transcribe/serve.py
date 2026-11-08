@@ -841,10 +841,10 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-webm">
-    <script type="module" src="/static/mobile.js?v=20261108-webm"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-aac-mixer">
+    <script type="module" src="/static/mobile.js?v=20261108-aac-mixer"><\\/script>`);
 } else {
-  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-webm"><\\/script>`);
+  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-aac-mixer"><\\/script>`);
 }
 </script>
 </head>
@@ -862,7 +862,7 @@ __HELP__
 <div id="addform" hidden>
 __CREATE_FORM__
 </div>
-<script type="module" src="/static/local-recording.js?v=20261108-webm"></script>
+<script type="module" src="/static/local-recording.js?v=20261108-aac-mixer"></script>
 <script>
 // Each version has its own address, /p/<project>/<version>.
 const [PROJECT, VERSION] = location.pathname.split("/").slice(2).map(decodeURIComponent);

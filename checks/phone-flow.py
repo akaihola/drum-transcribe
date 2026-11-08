@@ -366,7 +366,11 @@ def recovery_and_opening(browser):
         "positions": [(i + 3) % 4 + 1 for i in range(33)]}))
     context = browser.new_context(**PHONE)
     # Exercise Apple source selection without pretending Chromium is iOS WebKit.
-    context.add_init_script("Object.defineProperty(navigator, 'vendor', {get: () => 'Apple Computer, Inc.'})")
+    context.add_init_script("""
+      Object.defineProperty(navigator, 'vendor', {get: () => 'Apple Computer, Inc.'});
+      Object.defineProperty(navigator, 'platform', {get: () => 'MacIntel'});
+      Object.defineProperty(navigator, 'maxTouchPoints', {get: () => 5});
+    """)
     page = context.new_page()
     page.goto(app + "/p/recovery-song")
     page.wait_for_function("document.querySelector('section[data-song]')?.practice?.grid")
@@ -374,9 +378,23 @@ def recovery_and_opening(browser):
     page.wait_for_function("document.querySelector('section[data-song]').practice.main.currentTime > 1")
     page.evaluate("""() => {
       window.p = document.querySelector('section[data-song]').practice;
+      p.set({drums: 1, speed: 1});
+      if (![p.main, p.drums].every(el => el.src.endsWith('?playback=m4a')))
+        throw Error('Apple mixer must use AAC, even when WebM decoding is available');
+    }""")
+    # Inspect the mixed signal, not just AudioParam values or media positions.
+    for mix in (0, 1, 2):
+        page.evaluate("mix => p.set({drums: mix})", mix)
+        hz, drums = heard(page)
+        if mix == 0:
+            assert abs(hz - 440) < 5 and drums < .001, (mix, hz, drums)
+        elif mix == 1:
+            assert abs(hz - 440) < 5 and drums > .01, (mix, hz, drums)
+        else:
+            assert abs(hz - 2000) < 5, (mix, hz, drums)
+    print("ok  Apple AAC selection: drumless, mixed, drums-only signals at 100 %")
+    page.evaluate("""() => {
       p.set({drums: 1, speed: .85});
-      if (![p.main, p.drums].every(el => el.src.endsWith('?playback=webm')))
-        throw Error('Apple audio did not select WebM');
       const ready = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState');
       window.stalled = true;
       Object.defineProperty(p.drums, 'readyState', {get() {return stalled ? 2 : ready.get.call(this)}});
@@ -390,7 +408,7 @@ def recovery_and_opening(browser):
     page.wait_for_function("!p.main.paused && !p.drums.paused && !p.drums.seeking && Math.abs(p.main.currentTime - p.drums.currentTime) < .04")
     hz, drums = heard(page, 4)
     assert abs(hz - 440) < 5 and drums > .01, (hz, drums)
-    print(f"ok  WebM pair holds during a drum stall, resumes together, and sounds at 85 % ({hz:.0f} Hz)")
+    print(f"ok  AAC pair holds during a drum stall, resumes together, and sounds at 85 % ({hz:.0f} Hz)")
     page.click(".pp-play")
     page.evaluate("p.move(10)")
     page.wait_for_function("!p.main.seeking && !p.drums.seeking")

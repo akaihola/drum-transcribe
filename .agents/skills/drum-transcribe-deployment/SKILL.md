@@ -90,9 +90,16 @@ public Wasting Love playback, music initially reported a media format error
 while drums loaded; later range requests returned valid MP4 for both.
 The exact first HTTP failure was not captured. The web container has 500
 millicores, and the conversion lock allowed only 30 s while an encoding
-could take up to 90 s. Prefer lossless WebM rewrapping of published Opus
-when `canPlayType('audio/webm; codecs="opus"')` succeeds; retain AAC for
-older decoders. The cache lock now waits 95 s. Compatible routes support
+could take up to 90 s. The cache lock now waits 95 s. The subsequent WebM
+workaround was rejected by Antti's physical iPad test: the mixer had no effect,
+drums had a fixed audible delay, playback sometimes gapped every 1–2 s, and
+the click was out of time; Linux Chromium worked. Verified against the primary
+[WebKit 276813 report](https://bugs.webkit.org/show_bug.cgi?id=276813) on
+2026-11-08: WebM/Opus can ignore MediaElementAudioSourceNode → GainNode volume,
+while MP4/AAC responds. `canPlayType` only establishes decoding support; it
+does not establish Web Audio routing. Use AAC for the Apple native mixer,
+and test its cold preparation separately. The report explains the mixer
+symptom; the other timing symptoms still need physical-device verification. Compatible routes support
 byte ranges (including Safari's `bytes=0-1` probe). Native media seeks need 206, Content-Range and Accept-Ranges. The
 focused checks on atom verified these headers, caching and unchanged source
 bytes. The player holds both finished stems during recovery, aligns while

@@ -16,7 +16,8 @@ import { BeatGrid } from "./recording-grid.js";
 import { Progressive } from "./progressive.js?v=20261108-start";
 
 const SLOWEST = 0.5, FASTEST = 1.25, AHEAD = 0.2;  // s of clicks scheduled ahead
-// Safari's Ogg/Opus media timeline can differ between stems (WebKit 293310).
+// Safari's Ogg timeline can differ between stems (WebKit 293310), and
+// WebM can bypass Web Audio gains entirely (WebKit 276813). Use AAC.
 const appleAudio = navigator.vendor?.startsWith("Apple") ||
   /iP(hone|ad|od)/.test(navigator.platform) ||
   (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
@@ -109,10 +110,7 @@ export class Practice {
   track(el, url) {  // a new file keeps the place and keeps playing
     if (url && appleAudio) {
       const compatible = new URL(url, location.href);
-      // Rewrap Opus without encoding it again. AAC is for older Apple decoders.
-      const webm = /\.(ogg|opus)$/.test(compatible.pathname) &&
-        el.canPlayType('audio/webm; codecs="opus"');
-      compatible.searchParams.set("playback", webm ? "webm" : "m4a");
+      compatible.searchParams.set("playback", "m4a");
       url = compatible.href;
     }
     if ((el.dataset.url ?? "") === (url || "")) return;
