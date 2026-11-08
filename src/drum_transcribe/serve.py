@@ -56,6 +56,7 @@ STATIC_ASSETS = {f"/static/{name}" for name in (
     "recording-wav.js", "recording-export.js", "recording-grid.js",
     "mobile.css", "mobile.js", "practice.js", "track-layout.css", "track-layout.js",
     "icon-192.png", "icon-512.png", "progressive.js", "progressive-desktop.js",
+    "audio-timing.js", "timing-pulses.m4a",
 )}
 # "Add to Home screen": the icon's name and picture, opening on the front
 # page; once added on Android, the site is in other apps' Share menus, and a
@@ -1922,6 +1923,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         elif path == "/player-layouts":
             preview = Path(__file__).parent / "static" / "player-layouts.html"
             self._send(preview.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/experiments/audio-timing":
+            page = Path(__file__).parent / "static" / "audio-timing.html"
+            self._send(page.read_bytes(), "text/html; charset=utf-8")
         elif path == "/experiments/drum-slowdown":
             page = Path(__file__).parent / "static" / "drum-slowdown.html"
             self._send(page.read_bytes(), "text/html; charset=utf-8")

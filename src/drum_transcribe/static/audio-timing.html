@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Click timing check · Plokkaus</title>
+<style>
+:root{color-scheme:light;--ink:#23332e;--muted:#586962;--green:#215c44;--line:#d5ddd5;font:17px/1.55 system-ui,sans-serif;background:#faf9f6;color:var(--ink)}
+*{box-sizing:border-box}body{margin:0}main{width:min(620px,calc(100% - 32px));margin:clamp(24px,7vw,64px) auto}a{color:var(--green)}h1{font-size:clamp(1.8rem,6vw,2.6rem);line-height:1.15;margin:24px 0 16px}p{margin:12px 0}.card{padding:24px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 30px #23332e08;margin:24px 0}.muted{color:var(--muted)}button{font:inherit;font-weight:650;min-height:48px;padding:10px 20px;border:0;border-radius:10px;background:var(--green);color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,textarea:focus-visible{outline:3px solid #b58c1b;outline-offset:3px}button:not(:disabled):hover{background:#174532}progress{display:block;width:100%;height:12px;accent-color:var(--green);margin:18px 0}textarea{width:100%;min-height:190px;font:13px/1.5 ui-monospace,monospace;padding:12px;border:1px solid var(--line);border-radius:8px;margin-top:14px}summary{cursor:pointer;margin-top:14px}#status{min-height:3.1em}[hidden]{display:none!important}
+</style>
+<main>
+<a href="/p/wasting-love/1">← Back to Wasting Love</a>
+<h1 id="title">Measure the late click</h1>
+<p>This compares a generated beat with the practice player’s click, then rewinds and checks again.</p>
+<p class="muted">Takes about 20 seconds. Keep this page visible. You’ll hear pairs of short tones. No microphone or song recording is used.</p>
+<div class="card">
+<button id="run" disabled>Run timing check</button>
+<progress id="progress" max="18" value="0" aria-label="Timing check progress"></progress>
+<p id="status" role="status" aria-live="polite">Loading the short test sound…</p>
+<div id="result" hidden>
+<button id="copy">Copy result</button>
+<p class="muted">Paste the result into our playback conversation. It includes browser details and timing measurements.</p>
+<details id="details"><summary>View result</summary><textarea id="report" readonly aria-label="Timing check result"></textarea></details>
+</div>
+</div>
+<section id="test-player" data-song="diagnostic" hidden><div></div></section>
+</main>
+<script>window.PROJECT = 'audio-timing-diagnostic';</script>
+<script type="module" src="/static/audio-timing.js?v=20261108-diagnostic"></script>
+</html>
