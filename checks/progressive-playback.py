@@ -91,7 +91,8 @@ def sound(page, frequency, seconds=2):
     pitch = np.argmax(bins) * captured["sampleRate"] / len(pcm)
     assert abs(pitch - frequency) < 3, (pitch, frequency)
     windows = pcm[:len(pcm) // 480 * 480].reshape(-1, 480)
-    assert np.min(np.sqrt(np.mean(windows ** 2, axis=1))) > 0.01, "gap or silence in early audio"
+    rms = np.sqrt(np.mean(windows ** 2, axis=1))
+    assert rms.min() > 0.01, ("gap or silence", float(rms.min()), np.flatnonzero(rms <= 0.01).tolist())
     print(f"ok early audio {pitch:.1f} Hz, no silent 10 ms windows", flush=True)
 
 
@@ -128,9 +129,23 @@ def check(browser, width):
         (stems / (name + ".ogg")).write_bytes((version / (name + ".ogg")).read_bytes())
     page.evaluate("refreshVersion('1')")
     page.wait_for_function("!!document.querySelector('section[data-song]').practice.v.drumless")
+    position = page.evaluate("document.querySelector('section[data-song]').practice.main.currentTime")
     page.click(".pp-play")
     page.wait_for_function("!document.querySelector('section[data-song]').practice.partial")
+    # A paused source change must finish loading and seeking before sound is measured.
+    page.wait_for_function("""() => {
+      const p=document.querySelector('section[data-song]').practice;
+      return [p.main,p.drums].every(e=>e.readyState>=3&&!e.seeking)
+        && Math.abs(p.main.currentTime-p.drums.currentTime)<0.05;
+    }""")
+    resumed = page.evaluate("document.querySelector('section[data-song]').practice.main.currentTime")
+    assert abs(resumed - position) < 0.2, ("handover lost position", position, resumed)
     page.click(".pp-play")
+    page.wait_for_function("""() => {
+      const p=document.querySelector('section[data-song]').practice;
+      return [p.main,p.drums].every(e=>!e.paused&&!e.seeking&&e.readyState>=3)
+        && Math.abs(p.main.currentTime-p.drums.currentTime)<0.05;
+    }""")
     sound(page, 2000)
     assert not errors, errors
     print(f"ok {width}px: original fallback, return to drumless, pitch, drums and final handover", flush=True)
