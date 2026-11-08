@@ -19,12 +19,8 @@ try {
   if (!response.ok) throw new Error(`Test sound: HTTP ${response.status}`);
   // Fetch the tiny fixture completely, so Safari needs no network range seek.
   fixture = URL.createObjectURL(new Blob([await response.arrayBuffer()], {type: 'audio/mp4'}));
-  await Promise.all([p.main, p.drums].map(el => new Promise((resolve, reject) => {
-    el.preload = 'auto';
-    el.addEventListener('canplay', resolve, {once: true});
-    el.addEventListener('error', () => reject(new Error(`Test sound: media error ${el.error?.code}`)), {once: true});
-    el.src = fixture;
-  })));
+  // iOS may defer media readiness until a tap; enable once bytes are local.
+  for (const el of [p.main, p.drums]) { el.preload = 'auto'; el.src = fixture; }
   $('run').disabled = false;
   $('status').textContent = 'Ready. Use the same sound output as when the click was late.';
 } catch (error) {
@@ -97,8 +93,9 @@ $('run').onclick = async () => {
     if (merger) { p.gains[1].disconnect(merger); merger.disconnect(); }
     if (sp) sp.disconnect();
     report.hiddenDuringCheck = hiddenDuringCheck;
+    report.mediaErrors = [p.main, p.drums].map(el => el.error?.code || 0);
     window.timingReport = report;
-    const complete = !report.error && !report.hiddenDuringCheck && report.phases.length === 2 && report.phases.every(r => r.complete);
+    const complete = !report.error && !report.mediaErrors.some(Boolean) && !report.hiddenDuringCheck && report.phases.length === 2 && report.phases.every(r => r.complete);
     $('status').textContent = complete
       ? `Measured. Click minus beat: ${report.phases.map(r => `${r.medianMs} ms (${r.phase})`).join('; ')}. Positive means late.`
       : 'The check could not measure every pulse reliably. Copy the result so I can inspect what happened.';
