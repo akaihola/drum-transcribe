@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-08",
+  "page": "https://plokkaus.vempai.men/experiments/drum-slowdown",
+  "web_commit": "292fb44",
+  "image_digest": "sha256:5fbb743087e87cc4980467b3a3ff14c300a207d5d4e3b22bd3e96781d996cf57",
+  "live_html_sha256": "f6d183cb7823de55a0f94b0a713f1150c15bbf3ca9b7b26c7161614292d59b4a",
+  "method": "Interactive Chromium checks through T3 collaborative preview; test scores are not listening judgments.",
+  "price_rows": 21,
+  "rating_buttons": 84,
+  "scores": [
+    "No",
+    "Maybe",
+    "Good",
+    "Excellent"
+  ],
+  "checks": {
+    "live_html_matches_release": true,
+    "public_https_clipboard_copy": true,
+    "public_reload_restores_rating": true,
+    "filter_preserves_hidden_ratings_in_export": true,
+    "selected_rating_can_be_cleared": true,
+    "rating_does_not_interrupt_playback": true,
+    "empty_export_buttons_disabled": true,
+    "http_clipboard_failure_selects_manual_copy_text": true,
+    "storage_failure_warns_and_keeps_export_available": true,
+    "json_download_completed_and_contents_read": true,
+    "phone_375px_no_horizontal_overflow": true,
+    "public_test_ratings_cleared": true
+  },
+  "download_check": {
+    "bytes": 1982,
+    "test_ratings": 5,
+    "fields_checked": [
+      "method ID",
+      "rating",
+      "audio SHA-256",
+      "price assumptions"
+    ]
+  },
+  "price_example": {
+    "method": "Rubber Band R3",
+    "four_minute_eur_rounded": 0.02,
+    "vcpus": 6,
+    "ram_gb": 12,
+    "eur_per_second": 8.4e-05
+  },
+  "limitations": [
+    "Scaleway runtimes are scenarios combining historical extraction and atom processing measurements, not new cloud benchmarks.",
+    "Phone-width check uses desktop Chromium, not a physical phone.",
+    "Ratings remain in this browser until copied or downloaded and sent."
+  ],
+  "screenshot": "2026-11-08-ratings.png"
+}

@@ -1,6 +1,6 @@
 Antti can now compare 19 slowed versions of the same drum passage on [the live listening page](https://plokkaus.vempai.men/experiments/drum-slowdown), alongside the original mix and isolated drums. Each slowed file covers 11:35–11:55 from the requested Cantaloupe Island recording at 0.4×, lasting 50 seconds. The page shows measured atom timings and explicitly labelled four-minute computing-cost scenarios.
 
-Follow-up in progress, 2026-11-08. Owner of the next action: the coordinator implementing row-level Scaleway estimates and persistent No / Maybe / Good / Excellent ratings with copy/download export in [the coordinator thread](t3-thread://v1/f92bcff5-0a79-4401-80af-ac7a2ad7eada). The coordinator will verify rating persistence, export and phone layout, then deploy the page update. No GPU rental or recurring scheduler was created.
+Completed including the ratings follow-up, 2026-11-08; awaiting your acceptance. Antti acts next: listen, use the rating controls and paste the copied summary in [the coordinator thread](t3-thread://v1/f92bcff5-0a79-4401-80af-ac7a2ad7eada), or attach the downloaded JSON. Reply `/accept` there if the experiment meets the request. No GPU rental or recurring scheduler was created.
 
 ## Results and checks
 
@@ -10,15 +10,17 @@ Atom's Ryzen 7 7840U separated 30 seconds including context in 12.29 seconds. Ex
 
 All 21 WAV/AAC pairs passed finite-stereo, duration and unclipped-peak checks. Protected slice windows match source samples. Regression checks cover early/late markers, empty engine output and joins. File-sandbox and hostile-name browser checks passed. The public page loaded every clip at 20/50 seconds; rapid switching preserved position/playback, Restart during loading worked, and the 390 px layout had no overflow. A public WAV range request returned 206. The experiment stays outside the regular song index.
 
-Automatic markers are not manually verified ground truth; no sound-quality winner is claimed. See [the full experiment record](../drum-slowdown-experiment.md), [measurements](../../trials/drum-slowdown/results/2026-11-08-manifest.json), [browser evidence](../../trials/drum-slowdown/results/2026-11-08-browser.json) and [live-page screenshot](../../trials/drum-slowdown/results/2026-11-08-player.png). Web release f92d38f; rendered audio d11c186. Implementation, reports and evidence are committed in the development repository; the page and audio are live.
+Automatic markers are not manually verified ground truth; no sound-quality winner is claimed. See [the full experiment record](../drum-slowdown-experiment.md), [measurements](../../trials/drum-slowdown/results/2026-11-08-manifest.json), [browser evidence](../../trials/drum-slowdown/results/2026-11-08-browser.json) and [live-page screenshot](../../trials/drum-slowdown/results/2026-11-08-player.png). Original web release f92d38f; ratings update 292fb44; rendered audio d11c186. Implementation, reports and evidence are committed in the development repository; the page and audio are live.
 
 ## Acceptance
 
-Open the live page above. Play Original mix and Extracted drums, then several slowed methods. Check that switching retains the musical position and that the time/cost selector is understandable. If the comparison meets the request, reply `/accept` in the coordinator thread. This accepts the experiment, not an algorithm choice or product integration. If something is wrong, reply there with the method, audio timestamp and observed problem; the coordinator will correct it.
+Open the live page above. Play Original mix and Extracted drums, then several slowed methods. Check that switching retains the musical position and that the time/cost selector is understandable. Each sound should show a Scaleway price and No / Maybe / Good / Excellent buttons. Select ratings, reload to check they remain, then use Copy ratings and paste here; Download ratings supplies a JSON alternative. Sending these scores provides research feedback and does not itself accept the task. If the comparison meets the request, reply `/accept` in the coordinator thread. This accepts the experiment, not an algorithm choice or product integration. If something is wrong, reply there with the method, audio timestamp and observed problem; the coordinator will correct it.
 
 The coordinator thread stays open for this acceptance. It can be snoozed until a chosen time: no agent work remains to delay, and snoozing does not accept the deliverable.
 
 
-## Requested ratings follow-up
+## Completed ratings follow-up
 
-2026-11-08: show the four-minute Scaleway price beside every sound and add No / Maybe / Good / Excellent controls. Keep ratings in this browser and provide a labelled text copy for this research thread plus a downloadable JSON backup. References distinguish encoding-only from extraction plus encoding; slowed items include extraction, slowdown and encoding under the existing 6 vCPU / 12 GB scenario.
+Every sound now shows its four-minute Scaleway price and No / Maybe / Good / Excellent controls. Ratings stay in this browser and can be copied as labelled text for the research conversation or downloaded as JSON. References distinguish encoding-only from extraction plus encoding; slowed items include extraction, slowdown and encoding under the existing 6 vCPU / 12 GB scenario.
+
+The coordinator verified 21 prices and 84 buttons, public HTTPS copying and reload persistence, plus filtering, clearing, continued playback, a completed JSON download, failure fallbacks and a 375 px layout without overflow. Test ratings were cleared; they are not quality judgments. See [the ratings screenshot](../../trials/drum-slowdown/results/2026-11-08-ratings.png) and [saved checks](../../trials/drum-slowdown/results/2026-11-08-ratings-checks.json). Code is committed at 292fb44 and live; no audio rerender or upload was needed.

@@ -436,6 +436,8 @@ The [0.4× drum-slowdown experiment][slowdown-experiment] compares ways to
 slow a passage while keeping drum hits clear. [Listen to 19 slowed versions][slowdown-listen]
 of a 20-second Cantaloupe Island passage, with the original mix and isolated
 drums for reference, plus measured timings and estimated computing costs.
+Each sound has a Scaleway price estimate and rating buttons; use **Copy ratings**
+to send your listening judgments back in the research conversation.
 
 Developer/agent documentation starts at [`AGENTS.md`][agents]; deeper topics
 live under [`docs/`][docs].

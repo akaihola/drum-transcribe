@@ -62,6 +62,36 @@ slicing. PyTSMod and libtsm process left and right independently; listen for
 changes in stereo placement. Every preview and WAV stayed below full scale;
 the largest decoded AAC peak was 0.462.
 
+## Rate sounds and send the results
+
+Each item in **Choose a sound** now shows its estimated Scaleway cost for a
+four-minute input and **No / Maybe / Good / Excellent** buttons. Tap a
+selected rating again to clear it. Rating a sound does not interrupt playback.
+
+Ratings are saved in the current browser, tied to each audio file's hash.
+They are not automatically sent or shared across devices. Use **Copy ratings**
+under the player or at the end of the sound list, then paste into
+[the coordinator thread]. The summary names every rated method and its ID.
+**Download ratings** provides a JSON backup with audio hashes and price
+assumptions; attach that file in the same conversation if preferred. If
+clipboard access is unavailable, the page selects the report text for manual
+copying. If browser storage fails, it tells you to export before closing.
+
+Row prices use the same Scaleway scenario as the environment table:
+6 vCPU / 12 GB at €0.000084/second, checked again against [Scaleway] on
+2026-11-08. The original mix includes encoding only; the isolated drum
+reference adds 200 seconds of estimated extraction; slowed methods add
+extraction to their measured-and-extrapolated processing and encoding time.
+Downloads, cold starts, tax, allowances, storage and transfer are excluded.
+
+Verified on the live page on 2026-11-08: all 21 rows show prices and four
+rating choices; clipboard copying and reload persistence work. Atom preview
+checks also exercised filtering, clearing, storage/clipboard failures and a
+completed JSON download. A 375 px Chromium viewport had no horizontal
+overflow. [The ratings screenshot] and [ratings checks] retain the evidence;
+test scores were cleared and are not listening judgments. Web update
+`292fb44` changes the page only; the original audio remains unchanged.
+
 ## Methods versus applications
 
 [The source review] distinguishes algorithms from applications. Shuriken
@@ -244,3 +274,6 @@ it does not select an algorithm for product integration.
 [audio checks]: ../trials/drum-slowdown/results/2026-11-08-validation.json
 [browser checks]: ../trials/drum-slowdown/results/2026-11-08-browser.json
 [The live-page screenshot]: ../trials/drum-slowdown/results/2026-11-08-player.png
+
+[The ratings screenshot]: ../trials/drum-slowdown/results/2026-11-08-ratings.png
+[ratings checks]: ../trials/drum-slowdown/results/2026-11-08-ratings-checks.json
