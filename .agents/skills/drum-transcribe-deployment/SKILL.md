@@ -99,8 +99,8 @@ the click was out of time; Linux Chromium worked. Verified against the primary
 while MP4/AAC responds. `canPlayType` only establishes decoding support; it
 does not establish Web Audio routing. Use AAC for the Apple native mixer,
 and test its cold preparation separately. The report explains the mixer
-symptom; the other timing symptoms still need physical-device verification. Compatible routes support
-byte ranges (including Safari's `bytes=0-1` probe). Native media seeks need 206, Content-Range and Accept-Ranges. The
+symptom; the other timing symptoms still need physical-device verification.
+Compatible routes support byte ranges (including Safari's `bytes=0-1` probe). Native media seeks need 206, Content-Range and Accept-Ranges. The
 focused checks on atom verified these headers, caching and unchanged source
 bytes. The player holds both finished stems during recovery, aligns while
 paused and resumes together; chasing a moving accompaniment by repeated
@@ -116,7 +116,7 @@ the tested candidate byte for byte. Linux WebKit failed twice with
 neither this nor Chromium is evidence of successful playback on iPad.
 There is no iOS simulator host in this T3 environment.
 
-Final release `77972c8` passed the same four atom checks, including exact
+Earlier release `77972c8` passed the same four atom checks, including exact
 sample equality after WebM rewrapping. Image digest:
 `sha256:a0fd9d7f5eb46d1d8ae9d5663d9d1113f01a09e3ae16a8a0c0c26cb7dc1d98d3`.
 Public `20261108-webm` player hashes matched. Chromium exercising iPad
@@ -127,6 +127,19 @@ answered a two-byte probe with 206/audio-webm. Sixty measurements across
 put both tracks at 0.000 s. This is not physical-iPad or perceptual alignment
 verification. Avoid describing time between tool calls as measured load
 latency: readyState was checked after loading, not timestamped on its event.
+
+The replacement AAC release `656ebe9` passed compatible-playback, phone-flow,
+progressive-playback and files-sandbox on atom on 2026-11-08. Its source,
+checks, deployment files and project configuration were identical to tested
+candidate `4f98311b2e7c4afda84d717656169ea986251ef1`; rebasing added tracker/docs
+only. Four public script hashes matched the `20261108-aac-mixer` release.
+After redeployment, native Wasting Love AAC metadata arrived after 29.819 s
+for drums and 61.795 s for accompaniment, both 346.933 s, without a format
+error. This was Chromium exercising Apple source selection; actual iPad
+alignment and gaps still require Antti's test. Allow about a minute for the
+first conversion on the 500-millicore web container; this is startup delay,
+not evidence of playback stuttering. The earlier 30-second lock wait was
+shorter than the observed paired preparation; retain the 95-second wait.
 
 Wasting Love's public raw grid starts `0.36:1, 1.24:2, 2.08:3, 2.94:4`;
 the repaired grid relabels those same times `4,1,2,3`. Raw beat intervals
