@@ -1,10 +1,14 @@
-Antti's iPad could not adjust the drums mix in Wasting Love and had delayed drums, recurring short gaps and a click out of time, while Linux Chromium worked. The AAC correction is now merged and live: Apple browsers avoid WebM, whose Safari playback can bypass the mixer controls. Atom regression checks and public Chromium measurements passed. Correct sound on the physical iPad remains unverified; the earlier WebM release failed that test.
+Antti's physical iPad test confirms that AAC restored the drums mixer and aligned the two tracks. Playback still pauses briefly every 1–2 seconds after initial loading or rewinding; reloading heals those gaps. The iPad beat display matches the music but the click is late. On Linux Chromium the audio and click align, while the beat display changes early. The AAC release is therefore a partial correction; timing and seek recovery remain unfinished.
 
 ## Owner and next action
 
-Antti acts next in [this playback thread]: reload [Wasting Love] on the iPad, select 100%, and allow up to about a minute for the first AAC preparation. Check Drums fully left (accompaniment only), middle (both), and fully right (drums only). Return to the middle, enable Click, and listen for a minute. Report whether the mixer works, drums are aligned, gaps recur, and the click follows the music. This is device verification, not acceptance. There is no automatic physical-device test. Keep the task In Progress; the thread can be snoozed until Antti can test. The tester's old-Mac check remains deferred until he is available.
+Codex acts next in [this playback thread]: reproduce the periodic recovery after a seek, separate rendered-audio time from audible-output time, and correct click/display scheduling without disturbing the working AAC mixer or optional click accent. Add regression checks for stepped media clocks and seek recovery, run them on atom, and deploy the verified correction. Antti has completed the requested device check; do not request another until a corrected candidate is ready. A short question about iPad output hardware is pending while investigation continues.
 
-Codex continues from that report: investigate any remaining AAC timing defects and establish the opening's quarter-note pulse before changing the shared beat grid. Raw and effective grids remain preserved. Codex also owns assessing preparation of AAC when stems are published to reduce the measured one-minute first-load delay; no background run is queued for this. The current device check takes priority over that startup optimization.
+The opening beat-grid discrepancy remains Codex-owned: establish the quarter-note pulse before changing shared data. Raw/effective grids remain preserved. The one-minute first AAC preparation is also recorded here; Codex will assess preparing compatible tracks when stems are published. No separate background run is queued. The tester's old-Mac check remains deferred until he is available. Keep this task In Progress.
+
+## Physical AAC result — 2026-11-08
+
+Antti reports a minute of silence on first play, then recurring brief gaps every 1–2 seconds. A reload restores continuous playback, working mixer extremes, and aligned stems. Rewinding reintroduces the gaps until another reload. On iPad the beat number is aligned but the click is far behind. On Linux Chromium the click is aligned but the beat number is early. This replaces the earlier need for initial AAC device verification; repeat device testing follows the next concrete correction.
 
 ## AAC release — 2026-11-08
 
