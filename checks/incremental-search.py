@@ -46,7 +46,7 @@ try:
             asked.clear()
             page = browser.new_page(viewport={"width": width, "height": 760})
             created = []
-            page.route("**/api/create", lambda route, created=created: (
+            page.route("**/api/create", lambda route, _request, created=created: (
                 created.append(route.request.post_data_json),
                 route.fulfill(status=400, content_type="application/json", body='{"error":"choice recorded"}')))
             page.route("https://i.ytimg.com/**", lambda route: route.fulfill(
