@@ -11,6 +11,19 @@ For the temporary drum-slowdown comparison, read [the experiment record](../../.
 
 Browser checks on tinni, 2026-11-08: PinchTab health succeeded but navigation twice returned `Error 503: instance not ready after 10s (may be restarting)`. T3 preview worked. Use `preview_open({})` for a blank tab; an explicit `about:blank` was rejected. For audio-position assertions, wait for the `seeked` event before switching the source: setting `currentTime` starts an asynchronous seek. A completed seek preserved 5 s → 12.5 s → 5 s on the comparison's synthetic fixture.
 
+Prepared on 2026-11-08 for the next atom checks: the task-local SSH
+handoff starts a bundle-only HTTP server, streams SSH output through `tee`,
+retains both exit statuses, stops the server and sends bounded output to this
+thread using the [T3 helper](http://tinni/.codex/skills/t3-start-thread/SKILL.md?f).
+The SSH command is inside a visible, unsubmitted Bash block; Antti presses
+Enter and enters the password in the pane. The reporter uses a private
+receipt and prints a short success/failure line. Offline simulation verified
+SSH exit 7, capture exit 0, report content and server cleanup; the helper's
+authenticated dry run verified this exact thread and preserved its settings.
+A live run of this new block, interrupted delivery and password-prompt behavior
+have not been verified. Do not claim a delivered result until its receipt says
+`delivered: true`. No login polling watcher is needed.
+
 Verified on 2026-11-08 during the search release:
 
 - Dallapé's release procedure is in [its development guide](http://tinni/prg/dallape/docs/development.md?f#publish-an-image-after-release-authorization). Antti authorized this release to give test users access quickly. Atom's existing authenticated registry login (reported user `scaleway`) built and pushed the `dallape/app:latest` image successfully without renewing credentials. Keep the preceding image, its baked-in `uv.lock` and frontend configuration for rollback.
@@ -34,8 +47,12 @@ before using it. Restore the login window with `tmux new-window -P -F
 bash`, save its returned pane ID, and type the SSH command with
 `tmux send-keys -t PANE_ID -l 'ssh -tt akaihola@atom'` without sending
 Enter. The trailing colon in `-t 0:` selects session 0; `-t 0` targets
-window 0 and fails if that window exists. Ask Antti to reply `connected`
-after login; recreating the pane does not start a deployment watcher.
+window 0 and fails if that window exists. For a new T3 handoff, follow the
+[current SSH output rule](http://tinni/.config/coding-agents/environment.md?f#push-workflow):
+show the thread host/repository, title and actual HTTP thread link immediately
+before the SSH command, and arrange automatic output/exit-status delivery.
+Give pane instructions directly; a chat completion message is unnecessary
+when the result reporter resumes the thread.
 
 Verified on 2026-11-07 during the web release:
 
