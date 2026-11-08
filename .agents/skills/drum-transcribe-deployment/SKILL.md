@@ -169,6 +169,29 @@ are `.track-play[aria-label="Play Without drums"]` etc.; its underlying
 
 ## iPad practice playback and beat grids
 
+The opt-in [audio timing diagnostic](https://plokkaus.vempai.men/experiments/audio-timing)
+was deployed on 2026-11-08. Press **Run timing check**, keep the page visible
+for about 20 seconds, then **Copy result** and paste it into the playback
+thread. It runs the production Practice transport with a small generated
+AAC fixture, measures media pulses and click oscillators in separate audio
+graph channels, and automatically rewinds once. It requests no microphone,
+uploads no result and does not add a song to Your songs. The copied JSON
+includes browser identity, clock samples, pulse counts and signed click-minus-
+beat offsets; positive values mean late. A complete phase needs seven media
+pulses and seven clicks. An incomplete result still contains diagnostic data.
+This measures the browser's rendered graph, not physical speaker latency.
+
+Verified on atom in Chromium: the normal click measured 0 ms before/after
+rewind; an injected 250 ms oscillator delay measured median 244.104/234.646 ms.
+The copy-permission failure selects the result for manual copying; layouts at
+390 and 1280 pixels fit without horizontal overflow. The fixed route and
+allowlisted static files passed the existing file-sandbox check. Fixture
+regeneration is [make-timing-fixture.py](../../../checks/make-timing-fixture.py);
+run it on atom. It fetches the full 14,496-byte fixture into a Blob URL before
+enabling Run; this avoids requiring network range support for the diagnostic.
+The iPad startup and measurement path remain untested until Antti returns a
+result. Do not label the diagnostic deployment a click correction.
+
 Verified 2026-11-08 after Antti's AAC device test: mixer extremes and
 stem alignment now work on his iPad. After release `0ce3baa`, Antti confirmed
 that the click remains similarly late with Bluetooth and built-in speakers,
