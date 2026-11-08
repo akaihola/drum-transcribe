@@ -16,7 +16,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
 
@@ -50,6 +50,18 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.object(playback.subprocess, "run", side_effect=AssertionError("cache miss")):
         assert urlopen(url).read() == wav
     print("PASS WAV fallback: full duration, stereo, sandboxed; original unchanged; cached")
+
+    aac_url = url.replace("playback=wav", "playback=m4a")
+    with urlopen(aac_url) as response:
+        assert response.headers["Content-Type"] == "audio/mp4"
+        aac = response.read()
+    with urlopen(Request(aac_url, headers={"Range": "bytes=0-1"})) as response:
+        assert response.status == 206 and response.read() == aac[:2]
+        assert response.headers["Content-Range"] == f"bytes 0-1/{len(aac)}"
+    with patch.object(playback.subprocess, "run", side_effect=AssertionError("cache miss")):
+        assert urlopen(aac_url).read() == aac
+    assert source.read_bytes() == encoded
+    print("PASS native AAC playback: correct media type, cached, byte ranges; original unchanged")
 
     # Empty cloud stand-ins fetch only the validated key through the bucket SDK.
     source.write_bytes(b"")
@@ -130,6 +142,19 @@ with tempfile.TemporaryDirectory() as tmp:
             if os.environ.get("PLAYBACK_SCREENSHOT") and reject_ogg:
                 page.screenshot(path=os.environ["PLAYBACK_SCREENSHOT"], full_page=True)
             if not reject_ogg:
+                handover = page.evaluate("""async () => {
+                  const section = document.querySelector('section[data-song=test]');
+                  const p = section.practice, r = section.recording;
+                  await p.play(0);
+                  await r.requestBacking('drums', true);
+                  const oldOnly = r.playing && !p.playing && p.main.paused && p.drums.paused;
+                  await p.play(0);
+                  const newOnly = p.playing && !r.playing;
+                  p.pause();
+                  return {oldOnly, newOnly};
+                }""")
+                assert handover == {"oldOnly": True, "newOnly": True}, handover
+                print("PASS old and new players pause each other, including practice recovery timer")
                 loading = Path(__file__).with_name("recording-loading.js").read_text()
                 print("PASS recording loading regressions", page.evaluate(loading.replace("taustanauha", "test")))
             page.close()

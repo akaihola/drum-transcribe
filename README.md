@@ -240,7 +240,8 @@ without drums:
 
 - **The bar ruler** at the top shows the song's bar numbers. Tap or drag
   it to move; the playhead lands on a bar line. Below it: the bar and
-  beat you are at, and the time.
+  beat you are at, and the time. Drag all the way left to reach 0:00,
+  including any opening before the first detected bar.
 - **Drums** brings the drums back in: from off (left end) to the original
   mix (middle), and on to the drums alone (right end), the rest of the
   music fading out.
@@ -451,6 +452,11 @@ or alignment afterward, a small loop gap, silent-switch muting and playback
 stopping when locked. The Home Screen app also failed to retain songs and
 practice settings. These iPhone defects remain unresolved; the earlier
 player descriptions are not confirmation that those behaviors work there.
+
+The practice player uses compatible AAC copies on Apple browsers and holds
+the accompaniment while a stalled drum track catches up. This addresses
+known timing and recovery problems; it still needs checking on Antti's iPad.
+Detected bar lines can be wrong: reaching 0:00 does not correct the beat grid.
 
 Even the best available models mishear some things: toms are the weakest
 category, hi-hat vs. ride gets confused, and flams, chokes, and open/closed

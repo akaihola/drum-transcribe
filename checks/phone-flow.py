@@ -357,6 +357,55 @@ def slow_network(browser):
     print(f"ok  on a slow network a jump brings the drums along in step ({len(drums)} requests for them)")
 
 
+def recovery_and_opening(browser):
+    """A drum stall must hold the other stem, then resume without chasing it."""
+    vdir = song("recovery-song")
+    # A detected pickup: the first downbeat is 1.24 s, as in Wasting Love.
+    (vdir / "beats.json").write_text(json.dumps({
+        "times": [.36 + i * .88 for i in range(33)],
+        "positions": [(i + 3) % 4 + 1 for i in range(33)]}))
+    context = browser.new_context(**PHONE)
+    # Exercise AAC selection without pretending that Chromium is iOS WebKit.
+    context.add_init_script("Object.defineProperty(navigator, 'vendor', {get: () => 'Apple Computer, Inc.'})")
+    page = context.new_page()
+    page.goto(app + "/p/recovery-song")
+    page.wait_for_function("document.querySelector('section[data-song]')?.practice?.grid")
+    page.click(".pp-play")
+    page.wait_for_function("document.querySelector('section[data-song]').practice.main.currentTime > 1")
+    page.evaluate("""() => {
+      window.p = document.querySelector('section[data-song]').practice;
+      p.set({drums: 1, speed: .85});
+      if (![p.main, p.drums].every(el => el.src.endsWith('?playback=m4a')))
+        throw Error('Apple audio did not select AAC');
+      const ready = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState');
+      window.stalled = true;
+      Object.defineProperty(p.drums, 'readyState', {get() {return stalled ? 2 : ready.get.call(this)}});
+      p.drums.pause();
+    }""")
+    page.wait_for_function("p.main.paused && p.drums.paused", timeout=3000)
+    held = page.evaluate("p.main.currentTime")
+    page.wait_for_timeout(1800)
+    assert abs(page.evaluate("p.main.currentTime") - held) < .02
+    page.evaluate("p.drums.currentTime = Math.max(0, p.main.currentTime - .6); window.stalled = false")
+    page.wait_for_function("!p.main.paused && !p.drums.paused && !p.drums.seeking && Math.abs(p.main.currentTime - p.drums.currentTime) < .04")
+    hz, drums = heard(page, 4)
+    assert abs(hz - 440) < 5 and drums > .01, (hz, drums)
+    print(f"ok  AAC pair holds during a drum stall, resumes together, and sounds at 85 % ({hz:.0f} Hz)")
+    page.click(".pp-play")
+    page.evaluate("p.move(10)")
+    page.wait_for_function("!p.main.seeking && !p.drums.seeking")
+    box = page.locator('.pp-ruler').bounding_box()
+    page.mouse.click(box['x'] + .01, box['y'] + box['height'] / 2)
+    page.wait_for_function("!p.main.seeking && p.main.currentTime < .01")
+    assert page.evaluate("p.resumeAt") == 0
+    page.evaluate("p.move(p.grid.barStart(1))")
+    page.wait_for_function("!p.main.seeking && p.main.currentTime > 1")
+    page.click('[data-act="back"]')
+    page.wait_for_function("!p.main.seeking && p.main.currentTime < .01")
+    print("ok  far-left drag and back from bar 1 reach 0:00 despite a later detected downbeat")
+    context.close()
+
+
 def wait(browser):
     vdir = song("waiting-song", drumless=False)
     (vdir / "pipeline.log").write_text(f"{ingest.marker('running pipeline: stems')}\n"
@@ -431,7 +480,7 @@ def your_songs(browser):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-    for check in (front_page, invite_link, search, used_up, player, slow_network, wait, your_songs):
+    for check in (front_page, invite_link, search, used_up, player, slow_network, recovery_and_opening, wait, your_songs):
         check(browser)
     browser.close()
 print("all phone-flow checks passed")

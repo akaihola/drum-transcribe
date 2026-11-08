@@ -841,10 +841,10 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-start">
-    <script type="module" src="/static/mobile.js?v=20261108-start"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-ipad">
+    <script type="module" src="/static/mobile.js?v=20261108-ipad"><\\/script>`);
 } else {
-  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-start"><\\/script>`);
+  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-ipad"><\\/script>`);
 }
 </script>
 </head>
@@ -862,7 +862,7 @@ __HELP__
 <div id="addform" hidden>
 __CREATE_FORM__
 </div>
-<script type="module" src="/static/local-recording.js?v=20261108-compatible-audio"></script>
+<script type="module" src="/static/local-recording.js?v=20261108-ipad"></script>
 <script>
 // Each version has its own address, /p/<project>/<version>.
 const [PROJECT, VERSION] = location.pathname.split("/").slice(2).map(decodeURIComponent);
@@ -1941,9 +1941,10 @@ class AppHandler(SimpleHTTPRequestHandler):
         file = Path(self.translate_path(self.path))
         name = parse_qs(urlparse(self.path).query).get("download", [""])[0]
         self.save_as = name if re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+", name) else None
-        if parse_qs(urlparse(self.path).query).get("playback") == ["wav"]:
+        kind = parse_qs(urlparse(self.path).query).get("playback", [""])[0]
+        if kind in {"wav", "m4a"}:
             try:
-                audio = playback.open_wav(file, self.root)
+                audio = playback.open_audio(file, self.root, kind)
             except ValueError:
                 self.send_error(404)
                 return
@@ -1951,11 +1952,27 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self.send_error(503, "Compatible audio could not be prepared. Please try again.")
                 return
             with audio:
-                self.send_response(200)
-                self.send_header("Content-Type", "audio/wav")
-                self.send_header("Content-Length", str(os.fstat(audio.fileno()).st_size))
+                size = os.fstat(audio.fileno()).st_size
+                start = int(rng[1]) if rng else 0
+                end = min(int(rng[2]), size - 1) if rng and rng[2] else size - 1
+                if start > end:
+                    self.send_error(416)
+                    return
+                self.send_response(206 if rng else 200)
+                self.send_header("Content-Type", "audio/wav" if kind == "wav" else "audio/mp4")
+                self.send_header("Accept-Ranges", "bytes")
+                if rng:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("Content-Length", str(end - start + 1))
                 self.end_headers()
-                shutil.copyfileobj(audio, self.wfile)
+                audio.seek(start)
+                remaining = end - start + 1
+                while remaining:
+                    chunk = audio.read(min(remaining, 1 << 16))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
             return
         if file.is_file() and file.suffix in AUDIO_EXTS and not file.stat().st_size:
             # empty stand-in left by the cloud container's startup sync: the

@@ -16,6 +16,10 @@ import { BeatGrid } from "./recording-grid.js";
 import { Progressive } from "./progressive.js?v=20261108-start";
 
 const SLOWEST = 0.5, FASTEST = 1.25, AHEAD = 0.2;  // s of clicks scheduled ahead
+// Safari's Ogg/Opus media timeline can differ between stems (WebKit 293310).
+const appleAudio = navigator.vendor?.startsWith("Apple") ||
+  /iP(hone|ad|od)/.test(navigator.platform) ||
+  (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
 const HTML = `<audio crossorigin="anonymous" preload="metadata"></audio>
@@ -103,6 +107,11 @@ export class Practice {
   }
 
   track(el, url) {  // a new file keeps the place and keeps playing
+    if (url && appleAudio) {
+      const compatible = new URL(url, location.href);
+      compatible.searchParams.set("playback", "m4a");
+      url = compatible.href;
+    }
     if ((el.dataset.url ?? "") === (url || "")) return;
     el.dataset.url = url || "";
     if (!url) return el.removeAttribute("src");
@@ -115,7 +124,7 @@ export class Practice {
       // Either file may load first: a paused handover uses the saved position.
       el.currentTime = this.playing && this.main.currentTime ? this.main.currentTime : this.resumeAt;
       el.playbackRate = this.s.speed;
-      if (this.playing && !this.prerolling) el.play().catch(() => {});
+      if (this.playing && !this.prerolling && !this.syncing) el.play().catch(() => {});
       if (el === this.main && location.hash === "#play") this.carryOn();
     }, { once: true });
   }
@@ -213,6 +222,11 @@ export class Practice {
     if (loop && (from < loop[0] || from >= loop[1] - 0.05)) from = loop[0];
     this.startedAt = from;
     await this.audio();
+    for (const section of document.querySelectorAll("section[data-song]")) {
+      if (section.practice !== this) section.practice?.pause();
+      if (section.recording?.playing || section.recording?.pendingBacking)
+        await section.recording.requestPause();
+    }
     if (!this.playing) return;  // paused meanwhile
     this.run(from, this.s.countIn);
     this.lock();
@@ -263,12 +277,13 @@ export class Practice {
     for (const el of [this.main, this.drums, ...(this.partial ? [this.partial.music] : [])]) if (el.src) {
       el.preservesPitch = true;
       el.playbackRate = this.s.speed;
+      el.preload = "auto";
       el.play().catch(() => {});
     }
   }
 
   pause() {
-    this.playing = this.prerolling = false;
+    this.playing = this.prerolling = this.syncing = false;
     clearInterval(this.timer);
     this.timer = null;
     this.main.pause();
@@ -298,6 +313,7 @@ export class Practice {
 
   tick() {
     const s = this.s, g = this.grid, m = this.main, ctx = this.ctx;
+    if (!this.partial && !this.prerolling && this.syncTracks()) return;
     if (this.prerolling) {  // before 0:00 the audio clock alone keeps time
       if ((ctx.currentTime - this.anchor) * s.speed >= -0.02) {
         this.prerolling = false;
@@ -319,16 +335,38 @@ export class Practice {
     }
     const loop = this.loopTimes();
     if (loop && now >= loop[1]) return this.run(loop[0], s.countIn);
-    // the drums follow the drumless track (they stayed within 20 ms in the
-    // trial; this only catches a stall). Not while they are still seeking:
-    // on a phone's network a seek takes seconds, and starting it again every
-    // few ticks kept them from ever arriving (126 requests per jump).
-    const d = this.drums;
     this.partial?.tick();
-    if (!this.partial && d.src && !d.paused && !d.seeking && performance.now() - this.seekedMs > 1500
-        && Math.abs(d.currentTime - m.currentTime) > 0.1) d.currentTime = m.currentTime;
     if (++this.ticks % 4 === 0) this.paint();
     if (this.ticks % 80 === 0) this.remember();  // every 2 s
+  }
+
+  syncTracks() {
+    const m = this.main, d = this.drums;
+    if (!d.src) return false;
+    const ready = [m, d].every(el => !el.seeking && el.readyState >= 3);
+    const drift = Math.abs(d.currentTime - m.currentTime);
+    if (this.syncing) {
+      if (ready) {
+        if (drift > 0.03) d.currentTime = m.currentTime;
+        else {
+          this.syncing = false;
+          this.seekedMs = performance.now();
+          this.clickedTo = m.currentTime;
+          this.start();
+        }
+      }
+      return true;
+    }
+    if (!ready || d.paused || (drift > 0.1 && performance.now() - this.seekedMs > 1500)) {
+      // Hold the music still while the drums catch up. Chasing a moving
+      // target by seeking every tick can leave only occasional hits audible.
+      this.syncing = true;
+      m.pause();
+      d.pause();
+      this.stopBeeps();
+      return true;
+    }
+    return false;
   }
 
   lock() {  // keep the screen on while playing
@@ -362,14 +400,14 @@ export class Practice {
     const g = this.grid, t = this.main.currentTime;
     if (!g) return this.move(t + 5 * dir);
     const { bar } = g.barAt(t + 0.05);
-    this.move(g.barStart(Math.max(1, bar + dir)));
+    this.move(bar + dir < 1 ? 0 : g.barStart(bar + dir));
   }
 
   set(change) {
     const old = this.s.speed;
     Object.assign(this.s, change);
     for (const el of [this.main, this.drums, ...(this.partial ? [this.partial.music] : [])])
-      el.playbackRate = this.s.speed;
+      if (el.playbackRate !== this.s.speed) el.playbackRate = this.s.speed;
     if (this.playing && this.ctx)  // the same song position on the audio clock
       this.anchor = this.ctx.currentTime - (this.ctx.currentTime - this.anchor) * old / this.s.speed;
     if ("drums" in change && this.countTo == null) this.level();
@@ -408,7 +446,10 @@ export class Practice {
         edge = loop ? [0, 1].find(i => Math.abs(e.clientX - r.left - loop[i] / d * r.width) < 22) : undefined;
       const go = ev => {
         const t = at(ev.clientX);
-        if (edge === undefined) return this.move(g ? g.barStart(nearest(g, t)) : t);
+        if (edge === undefined) {
+          if (!g) return this.move(t);
+          return this.move(t < g.barStart(1) / 2 ? 0 : g.barStart(nearest(g, t)));
+        }
         const l = [...this.s.loop], bar = nearest(g, t);
         l[edge] = edge ? Math.max(bar, l[0] + 1) : Math.min(bar, l[1] - 1);
         this.set({ loop: l });

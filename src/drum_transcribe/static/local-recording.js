@@ -1506,6 +1506,7 @@ export class Recording {
     this.sync();
   }
   async play() {
+    document.querySelectorAll("section[data-song]").forEach(s => s.practice?.pause());
     const epoch = this.runningEpoch ?? this.epoch,
       arming = this.armingEpoch;
     await this.ready();

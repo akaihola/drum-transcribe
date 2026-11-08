@@ -1,4 +1,4 @@
-"""PCM copies for browsers that cannot decode a published audio file."""
+"""Compatible copies of published audio; originals stay untouched."""
 
 import hashlib
 import re
@@ -21,8 +21,10 @@ _cache = tempfile.TemporaryDirectory(prefix="drum-playback-")
 _lock = threading.Lock()
 
 
-def open_wav(source: Path, root: Path):
-    """Open a cached WAV; callers own the handle, even after cache eviction."""
+def open_audio(source: Path, root: Path, kind: str = "wav"):
+    """Open cached PCM or AAC; callers own the handle after cache eviction."""
+    if kind not in {"wav", "m4a"}:
+        raise ValueError("Unsupported playback format")
     root, source = root.resolve(), source.resolve()
     if (not source.is_relative_to(root) or not source.is_file()
             or source.suffix not in FORMATS
@@ -36,7 +38,7 @@ def open_wav(source: Path, root: Path):
             raise RuntimeError("This track is too large for compatible playback.")
         key = hashlib.sha256(
             f"{source}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
-        target = Path(_cache.name) / f"{key}.wav"
+        target = Path(_cache.name) / f"{key}.{kind}"
         if not target.exists():
             with tempfile.TemporaryDirectory(dir=_cache.name) as work:
                 original = source
@@ -51,18 +53,21 @@ def open_wav(source: Path, root: Path):
                             shutil.copyfileobj(obj["Body"], output)
                     finally:
                         obj["Body"].close()
-                converted = Path(work) / "audio.wav"
+                converted = Path(work) / f"audio.{kind}"
+                codec = (["-c:a", "pcm_s16le"] if kind == "wav" else
+                         ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
                 # Force the expected demuxer: never follow an uploaded playlist.
                 subprocess.run([
                     "ffmpeg", "-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe",
                     "-f", FORMATS[source.suffix], "-i", str(original), "-map", "0:a:0",
                     "-vn", "-map_metadata", "-1", "-threads", "1",
-                    "-c:a", "pcm_s16le", "-fs", str(LIMIT), str(converted),
+                    *codec, "-fs", str(LIMIT), str(converted),
                 ], check=True, capture_output=True, timeout=90)
                 if converted.stat().st_size >= LIMIT:
                     raise RuntimeError("This track is too large for compatible playback.")
                 # Keep at most 512 MiB per web process; originals stay untouched.
-                cached = sorted(Path(_cache.name).glob("*.wav"), key=lambda p: p.stat().st_mtime)
+                cached = sorted((p for p in Path(_cache.name).iterdir() if p.is_file()),
+                                key=lambda p: p.stat().st_mtime)
                 size = sum(p.stat().st_size for p in cached) + converted.stat().st_size
                 for old in cached:
                     if size <= 2 * LIMIT:
