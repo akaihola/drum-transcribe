@@ -34,9 +34,11 @@ desktop practice player after `version.stream` exists; opening before that
 shows only the recording interface, whose transport does not switch to
 partial audio. A finished-song reload also skips creating practice controls.
 The original regression began with chunks already available and missed both
-starting states. Task 33 was reopened after Antti's screenshot. Test fetching
-(no source), original-only playback, the first stream arriving without a
-reload, and a finished-song reload before requesting acceptance again.
+starting states. Task 33 was reopened after Antti's screenshot. The correction
+is live from 16:51:44Z: desktop practice is the section's first child, from
+fetching through a finished reload; the recording tools remain below it.
+Test fetching (no source), original-only playback, first chunks arriving
+without a reload, and a finished-song reload before requesting acceptance.
 
 The same live Creedence song exposed partial metadata while full tracks were
 absent (117 s and later 169.65 s made); a fresh desktop tab displayed the added
@@ -50,11 +52,18 @@ after completion as proof that this original tab streamed while processing.
 
 Verified on 2026-11-08 during the progressive-playback release:
 
-- Candidate `b095ff9` passed the generated-audio check on atom at 390 px and 1280 px: 85 % pitch, paired-track joins without silent 10 ms windows, drums-only mixing, original fallback, return to separated audio and paused handover to finished files with position retained. Wait for finished files' metadata and seek completion before measuring resumed sound; recording while they are loading had produced a false silence failure. The desktop player initially went inside collapsed `.backing-details` because the recording UI moves `.flow`; insert it before `section.recording.ui`, falling back to `.flow` when that UI is absent. Both modules remain in `serve.STATIC_ASSETS`.
+- Candidate `b095ff9` passed the generated-audio check on atom at 390 px and 1280 px: 85 % pitch, paired-track joins without silent 10 ms windows, drums-only mixing, original fallback, return to separated audio and paused handover to finished files with position retained. Later tests exposed an actual intermittent file-loading-order bug, described below; waiting for metadata alone is insufficient. The desktop player initially went inside collapsed `.backing-details` because the recording UI moves `.flow`; keep practice directly under the section, before its first child. Both modules remain in `serve.STATIC_ASSETS`.
 - All 28 coordinator checks passed. The four regressions `newcomers`, `phone-flow`, `hostile-names` and `files-sandbox` passed. The existing separator image with the new source mounted passed a real 20-second music excerpt: first paired audio at 5.62 s, finished Opus at 12.14 s, beat grid before the first piece, and concatenated AAC decoded with the expected duration. These are atom timings, not cloud performance measurements.
 - The separator image `sha256:a9cf676fd3b15d57a63f3d424c6c5560ce6e74500053be70bd580c251faa9993` became ready at 15:29:02Z; the web image `sha256:b288ea33f1d4adff97b2b8c5014bb0c854359d316367467497a9f7be724caab6` followed at 15:29:39Z. Separator container ID: `13a1ffe4-e158-4c1d-9e38-39b9441e389a`. Private separator GET health returns 200 with an empty body, not JSON. Send the platform headers from `SEPARATOR_HEADERS`; keep values out of logs.
 - Public practice/progressive/desktop module hashes matched `b095ff9`. The finished Sting example played 2.01 s through a running Web Audio context with peak 0.0657 and no media error. Download redirect retained `response-content-disposition`. Search returned six choices without selecting one; the experiment retained 21 sounds, 84 rating buttons and a 206/1024-byte audio range response. No new cloud song was submitted, so cloud first-piece timing and target-device behavior still need Antti's acceptance run. iPhone defects remain unresolved and outside the release gate by Antti's decision.
 - The submitted SSH block's task-local `ControlMaster=auto`, `ControlPersist=30m` and private `ControlPath` allowed subsequent authorized checks and releases with `ssh -S PATH -o BatchMode=yes` without another password. Connection reuse expires; inspect its state before relying on it. A temporary bundle server run in a foreground command-tool session served the follow-up bundle; stop that server after fetching. A preceding background launch was unreachable at the next command; its cause was not established.
+
+Verified on 2026-11-08 during the desktop correction:
+
+- The expanded atom test exposed an actual paused handover race: music loaded at 22.369521 s but drums at 0 s, both fully loaded. `Practice.track()` had read the main element's temporary zero while its new source loaded. Both tracks now use the saved position while paused; seeks update that position, and stale source callbacks are ignored. The regression deliberately delays finished music by 400 ms so drums load first. It passed fetching → original → partial → finished → reload at 390 px and 1280 px, including actual pitch/mix/join/fallback audio. Phone-flow and newcomer checks also passed.
+- The web image built from `3352a0b31457d9daf52b9e4fbf782786d95a53ff` is `sha256:8c5b492028e704a7bece8df2d332a83e1baf2f74c43bedea5109889356a43121`, ready 16:51:44Z. Concurrent tracker-only main commit `6dd34ef` required a rebase; merged `2ff6441dd6cfd90f9072a7e7845d839439fa6c3d` has identical application, deployment and check files, verified with `git diff --exit-code`. The separator was not rebuilt. Observe command exit status before starting the dependent release step.
+- Use full commit IDs in deployment gates: on atom, `git rev-parse --short HEAD` expanded from seven to eight characters when more objects were fetched, so a seven-character equality check refused a correct checkout. Bundle checksum verification still succeeded.
+- Tagged `20261108-start` practice/desktop module hashes matched merged source. On the actual Creedence song, public desktop practice appeared first, had a beat grid, played 2.02 s through Web Audio with peak 0.1721 and no media error, and retained 85 %, drums=1 and 70.162667 s after reloading. The experiment retained 21 sounds, 84 ratings and a 206/1024-byte range response. No new song was submitted by the agent. Antti still owns real-device acceptance; iPhone and the separately tracked older-macOS failure were not verified fixed.
 
 Verified on 2026-11-08 during the search release:
 
