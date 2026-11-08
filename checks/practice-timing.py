@@ -38,6 +38,7 @@ def coarse_positions(browser):
       const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
       // Independently published 250 ms snapshots, staggered by 125 ms.
       [p.main, p.drums].forEach((el, i) => Object.defineProperty(el, 'currentTime', {
+        configurable: true,
         get() { const t = time.get.call(this);
           return this.paused || this.seeking ? t : Math.floor((t - i * .125) / .25) * .25 + i * .125; },
         set(t) { time.set.call(this, t); }
@@ -100,6 +101,7 @@ def click_and_display(browser, apple):
       p.ctx.getOutputTimestamp = () => ({contextTime: p.ctx.currentTime - .18, performanceTime: performance.now()});
       window.nativeTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
       if (apple) for (const el of [p.main, p.drums]) Object.defineProperty(el, 'currentTime', {
+        configurable: true,
         get() { const t = nativeTime.get.call(this); return this.paused || this.seeking ? t : Math.max(0, t - .18); },
         set(t) { nativeTime.set.call(this, t); }
       });
