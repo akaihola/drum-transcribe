@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -67,7 +68,15 @@ def publish(count, made, done=False):
 
 publish(2, 10)
 BeatGrid(np.arange(0, 30, 0.5), np.tile([1, 2, 3, 4], 15)).save(version / "beats.json")
-httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(serve.AppHandler, root=root))
+class Handler(serve.AppHandler):
+    def do_GET(self):
+        # Force finished drums to load before music, as on a real network.
+        if self.path.split("?", 1)[0].endswith("/stems/htdemucs/source/no_drums.ogg"):
+            time.sleep(0.4)
+        super().do_GET()
+
+
+httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, root=root))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 url = f"http://localhost:{httpd.server_port}"
 

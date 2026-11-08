@@ -106,13 +106,14 @@ export class Practice {
     if ((el.dataset.url ?? "") === (url || "")) return;
     el.dataset.url = url || "";
     if (!url) return el.removeAttribute("src");
-    const t = this.main.currentTime || this.resumeAt;
-    this.resumeAt = t;
+    this.resumeAt = this.main.currentTime || this.resumeAt;
     el.src = url;
     el.preservesPitch = true;
     el.playbackRate = this.s.speed;
     el.addEventListener("loadedmetadata", () => {
-      el.currentTime = el === this.main ? t : this.main.currentTime;
+      if (el.dataset.url !== url) return;
+      // Either file may load first: a paused handover uses the saved position.
+      el.currentTime = this.playing && this.main.currentTime ? this.main.currentTime : this.resumeAt;
       el.playbackRate = this.s.speed;
       if (this.playing && !this.prerolling) el.play().catch(() => {});
       if (el === this.main && location.hash === "#play") this.carryOn();
@@ -249,6 +250,7 @@ export class Practice {
   }
 
   seek(t, clicksFrom = t) {
+    this.resumeAt = t;
     for (const el of [this.main, this.drums]) if (el.src) el.currentTime = t;
     if (this.partial) this.partial.music.currentTime = t;
     this.seekedTo = t;
