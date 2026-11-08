@@ -36,7 +36,7 @@ provide background; their historical plans do not set task status.
 ## In Progress
 
 - [~] [35] Compare drum extraction and transient-preserving slowdown at 0.4x
-      <!-- hai:{"id":"simple-b574f3e6-8d2d-46d1-958c-4c11860b899a","createdAt":"2026-11-08T10:31:56.277Z","updatedAt":"2026-11-08T10:31:56.277Z"} -->
+      <!-- hai:{"id":"simple-b574f3e6-8d2d-46d1-958c-4c11860b899a","createdAt":"2026-11-08T10:31:56.277Z","updatedAt":"2026-11-08T10:48:05.239Z"} -->
 
 ## Completed / Accepted
 

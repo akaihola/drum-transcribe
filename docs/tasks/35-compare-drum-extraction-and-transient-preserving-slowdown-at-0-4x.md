@@ -10,4 +10,14 @@ Report measured clip runtimes separately from extrapolations and historical evid
 
 Acceptance: working temporary page with playable labelled audio, reproducible scripts and honest method coverage/limitations, primary-source references and understandable time/cost estimates. User acceptance remains separate from completion. No new continuing rental or recurring scheduler is required.
 
-Research child: source review is active and returns automatically to this coordinator thread.
+Research child: source review completed on 2026-11-08; findings are persisted in [the source review](../../trials/drum-slowdown/research.json) and [the experiment record](../drum-slowdown-experiment.md).
+
+## Prepared; atom login is the next action
+
+2026-11-08: Antti can now review committed experiment code and the listening-page design, but no requested-song audio has been produced and nothing is live. Commit 2849a09 prepares 19 slowdown variants plus two references, measured-runtime capture, primary-source coverage and dated cost scenarios. Synthetic tests confirmed exact stereo attack placement for silence and loop policies; Chromium confirmed 5 s → 12.5 s → 5 s switching and no horizontal overflow at 390 px. PinchTab navigation failed twice with a browser-not-ready 503; T3 preview supplied the browser check. These are preparation checks, not verification of the Hancock excerpt or atom's toolchain.
+
+Antti's next action: in agent@tinni tmux session 0, select window drum-slowdown-atom (pane %29), press Enter on the prepared `ssh -tt akaihola@atom`, enter the password only in that pane, and reply `connected` in [the coordinator thread](t3-thread://v1/f92bcff5-0a79-4401-80af-ac7a2ad7eada). No login watcher is registered.
+
+Coordinator's next action after that reply: inspect the connected pane, transfer the committed revision into atom's deployment checkout, run the pinned experiment using atom's existing model environment, fix any actual engine failures, review onsets and audio, run the existing file-sandbox/hostile-name checks, finalize four-minute estimates, upload only experiment results, deploy the trusted page and verify it live. The prepared route is `/experiments/drum-slowdown`; that URL is not yet published. Actual application exports (Shuriken, Logic, Decent Sampler, Renoise, Vitracker and subsample) remain untested and must not be represented as equivalent to custom primitive-based renders.
+
+Keep In Progress. No acceptance request until the requested listening comparison and its limitations are concrete and viewable.
