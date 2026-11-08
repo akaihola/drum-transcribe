@@ -3,13 +3,13 @@
 Run on atom with the project's Playwright environment. No cloud song is added.
 """
 
-import json
 import tempfile
 import threading
 import time
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
 
@@ -18,7 +18,7 @@ from drum_transcribe import ingest, serve
 asked = []
 
 
-def search(words):
+def search(words: str) -> list[dict]:
     asked.append((words, time.monotonic()))
     if words == "Old":
         time.sleep(1.8)
@@ -34,7 +34,8 @@ class Handler(serve.AppHandler):
             pass  # an aborted old search is expected
 
 
-ingest.search_youtube = search
+search_mock = patch.object(ingest, "search_youtube", search)
+search_mock.start()
 server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, root=Path(tempfile.mkdtemp())))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -45,7 +46,7 @@ try:
             asked.clear()
             page = browser.new_page(viewport={"width": width, "height": 760})
             created = []
-            page.route("**/api/create", lambda route: (
+            page.route("**/api/create", lambda route, created=created: (
                 created.append(route.request.post_data_json),
                 route.fulfill(status=400, content_type="application/json", body='{"error":"choice recorded"}')))
             page.route("https://i.ytimg.com/**", lambda route: route.fulfill(
@@ -85,5 +86,6 @@ try:
         browser.close()
 finally:
     server.shutdown()
+    search_mock.stop()
 
 print("all incremental search checks passed")
