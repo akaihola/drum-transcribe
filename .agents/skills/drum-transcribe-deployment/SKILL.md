@@ -29,6 +29,25 @@ captured output. Interrupted delivery remains untested. Do not claim a
 delivered result until its receipt says `delivered: true`. No login polling
 watcher is needed.
 
+Desktop acceptance defect, verified 2026-11-08: `b095ff9` only creates a
+desktop practice player after `version.stream` exists; opening before that
+shows only the recording interface, whose transport does not switch to
+partial audio. A finished-song reload also skips creating practice controls.
+The original regression began with chunks already available and missed both
+starting states. Task 33 was reopened after Antti's screenshot. Test fetching
+(no source), original-only playback, the first stream arriving without a
+reload, and a finished-song reload before requesting acceptance again.
+
+The same live Creedence song exposed partial metadata while full tracks were
+absent (117 s and later 169.65 s made); a fresh desktop tab displayed the added
+practice controls. Immutable first-piece objects returned 206 and
+`Last-Modified` 15:45:01Z (drums), 15:45:02Z (music). Its public log reports
+source handoff at 15:44:21Z, separation at 15:44:24Z, final tracks at 15:47:27Z,
+192 s after submission: first paired audio was uploaded about 47 s after
+submission. Collection and browser display add delay; the exact first audible
+time and Antti's cache state were not measured. Do not use final audio playback
+after completion as proof that this original tab streamed while processing.
+
 Verified on 2026-11-08 during the progressive-playback release:
 
 - Candidate `b095ff9` passed the generated-audio check on atom at 390 px and 1280 px: 85 % pitch, paired-track joins without silent 10 ms windows, drums-only mixing, original fallback, return to separated audio and paused handover to finished files with position retained. Wait for finished files' metadata and seek completion before measuring resumed sound; recording while they are loading had produced a false silence failure. The desktop player initially went inside collapsed `.backing-details` because the recording UI moves `.flow`; insert it before `section.recording.ui`, falling back to `.flow` when that UI is absent. Both modules remain in `serve.STATIC_ASSETS`.
