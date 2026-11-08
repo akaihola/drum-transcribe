@@ -18,7 +18,8 @@ cmake -S "$experiment_cache/bungee" -B "$experiment_cache/bungee-build" \
 cmake --build "$experiment_cache/bungee-build" --target bungee_executable -j 2
 export PATH="$experiment_cache/bungee-build:$PATH"
 export PYTHONPATH="$experiment_checkout/src${PYTHONPATH:+:$PYTHONPATH}"
-for stage in prepare render; do
+if [[ $# == 0 ]]; then set -- prepare render validate; fi
+for stage in "$@"; do
     uv run --no-sync --with 'librosa==0.11.0' --with 'pytsmod==0.3.8' --with 'libtsm==1.1.2' \
         python "$experiment_checkout/trials/drum-slowdown/run.py" "$stage"
 done

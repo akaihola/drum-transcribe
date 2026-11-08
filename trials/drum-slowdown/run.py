@@ -191,7 +191,7 @@ def render(root):
     manifest.update(json.loads(Path(__file__).with_name("research.json").read_text()))
     manifest["parameters"] = {"sample_rate": SR, "pre_attack_ms": 5, "attack_ms": 30,
                               "tail_fade_ms": 3, "loop_crossfade_max_ms": 10,
-                              "timing": "One run per method, including internal I/O and final WAV write; preview encoding excluded. First Python-engine use can include import/JIT startup."}
+                              "timing": "First and repeat passes per method, including internal I/O and final WAV write. Four-minute estimates use 12 times the repeat plus any positive first-pass excess once, onset detection and AAC encoding. First use can include import/JIT startup; this is not a separately isolated cold-start benchmark."}
     for package in ["numpy", "librosa", "soundfile", "demucs", "torch", "pytsmod", "libtsm"]:
         try:
             manifest["versions"][package] = importlib.metadata.version(package)
@@ -217,7 +217,14 @@ def render(root):
             data = function()
             assert data.ndim == 2 and data.shape[1] == 2 and np.isfinite(data).all()
             sf.write(output / f"{identifier}.wav", data, SR, subtype="FLOAT")
+            first_seconds = time.perf_counter() - start
+            if category != "reference":
+                start = time.perf_counter()
+                data = function()
+                assert data.ndim == 2 and data.shape[1] == 2 and np.isfinite(data).all()
+                sf.write(output / f"{identifier}.wav", data, SR, subtype="FLOAT")
             row.update(seconds=time.perf_counter() - start, duration=len(data) / SR,
+                       first_seconds=first_seconds,
                        peak=float(np.max(np.abs(data))),
                        rms=float(np.sqrt(np.mean(data ** 2))), status="rendered")
         except Exception as error:  # noqa: BLE001 - each failure is a visible experiment result
@@ -256,20 +263,60 @@ def render(root):
     manifest["common_gain"] = gain
     for row in good:
         path = output / f"{row['id']}.m4a"
+        start = time.perf_counter()
         ffmpeg(output / f"{row['id']}.wav", path, "-af", f"volume={gain}",
                "-c:a", "aac", "-b:a", "256k")
+        row["encoding_seconds"] = time.perf_counter() - start
         row["audio"] = "renders/" + path.name
         row["wav"] = "renders/" + path.with_suffix(".wav").name
-        row["four_minute_linear_seconds"] = row["seconds"] * 240 / LENGTH
+        detector = row["id"].split("-", 1)[0] if row["category"] == "slices" else ""
+        row["onset_seconds"] = manifest["onsets"].get(detector, {}).get("seconds", 0)
+        row["first_pass_excess_seconds"] = max(0, row["first_seconds"] - row["seconds"])
+        row["four_minute_linear_seconds"] = (
+            (row["seconds"] + row["onset_seconds"] + row["encoding_seconds"]) * 240 / LENGTH
+            + row["first_pass_excess_seconds"])
     save_json(root / "manifest.json", manifest)
+
+
+def validate(root):
+    manifest = json.loads((root / "manifest.json").read_text())
+    assert len(manifest["renders"]) == 21
+    drums, _ = sf.read(root / "drums.wav", always_2d=True)
+    records = []
+    for row in manifest["renders"]:
+        assert row["status"] == "rendered", row
+        data, rate = sf.read(root / row["wav"], always_2d=True)
+        duration = LENGTH if row["category"] == "reference" else LENGTH / RATE
+        assert rate == SR and data.shape == (round(duration * SR), 2)
+        assert np.isfinite(data).all() and np.max(np.abs(data)) < 1
+        metadata = json.loads(command(["ffprobe", "-v", "error", "-show_entries",
+                                       "format=duration", "-of", "json", root / row["audio"]]).stdout)
+        assert abs(float(metadata["format"]["duration"]) - duration) < 0.1
+        checked = 0
+        if row["category"] == "slices":
+            detector = row["id"].split("-", 1)[0]
+            onsets = [round(t * SR) for t in manifest["onsets"][detector]["times"]]
+            starts = [0] + [t - round(0.005 * SR) for t in onsets] + [len(drums)]
+            targets = [0] + [round(t / RATE) - round(0.005 * SR) for t in onsets]
+            for i, (begin, end) in enumerate(itertools.pairwise(starts)):
+                length = min(round(0.035 * SR), end - begin)
+                np.testing.assert_array_equal(data[targets[i]:targets[i]+length], drums[begin:begin+length])
+                checked += 1
+        row["audio_sha256"] = hashlib.sha256((root / row["audio"]).read_bytes()).hexdigest()
+        records.append({"id": row["id"], "duration": duration, "finite_stereo": True,
+                        "unclipped_wav": True, "exact_attack_windows": checked})
+    save_json(root / "validation.json", {"host": platform.node(), "results": records,
+                                         "limitation": "Technical checks do not verify onset accuracy or listening quality."})
+    save_json(root / "manifest.json", manifest)
+    print(f"Validated {len(records)} stereo WAV/AAC pairs; slice attack windows match the source exactly.", flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["prepare", "render"])
+    parser.add_argument("stage", choices=["prepare", "render", "validate"])
     parser.add_argument("--output", type=Path, default=Path("output/gzokyqx3jiw/slowdown-20261108"))
     args = parser.parse_args()
     if platform.node().split(".")[0] != "atom":
         parser.error("Project rule: run audio processing on akaihola@atom")
     args.output.mkdir(parents=True, exist_ok=True)
-    (prepare if args.stage == "prepare" else render)(args.output)
+    {"prepare": prepare, "render": render, "validate": validate}[args.stage](args.output)
