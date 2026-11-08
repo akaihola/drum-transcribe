@@ -2,9 +2,7 @@ Antti's physical iPad test still fails on Wasting Love at 100%: the mixer has no
 
 ## Owner and next action
 
-Antti acts next: in agent@tinni's tmux session `0`, window `ipad-aac`, press Enter on the prepared command and enter atom's SSH password there. The previous authenticated connection expired. The command transfers the committed candidate to atom and runs compatible-playback, phone-flow, progressive-playback and files-sandbox, then sends output and exit status automatically to [this playback thread]. Codex then inspects failures, fixes them, merges and deploys the authorized correction, and verifies public assets and playback. No deployment or Git push is part of the prepared command. No new physical-iPad test is requested before the corrected release.
-
-The command is prepared in [the SSH check handoff]. The T3 helper's authenticated dry run confirmed this exact thread; execution and delivery of these new checks have not happened yet. Keep the task In Progress. The tester's old-Mac check remains deferred until he is available.
+Codex acts next in [this playback thread]: run the four atom checks, fix any failures, then merge and deploy the authorized AAC correction and verify public assets and playback. Antti completed SSH authentication. The automatic handoff returned SSH 1/capture 0 because atom abbreviated the commit to eight characters while the guard expected seven; no test had run. Codex corrected the guard to compare the full commit ID and started compatible-playback, phone-flow, progressive-playback and files-sandbox using the authenticated connection. No new physical-iPad test is requested before the corrected release. Keep the task In Progress. The tester's old-Mac check remains deferred until he is available.
 
 The earlier opening/beat-grid discrepancy remains Codex-owned. Preserve the raw and effective grids while establishing the quarter-note pulse; the latest report that Linux click timing is good makes an iPad audio-output problem the immediate priority. No separate background check is scheduled.
 
