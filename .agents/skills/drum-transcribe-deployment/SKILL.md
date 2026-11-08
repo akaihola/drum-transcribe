@@ -46,6 +46,28 @@ test invitation still returned `kind: invite, daily: 5`; no songs were
 submitted. A Python urllib unlock request from atom returned HTTP 403;
 the browser flow succeeded. The reason for that HTTP difference is unverified.
 
+## Progressive audio replay and original fallback
+
+Verified 2026-11-08: the Drums control used a nonempty drums URL as its
+availability test. A MediaSource blob URL exists even while the original is
+audible beyond the buffered section, so the control can appear usable without
+affecting sound. Starting the original before slow first chunks arrive can
+leave playback ahead. Task 33 is reopened after Antti reported this symptom;
+his browser/device is not inferred from it. The prepared correction names the
+current mode, disables that inaudible mix and offers Play ready part, seeking
+to the first interval buffered in both tracks. Browser checks must include
+late first chunks with the original already beyond that interval.
+
+A read-only replay in an isolated Chromium tab used the existing Creedence
+stream `3ccfa877da40`, count 2, made 11.7 s and done=false in local page state;
+no server metadata or song was changed. Wait for the original's readyState>=3
+and partial.next===2 before pressing Play. The retained pair buffered to
+11.029 s. At song positions 4.408/5.416921 s, drumless/drums-only Web Audio
+peaks were 0.041335/0.038008; gains were original=0, drums=0/music=1 then
+original=0, drums=1/music=0. These are stored-chunk replay measurements, not
+a new processing run or a test on Antti's browser. A rushed replay before
+source readiness produced no playback; do not count that as codec evidence.
+
 ## Browser identity and old-macOS playback
 
 Verified 2026-11-08: the Scaleway application logs for 16:25–16:55 UTC
