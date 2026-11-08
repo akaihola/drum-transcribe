@@ -2,13 +2,21 @@ Antti's physical iPad test still fails on Wasting Love at 100%: the mixer has no
 
 ## Owner and next action
 
-Codex acts next in this thread: replace the Apple WebM playback path after checking WebKit's documented Web Audio bypass, verify AAC cold loading and actual mixer output, and test and release the correction from atom. Antti has completed the requested physical check; no repeat is requested before a corrected candidate is ready. Keep this task In Progress. The tester's old-Mac check remains deferred until he is available.
+Antti acts next: in agent@tinni's tmux session `0`, window `ipad-aac`, press Enter on the prepared command and enter atom's SSH password there. The previous authenticated connection expired. The command transfers the committed candidate to atom and runs compatible-playback, phone-flow, progressive-playback and files-sandbox, then sends output and exit status automatically to [this playback thread]. Codex then inspects failures, fixes them, merges and deploys the authorized correction, and verifies public assets and playback. No deployment or Git push is part of the prepared command. No new physical-iPad test is requested before the corrected release.
+
+The command is prepared in [the SSH check handoff]. The T3 helper's authenticated dry run confirmed this exact thread; execution and delivery of these new checks have not happened yet. Keep the task In Progress. The tester's old-Mac check remains deferred until he is available.
 
 The earlier opening/beat-grid discrepancy remains Codex-owned. Preserve the raw and effective grids while establishing the quarter-note pulse; the latest report that Linux click timing is good makes an iPad audio-output problem the immediate priority. No separate background check is scheduled.
 
 ## Physical iPad result — 2026-11-08
 
 Antti reports that the drums slider is always equivalent to the middle position, drums are slightly late without drift, playback occasionally gaps every 1–2 seconds, and click is not together with music. The same four aspects work in Linux Chromium. WebKit issue 276813 reports exactly the WebM/Opus GainNode bypass and says MP4/AAC responds correctly. This supports changing the codec path; it does not yet prove the cause of every timing symptom.
+
+## AAC correction prepared — 2026-11-08
+
+Commit `4f98311` on `fix/ipad-practice` changes Apple playback to AAC regardless of WebM decoding support and bumps the asset tag to `20261108-aac-mixer`. It is committed but not merged or deployed. The phone-flow regression now checks the actual mixed signal at drums-slider positions 0, 1 and 2 at 100%, in addition to the existing stall recovery, 85% pitch and opening checks. Local JavaScript syntax, Python syntax, Ruff and whitespace checks passed; the four atom checks await SSH authentication. The deployment skill records WebKit's WebM gain bypass and withdraws the earlier WebM recommendation.
+
+Codex also measured the existing public AAC endpoints by manually selecting them in an isolated Chromium tab. On this load, metadata arrived after 30.521 s for drums and 59.751 s for accompaniment; both reported 346.933 s. Server cache emptiness was not established. Output peaks after the two gain controls were `[0.528, 0]` without drums, `[0.342, 0.344]` in the middle, and `[0, 0.122]` for drums only. Sixty half-second samples then recorded no recovery or paused state and a maximum reported-position difference of 2.667 ms. [AAC measurement JSON] retains these observations. They establish working gain control in Chromium through AAC, not audible synchronization or freedom from gaps on an iPad. The up-to-one-minute first preparation remains a startup delay to assess during the release check.
 
 ## Playback correction — 2026-11-08
 
@@ -40,3 +48,7 @@ This is a focused follow-up to [the phone practice player]; the broader phone ch
 
 [Public measurement JSON]: ../../.claude/tester-compat/ipad-public-check.json
 [the 0:00 screenshot]: http://tinni/.t3/userdata/browser-artifacts/browser-screenshot-plokkaus-vempai-men-mw847k7h-dff64593.png?f
+
+[this playback thread]: t3-thread://v1/ffeccd45-f903-42c3-a586-6d34fb10ac15
+[the SSH check handoff]: ../../.claude/deploy-atom/21-ipad-aac-checks-handoff.sh
+[AAC measurement JSON]: ../../.claude/tester-compat/ipad-aac-public-check.json
