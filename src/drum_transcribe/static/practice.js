@@ -507,7 +507,7 @@ export class Practice {
         : separated ? (this.playing ? "Playing separated audio." : "Separated audio is ready here.")
         : outside ? `Original at this position. Drumless ready from ${clock(range[0])} to ${clock(range[1])}.`
         : range && !this.playing ? "Drumless audio is ready here. Press Play."
-        : "Loading separated audio. Playing the original meanwhile.";
+        : this.playing ? "Loading separated audio. Playing the original meanwhile." : "Loading separated audio.";
       if (notice.querySelector("p").textContent !== message) notice.querySelector("p").textContent = message;
       ready.hidden = !outside || separated || !!this.partial?.failed;
     }
