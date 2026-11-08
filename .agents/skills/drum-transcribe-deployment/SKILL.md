@@ -7,6 +7,19 @@ description: Deploy or troubleshoot the drum-transcribe cloud app from atom.
 
 Read [cloud operations](../../../docs/operations.md?f) and [GPU workers](../../../docs/gpu-workers.md?f) before deploying. Work on atom under the current SSH instructions: a tmux pane on agent@tinni running `ssh -tt akaihola@atom`, where Antti presses Enter and types the password.
 
+## Practice click accent
+
+Verified 2026-11-08 in Chromium against the local app: the practice player's
+`[data-act="accent"]` button controls the higher pitch on beat one, for both
+Click and Count-in. It defaults off, including when older saved settings have
+no `accent` field, and persists per song/version. Observing the scheduled Web
+Audio oscillators gave 1320 Hz on every beat when off and 1760/1320/1320/1320
+for an accented four-beat count-in. The ready chime still uses 1760/1320 Hz.
+The button is disabled without a beat grid. Checked layouts at 320, 390 and
+1280 CSS pixels; this is not a physical-phone listening test. To release a
+practice/CSS change, update the query versions in `serve.py`, `mobile.js`
+and `progressive-desktop.js` together so both layouts load the new assets.
+
 For the temporary drum-slowdown comparison, read [the experiment record](../../../docs/drum-slowdown-experiment.md?f). Verified 2026-11-08 by source inspection: its fixed application route is `/experiments/drum-slowdown`; results belong under the existing sandboxed `/files/` route, never an exception that executes bucket HTML. The record contains measured atom timings, dated cloud pricing, Bungee build/input constraints and tested atom commands. Use the experiment's `publish.sh` only after `render validate` succeeds; it uploads 44 audio/JSON artifacts, builds the trusted page and requests a web redeploy. Verify readiness and public playback separately. The `_experiments/` bucket prefix avoids adding a source-less research entry to the regular song list (its name filter accepts only `[a-z0-9-]+`).
 
 ## Unlimited access invitations
