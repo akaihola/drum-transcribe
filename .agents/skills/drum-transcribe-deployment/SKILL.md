@@ -170,8 +170,10 @@ are `.track-play[aria-label="Play Without drums"]` etc.; its underlying
 ## iPad practice playback and beat grids
 
 Verified 2026-11-08 after Antti's AAC device test: mixer extremes and
-stem alignment now work on his iPad. Recurring gaps after seeks and late
-clicks remain physically unverified until the next correction is tested.
+stem alignment now work on his iPad. After release `0ce3baa`, Antti confirmed
+that the click remains similarly late with Bluetooth and built-in speakers,
+including after two rewinds. The output-clock correction has not fixed the
+physical-device delay. That report does not establish whether gaps are fixed.
 In Chromium with independently staggered 250 ms media-position snapshots,
 the former recovery code paused four times in six seconds. Requiring a
 same-direction mismatch to persist for 600 ms removed those pauses before
@@ -183,7 +185,9 @@ pulses and click oscillators in separate channels. With a simulated 180 ms
 output delay, click/drum onsets differed by at most 5 ms and visible beat
 labels followed the output clock. These are controlled clock simulations,
 not Safari hardware measurements. The Apple media-to-output mapping is an
-inference from Antti's report and needs physical confirmation. Use
+inference from Antti's report; the later physical result above shows that
+this correction is insufficient. Measure real media/click samples before
+choosing another offset. Use
 `getOutputTimestamp()` to map rendered samples to output-device time, with
 `outputLatency` as a fallback; [the Web Audio specification](https://webaudio.github.io/web-audio-api/#dom-audiocontext-getoutputtimestamp)
 distinguishes that output timestamp from `AudioContext.currentTime`.
@@ -201,8 +205,8 @@ Chromium recording sampled one startup hold, then both tracks audible in
 errors and reported positions differed by at most 8 ms. AAC probes used an
 existing browser cache, so their fast metadata arrivals do not establish
 improved cold conversion time. The first conversion delay remains; the
-player now labels preparation/buffering. Physical iPad click timing and
-post-rewind continuity still require Antti's listening check.
+player now labels preparation/buffering. Antti's later device result above
+supersedes the pending click check; recurring-gap status remains unreported.
 
 Verified 2026-11-08: Antti reported Wasting Love stuttering and drifting at
 100% in Safari and Chrome on his iPad, while Linux Chromium worked. Do not
