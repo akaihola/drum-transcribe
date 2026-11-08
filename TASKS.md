@@ -35,6 +35,9 @@ provide background; their historical plans do not set task status.
 
 ## In Progress
 
+- [~] [35] Compare drum extraction and transient-preserving slowdown at 0.4x
+      <!-- hai:{"id":"simple-b574f3e6-8d2d-46d1-958c-4c11860b899a","createdAt":"2026-11-08T10:31:56.277Z","updatedAt":"2026-11-08T10:31:56.277Z"} -->
+
 ## Completed / Accepted
 
 - [x] [5] Block network scanners
@@ -66,7 +69,7 @@ provide background; their historical plans do not set task status.
 
 [1]: docs/tasks/1-decide-scope-of-feedback-driven-correction.md
 
-<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 -->
+<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35 -->
 
 [2]: docs/tasks/2-pdf-export.md
 
@@ -87,6 +90,8 @@ provide background; their historical plans do not set task status.
 [10]: docs/tasks/10-responsive-player-layouts.md
 
 [22]: docs/tasks/22-stop-the-deletion-guard-deleting-rentals-an-hour-early.md
+
+[35]: docs/tasks/35-compare-drum-extraction-and-transient-preserving-slowdown-at-0-4x.md
 
 ## Rules
 
