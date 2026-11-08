@@ -365,7 +365,7 @@ def recovery_and_opening(browser):
         "times": [.36 + i * .88 for i in range(33)],
         "positions": [(i + 3) % 4 + 1 for i in range(33)]}))
     context = browser.new_context(**PHONE)
-    # Exercise AAC selection without pretending that Chromium is iOS WebKit.
+    # Exercise Apple source selection without pretending Chromium is iOS WebKit.
     context.add_init_script("Object.defineProperty(navigator, 'vendor', {get: () => 'Apple Computer, Inc.'})")
     page = context.new_page()
     page.goto(app + "/p/recovery-song")
@@ -375,8 +375,8 @@ def recovery_and_opening(browser):
     page.evaluate("""() => {
       window.p = document.querySelector('section[data-song]').practice;
       p.set({drums: 1, speed: .85});
-      if (![p.main, p.drums].every(el => el.src.endsWith('?playback=m4a')))
-        throw Error('Apple audio did not select AAC');
+      if (![p.main, p.drums].every(el => el.src.endsWith('?playback=webm')))
+        throw Error('Apple audio did not select WebM');
       const ready = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState');
       window.stalled = true;
       Object.defineProperty(p.drums, 'readyState', {get() {return stalled ? 2 : ready.get.call(this)}});
@@ -390,7 +390,7 @@ def recovery_and_opening(browser):
     page.wait_for_function("!p.main.paused && !p.drums.paused && !p.drums.seeking && Math.abs(p.main.currentTime - p.drums.currentTime) < .04")
     hz, drums = heard(page, 4)
     assert abs(hz - 440) < 5 and drums > .01, (hz, drums)
-    print(f"ok  AAC pair holds during a drum stall, resumes together, and sounds at 85 % ({hz:.0f} Hz)")
+    print(f"ok  WebM pair holds during a drum stall, resumes together, and sounds at 85 % ({hz:.0f} Hz)")
     page.click(".pp-play")
     page.evaluate("p.move(10)")
     page.wait_for_function("!p.main.seeking && !p.drums.seeking")

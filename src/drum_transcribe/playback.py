@@ -22,15 +22,15 @@ _lock = threading.Lock()
 
 
 def open_audio(source: Path, root: Path, kind: str = "wav"):
-    """Open cached PCM or AAC; callers own the handle after cache eviction."""
-    if kind not in {"wav", "m4a"}:
+    """Open cached PCM, AAC or WebM; callers own the handle after eviction."""
+    if kind not in {"wav", "m4a", "webm"}:
         raise ValueError("Unsupported playback format")
     root, source = root.resolve(), source.resolve()
     if (not source.is_relative_to(root) or not source.is_file()
             or source.suffix not in FORMATS
             or not PUBLISHED.fullmatch(source.relative_to(root).as_posix())):
         raise ValueError("Not a published audio track")
-    if not _lock.acquire(timeout=30):
+    if not _lock.acquire(timeout=95):
         raise RuntimeError("Audio preparation is busy. Please try again.")
     try:
         stat = source.stat()
@@ -54,8 +54,9 @@ def open_audio(source: Path, root: Path, kind: str = "wav"):
                     finally:
                         obj["Body"].close()
                 converted = Path(work) / f"audio.{kind}"
-                codec = (["-c:a", "pcm_s16le"] if kind == "wav" else
-                         ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+                codec = {"wav": ["-c:a", "pcm_s16le"],
+                         "m4a": ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"],
+                         "webm": ["-c:a", "copy"]}[kind]
                 # Force the expected demuxer: never follow an uploaded playlist.
                 subprocess.run([
                     "ffmpeg", "-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe",

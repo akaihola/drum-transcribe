@@ -109,7 +109,10 @@ export class Practice {
   track(el, url) {  // a new file keeps the place and keeps playing
     if (url && appleAudio) {
       const compatible = new URL(url, location.href);
-      compatible.searchParams.set("playback", "m4a");
+      // Rewrap Opus without encoding it again. AAC is for older Apple decoders.
+      const webm = /\.(ogg|opus)$/.test(compatible.pathname) &&
+        el.canPlayType('audio/webm; codecs="opus"');
+      compatible.searchParams.set("playback", webm ? "webm" : "m4a");
       url = compatible.href;
     }
     if ((el.dataset.url ?? "") === (url || "")) return;

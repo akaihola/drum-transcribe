@@ -841,10 +841,10 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-ipad">
-    <script type="module" src="/static/mobile.js?v=20261108-ipad"><\\/script>`);
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-webm">
+    <script type="module" src="/static/mobile.js?v=20261108-webm"><\\/script>`);
 } else {
-  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-ipad"><\\/script>`);
+  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-webm"><\\/script>`);
 }
 </script>
 </head>
@@ -862,7 +862,7 @@ __HELP__
 <div id="addform" hidden>
 __CREATE_FORM__
 </div>
-<script type="module" src="/static/local-recording.js?v=20261108-ipad"></script>
+<script type="module" src="/static/local-recording.js?v=20261108-webm"></script>
 <script>
 // Each version has its own address, /p/<project>/<version>.
 const [PROJECT, VERSION] = location.pathname.split("/").slice(2).map(decodeURIComponent);
@@ -1942,7 +1942,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         name = parse_qs(urlparse(self.path).query).get("download", [""])[0]
         self.save_as = name if re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+", name) else None
         kind = parse_qs(urlparse(self.path).query).get("playback", [""])[0]
-        if kind in {"wav", "m4a"}:
+        if kind in {"wav", "m4a", "webm"}:
             try:
                 audio = playback.open_audio(file, self.root, kind)
             except ValueError:
@@ -1959,7 +1959,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     self.send_error(416)
                     return
                 self.send_response(206 if rng else 200)
-                self.send_header("Content-Type", "audio/wav" if kind == "wav" else "audio/mp4")
+                self.send_header("Content-Type", {"wav": "audio/wav", "m4a": "audio/mp4",
+                                                  "webm": "audio/webm"}[kind])
                 self.send_header("Accept-Ranges", "bytes")
                 if rng:
                     self.send_header("Content-Range", f"bytes {start}-{end}/{size}")

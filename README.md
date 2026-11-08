@@ -453,7 +453,7 @@ stopping when locked. The Home Screen app also failed to retain songs and
 practice settings. These iPhone defects remain unresolved; the earlier
 player descriptions are not confirmation that those behaviors work there.
 
-The practice player uses compatible AAC copies on Apple browsers and holds
+The practice player uses compatible audio copies on Apple browsers and holds
 the accompaniment while a stalled drum track catches up. This addresses
 known timing and recovery problems; it still needs checking on Antti's iPad.
 Detected bar lines can be wrong: reaching 0:00 does not correct the beat grid.

@@ -63,6 +63,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert source.read_bytes() == encoded
     print("PASS native AAC playback: correct media type, cached, byte ranges; original unchanged")
 
+    webm_url = url.replace("playback=wav", "playback=webm")
+    with urlopen(webm_url) as response:
+        assert response.headers["Content-Type"] == "audio/webm"
+        webm = response.read()
+    # The Opus packets are copied, not re-encoded: decoded samples stay identical.
+    def pcm(data):
+        return subprocess.check_output(["ffmpeg", "-v", "error", "-i", "pipe:0",
+                                        "-f", "s16le", "-"], input=data)
+    assert pcm(webm) == pcm(encoded)
+    with urlopen(Request(webm_url, headers={"Range": "bytes=0-1"})) as response:
+        assert response.status == 206 and response.read() == webm[:2]
+    print("PASS WebM rewrap: exact decoded samples and byte-range playback")
+
     # Empty cloud stand-ins fetch only the validated key through the bucket SDK.
     source.write_bytes(b"")
     class Bucket:
