@@ -55,7 +55,7 @@ STATIC_ASSETS = {f"/static/{name}" for name in (
     "recording-core.js", "recording-worklet.js", "recording-store.js",
     "recording-wav.js", "recording-export.js", "recording-grid.js",
     "mobile.css", "mobile.js", "practice.js", "track-layout.css", "track-layout.js",
-    "icon-192.png", "icon-512.png",
+    "icon-192.png", "icon-512.png", "progressive.js", "progressive-desktop.js",
 )}
 # "Add to Home screen": the icon's name and picture, opening on the front
 # page; once added on Android, the site is in other apps' Share menus, and a
