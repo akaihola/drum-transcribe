@@ -9,6 +9,22 @@ Read [cloud operations](../../../docs/operations.md?f) and [GPU workers](../../.
 
 For the temporary drum-slowdown comparison, read [the experiment record](../../../docs/drum-slowdown-experiment.md?f). Verified 2026-11-08 by source inspection: its fixed application route is `/experiments/drum-slowdown`; results belong under the existing sandboxed `/files/` route, never an exception that executes bucket HTML. The record contains measured atom timings, dated cloud pricing, Bungee build/input constraints and tested atom commands. Use the experiment's `publish.sh` only after `render validate` succeeds; it uploads 44 audio/JSON artifacts, builds the trusted page and requests a web redeploy. Verify readiness and public playback separately. The `_experiments/` bucket prefix avoids adding a source-less research entry to the regular song list (its name filter accepts only `[a-z0-9-]+`).
 
+## Unlimited access invitations
+
+Verified 2026-11-08: `hash-password` without `--daily` creates an unlimited
+invitation. Antti's new code is saved with mode 0600 in the gitignored
+`.secrets.invite-antti-unlimited.txt` in atom's main project checkout; keep
+the code out of Git. The original unlimited entry has only its hash saved
+in `.secrets.throttle.env`, so that file cannot recover its password.
+Append a new entry while preserving existing entries and `TOKEN_SECRET`.
+Follow the thirteen-secret update in [cloud operations](../../../docs/operations.md#cloud-test-deployment-scaleway-serverless-containers),
+waiting for an existing deployment to become ready before updating.
+The public `/#invite=…` browser flow returned `{"kind":"owner"}` from
+`/api/allowance` and displayed **Unlocked: no daily limit.** The existing
+test invitation still returned `kind: invite, daily: 5`; no songs were
+submitted. A Python urllib unlock request from atom returned HTTP 403;
+the browser flow succeeded. The reason for that HTTP difference is unverified.
+
 ## Browser identity and old-macOS playback
 
 Verified 2026-11-08: the Scaleway application logs for 16:25–16:55 UTC
