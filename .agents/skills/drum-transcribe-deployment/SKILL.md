@@ -7,6 +7,10 @@ description: Deploy or troubleshoot the drum-transcribe cloud app from atom.
 
 Read [cloud operations](../../../docs/operations.md?f) and [GPU workers](../../../docs/gpu-workers.md?f) before deploying. Work on atom under the current SSH instructions: a tmux pane on agent@tinni running `ssh -tt akaihola@atom`, where Antti presses Enter and types the password.
 
+For the temporary drum-slowdown comparison, read [the experiment record](../../../docs/drum-slowdown-experiment.md). Verified 2026-11-08 by source inspection: its fixed application route is `/experiments/drum-slowdown`; results belong under the existing sandboxed `/files/` route, never an exception that executes bucket HTML. The route and actual audio are not deployed yet. The record contains dated cloud pricing, Bungee's build/input constraints and explicitly untested atom commands.
+
+Browser checks on tinni, 2026-11-08: PinchTab health succeeded but navigation twice returned `Error 503: instance not ready after 10s (may be restarting)`. T3 preview worked. Use `preview_open({})` for a blank tab; an explicit `about:blank` was rejected. For audio-position assertions, wait for the `seeked` event before switching the source: setting `currentTime` starts an asynchronous seek. A completed seek preserved 5 s → 12.5 s → 5 s on the comparison's synthetic fixture.
+
 Verified on 2026-11-07: the saved pane in `.claude/deploy-atom/pane-id.txt`
 can disappear when its tmux window closes. Check `tmux list-panes -a`
 before using it. Restore the login window with `tmux new-window -P -F

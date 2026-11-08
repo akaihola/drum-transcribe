@@ -432,6 +432,11 @@ tool survey: [`docs/adt-landscape.md`][adt-landscape].
 
 The [ADTOF][adtof] model weights are licensed for non-commercial use.
 
+The [0.4× drum-slowdown experiment][slowdown-experiment] compares ways to
+slow a passage while keeping drum hits clear. Its listening page and
+measurement scripts are being prepared; the requested recording has not
+yet been processed or published.
+
 Developer/agent documentation starts at [`AGENTS.md`][agents]; deeper topics
 live under [`docs/`][docs].
 
@@ -445,4 +450,5 @@ live under [`docs/`][docs].
 [gpu-workers]: docs/gpu-workers.md
 [musescore]: https://musescore.org/
 [pipeline-variants]: #pipeline-variants
+[slowdown-experiment]: docs/drum-slowdown-experiment.md
 [uv]: https://docs.astral.sh/uv/

@@ -1841,6 +1841,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         elif path == "/player-layouts":
             preview = Path(__file__).parent / "static" / "player-layouts.html"
             self._send(preview.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/experiments/drum-slowdown":
+            page = Path(__file__).parent / "static" / "drum-slowdown.html"
+            self._send(page.read_bytes(), "text/html; charset=utf-8")
         elif path == "/style":
             guide = Path(__file__).parents[2] / "docs" / "style-guide.html"
             self._send(guide.read_bytes(), "text/html; charset=utf-8")

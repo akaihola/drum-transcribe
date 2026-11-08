@@ -1,0 +1,37 @@
+{
+  "coverage": [
+    "The planned comparison uses actual Rubber Band R2/R3, SoundTouch and open-source Bungee engines, plus FFmpeg atempo, SoX, a basic librosa phase vocoder, PyTSMod WSOLA and a harmonic/percussive hybrid. A failed method stays visible as unavailable; no substitute is silently presented under its name.",
+    "aubio and librosa supply alternative automatic onset maps. Both maps feed silence-filled slices, repeated tails and tail-only stretching with Rubber Band R3, SoundTouch and Bungee. Each slice preserves 5 ms before the detected attack and 30 ms after it, subject to the next slice boundary. The renderer is a custom prototype, not output from a named sampler application.",
+    "Shuriken combines aubio and Rubber Band; Vitracker uses Rubber Band R3 for stretching; subsample combines librosa and Rubber Band and also has timing quantizers. Their applications have not been run in this experiment. The PyPI package named subsample is a different project.",
+    "Logic Slicing/Rhythmic, Decent Sampler's beats mode and Renoise's built-in Percussion/Texture modes have not been run here. No verified headless export workflow was found for them. The custom slicing renders explore similar policies but must not be treated as equivalent application output.",
+    "The basic librosa phase vocoder does not specifically protect transients. PyTSMod WSOLA and the libtsm hybrid process left and right independently; listen for changes in stereo placement. Other methods also need listening checks before any sound-quality ranking.",
+    "Kagi's claim that no neural time-stretching model exists is incorrect: published work includes WaveNet-based noise resynthesis and TSM-Net. No ready-to-run checkpoint was verified for this drum excerpt, so these remain research leads, not rendered contenders.",
+    "This is one musical excerpt, not a general quality benchmark. Automatic onsets can miss quiet hits or split cymbal tails. Tail stretching requires a larger factor than 2.5 after preserving an attack, and very short slices fall back to silence. Every preview uses one common gain; silence-filled methods consequently have lower average loudness."
+  ],
+  "environments": [
+    {"name":"Already-owned local CPU", "estimate":"No rental charge. Add this run's four-minute extraction estimate to the selected method's four-minute slowdown estimate.", "basis":"Electricity illustration only: 50 W for 120 seconds at €0.20/kWh is €0.00033. Actual power and electricity price were not measured."},
+    {"name":"Scaleway serverless CPU", "estimate":"Historical four-minute extraction estimate: about 200 seconds, plus slowdown and startup. At 6 vCPU / 12 GB, 200 billed seconds cost €0.0168 before tax and free allowance.", "basis":"The time comes from a saved 232-second run for roughly 4:40 of audio on 2026-11-06, not this excerpt. Prices checked 2026-11-08: €0.00001/vCPU-second + €0.000002/GB-second. Hardware, loading and model options differ; no cloud slowdown measurement exists.", "url":"https://www.scaleway.com/en/pricing/serverless/"},
+    {"name":"Modal T4 / L4 / A10", "estimate":"60 billed seconds: $0.01116 / $0.01464 / $0.01968. 180 billed seconds: $0.03348 / $0.04392 / $0.05904.", "basis":"Cost scenarios for one physical CPU core and 4 GiB RAM, not runtime predictions. GPU rates per second: $0.000164 / $0.000222 / $0.000306; CPU $0.0000131, memory $0.00000222/GiB. Loading and idle retention can add billed time (default idle retention: 60 seconds). GPU helps extraction; these slowdown implementations use CPU. Prices checked 2026-11-08.", "url":"https://modal.com/pricing"},
+    {"name":"Vast RTX 3090", "estimate":"Historical separation-only measurement: 20 seconds for 4.6 minutes of audio on 2026-09-25 (about 17 seconds for four minutes by linear scaling). Startup took 8.5 minutes on that run.", "basis":"No current offer or slowdown time measured. Use the actual offer's rate × billed instance time, then add storage and transfer. The project's $0.18/hour rental cap is a budget limit, not a current market quote.", "url":"https://vast.ai/pricing"}
+  ],
+  "sources": [
+    {"title":"Reproduction notes and experiment status", "url":"http://tinni/prg/drum-transcribe/docs/drum-slowdown-experiment.md?f"},
+    {"title":"aubio 0.4.9 CLI", "url":"https://aubio.org/manual/latest/cli.html"},
+    {"title":"librosa onset detection", "url":"https://librosa.org/doc/0.11.0/generated/librosa.onset.onset_detect.html"},
+    {"title":"Rubber Band CLI and engine settings", "url":"https://www.breakfastquay.com/rubberband/usage.txt"},
+    {"title":"SoundTouch / SoundStretch", "url":"https://www.surina.net/soundtouch/soundstretch.html"},
+    {"title":"Bungee source pin", "url":"https://github.com/bungee-audio-stretch/bungee/tree/61f52bf34be577d189d388772ddfa3696dee77d8"},
+    {"title":"PyTSMod", "url":"https://github.com/KAIST-MACLab/PyTSMod"},
+    {"title":"libtsm hybrid implementation", "url":"https://github.com/groupmm/libtsm/blob/v1.1.2/libtsm/tsm.py"},
+    {"title":"Shuriken", "url":"https://rock-hopper.github.io/shuriken/"},
+    {"title":"Vitracker", "url":"https://github.com/masseyis/vitracker"},
+    {"title":"subsample", "url":"https://github.com/simonholliday/subsample"},
+    {"title":"Decent Sampler slice-loop modes", "url":"https://decentsampler-developers-guide.readthedocs.io/en/latest/topic-how-to-make-loops-that-follow-the-tempo.html"},
+    {"title":"Logic Flex modes", "url":"https://support.apple.com/nl-nl/guide/logicpro/lgcpa77a4a3f/10.7/mac/11.0"},
+    {"title":"Renoise sampler modes", "url":"https://tutorials.renoise.com/wiki/Sampler"},
+    {"title":"Neural noise-resynthesis time stretching", "url":"https://arxiv.org/abs/2211.16992"},
+    {"title":"TSM-Net", "url":"https://tsmnet-mmasia23.github.io/"},
+    {"title":"Additional lead: noise morphing", "url":"https://research.spa.aalto.fi/publications/papers/ieee-spl-noisemorphing/"},
+    {"title":"Additional lead: SELEBI", "url":"https://arxiv.org/abs/2602.16421"}
+  ]
+}

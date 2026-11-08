@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drum slowdown listening experiment · Plokkaus</title>
+<style>
+:root{color-scheme:dark;--bg:#10191d;--card:#18262c;--ink:#edf6ef;--muted:#afc1be;--line:#34494d;--accent:#c9e899;--radius:16px;font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{width:min(1120px,94%);margin:32px auto 70px}a{color:var(--accent)}header{max-width:800px;margin-bottom:30px}.eyebrow{font-size:.8rem;text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1;margin:.35em 0}h2{font-size:1.35rem;margin:0 0 12px}p{margin:10px 0}small,.muted{color:var(--muted)}.panel{padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.row>*{min-width:0}button,select{font:inherit;border-radius:9px;border:1px solid var(--line);padding:9px 13px;background:var(--bg);color:var(--ink)}button{cursor:pointer}button:hover,button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button:disabled{opacity:.4;cursor:default}audio{width:100%;margin:14px 0 5px}.badge{font-size:.8rem;padding:3px 9px;border:1px solid var(--line);border-radius:20px;color:var(--accent)}#methods{margin-top:16px}article{border-top:1px solid var(--line);padding:15px 0}article:first-child{border:0}article h3{font-size:1rem;margin:0}article .row{justify-content:space-between}article p{font-size:.9rem;color:var(--muted)}.active{border-left:3px solid var(--accent);padding-left:12px}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500}.scroll{overflow:auto}details{margin:16px 0}summary{cursor:pointer;color:var(--accent)}canvas{width:100%;height:150px;background:var(--bg);border-radius:10px}#status{padding:12px 0;color:var(--accent)}#now{font-size:1.2rem;font-weight:650}.sticky{position:sticky;top:12px;z-index:2;box-shadow:0 12px 24px #0004}label{display:inline-flex;gap:8px;align-items:center}input{accent-color:var(--accent)}@media(max-width:600px){main{margin-top:20px}.panel{padding:16px}.sticky{position:static}th,td{padding:8px 5px}}
+</style>
+<main>
+<header><a href="/">← Plokkaus</a><p class="eyebrow">Temporary listening experiment · 8 November 2026</p>
+<h1>Slower drums.<br>What happens to the attack?</h1>
+<p>The same 20-second passage, isolated drums, and several ways to slow it to <strong>0.4×</strong>. Listen for clear hits, cymbal decay, gaps and repeated sounds.</p>
+<p class="muted"><a href="https://youtu.be/GZOkyQx3jIw?t=695">Source: 11:35–11:55</a> · Slowed result: 50 seconds · Pitch preserved except in an explicitly labelled control.</p></header>
+<div id="status" role="status">Loading experiment results…</div>
+<section class="panel sticky" aria-label="Comparison player">
+<div class="row"><span class="badge">Current method</span><span id="now">No result loaded</span></div>
+<audio id="player" controls preload="metadata"></audio>
+<div class="row"><button id="restart" disabled>Start at the beginning</button><label><input id="loop" type="checkbox">Loop excerpt</label><label><input id="keep" type="checkbox" checked>Keep position when switching</label></div>
+<p id="player-note" class="muted">The files are already slowed down. Playback speed remains 1×.</p>
+</section>
+<div class="grid"><section class="panel"><h2>Choose a sound</h2><label>Show <select id="filter"><option value="all">Every method</option><option value="reference">Original-speed references</option><option value="whole-stretch">Whole-track stretching</option><option value="slices">Onset slices</option></select></label><div id="methods"></div></section>
+<section class="panel"><h2>What to listen for</h2><p><strong>Whole-track stretching</strong> lengthens the entire sound. Listen for softened or doubled hits.</p><p><strong>Slices with silence</strong> replay each hit at its original speed, farther apart. Attacks stay short; gaps can sound choppy.</p><p><strong>Stretched tails</strong> leave the first 35 ms of each slice untouched and lengthen the rest. A missed or false onset can put an attack in the stretched part.</p><p><strong>Repeated tails</strong> fill the gap by repeating the decay with short crossfades. Listen for flutter and unnaturally sustained cymbals.</p><p id="gain" class="muted"></p>
+<details><summary>Onset markers and experiment controls</summary><p id="onset-note"></p><label>Detector <select id="detector"></select></label><canvas id="wave" aria-label="Drum waveform and detected onset markers"></canvas><p class="muted">Green lines are candidate attacks. The horizontal axis is the original 20-second excerpt. These markers are not ground truth.</p><p>The extraction uses five seconds of surrounding audio on each side. All slowdown methods receive the same stereo drum stem. Slice starts follow the performance timing, without moving hits onto a beat grid.</p><p id="provenance"></p><a id="manifest" href="#">Download measurements and parameters</a></details></section></div>
+<section class="panel"><h2>Time and cost for a four-minute piece</h2><p>A four-minute input becomes ten minutes at 0.4×. Extraction happens once; slowdown cost depends on the selected method.</p><p id="hardware" class="muted"></p><div class="scroll"><table><thead><tr><th>Method</th><th>Measured 20 s clip</th><th>Estimated 4 min slowdown</th></tr></thead><tbody id="timings"></tbody></table></div>
+<div id="environments"><p>Compute-environment estimates have not been published yet.</p></div><p class="muted">Linear estimates multiply clip runtime by 12. Startup and model loading do not scale this way; estimates are planning figures, not measurements of a four-minute run.</p></section>
+<section class="panel"><h2>Coverage and limitations</h2><div id="coverage"><p>Method coverage and source review are being prepared.</p></div><p>“Rendered” means a file passed the technical checks. It is not a sound-quality verdict. Listen to the original mix and extracted drums first: separation artifacts can otherwise be mistaken for slowdown artifacts.</p><details><summary>Sources and reproducibility</summary><div id="sources"></div></details></section>
+</main>
+<script>
+const base='/files/gzokyqx3jiw/slowdown-20261108/', $=id=>document.getElementById(id), player=$('player');
+let data, current, switching=0;
+const time=s=>s<60?s.toFixed(2)+' s':(s/60).toFixed(1)+' min';
+function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e}
+function link(label,url){const a=text('a',label);const target=new URL(url,location.href);if(['http:','https:'].includes(target.protocol))a.href=target.href;return a}
+function tableRows(id,rows){const target=$(id);target.replaceChildren();for(const values of rows){const row=document.createElement('tr');for(const value of values)row.append(text('td',value));target.append(row)}}
+async function choose(row){
+  const token=++switching, wasPlaying=!player.paused;
+  const sourcePosition=$('keep').checked&&current?player.currentTime*(current.category==='reference'?1:data.rate):0;
+  player.pause();current=row;$('now').textContent=row.label;player.src=base+row.audio;
+  $('player-note').replaceChildren(text('span','Preview: AAC, 256 kbit/s · '),link('Lossless WAV',base+row.wav));
+  try{await new Promise((resolve,reject)=>{player.onloadedmetadata=resolve;player.onerror=()=>reject(new Error('Audio could not be loaded'));player.load()});
+    if(token!==switching)return;player.currentTime=Math.min(sourcePosition/(row.category==='reference'?1:data.rate),Math.max(0,player.duration-.05));
+    if(wasPlaying)await player.play();
+  }catch(error){$('status').textContent=error.message}
+  for(const article of $('methods').children)article.classList.toggle('active',article.dataset.id===row.id);
+}
+function methods(){
+  $('methods').replaceChildren();
+  for(const row of data.renders.filter(r=>$('filter').value==='all'||r.category===$('filter').value)){
+    const article=document.createElement('article');article.dataset.id=row.id;article.classList.toggle('active',current?.id===row.id);
+    const heading=document.createElement('div');heading.className='row';heading.append(text('h3',row.label));
+    const button=text('button',row.status==='rendered'?'Listen':'Unavailable');button.disabled=row.status!=='rendered';button.onclick=()=>choose(row);heading.append(button);article.append(heading);
+    article.append(text('p',row.status==='rendered'?time(row.duration)+' audio · '+time(row.seconds)+' to render':row.error));$('methods').append(article)
+  }
+}
+async function waveform(){
+  const canvas=$('wave'),ctx=canvas.getContext('2d');canvas.width=900;canvas.height=180;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  try{const audio=new AudioContext();try{const response=await fetch(base+'renders/drums.m4a');if(!response.ok)throw Error(response.status);const buffer=await audio.decodeAudioData(await response.arrayBuffer()),samples=buffer.getChannelData(0);ctx.strokeStyle='#829995';ctx.beginPath();for(let x=0;x<900;x++){const start=Math.floor(x*samples.length/900),end=Math.floor((x+1)*samples.length/900);let peak=0;for(let i=start;i<end;i++)peak=Math.max(peak,Math.abs(samples[i]));ctx.moveTo(x,90-peak*85);ctx.lineTo(x,90+peak*85)}ctx.stroke()}finally{await audio.close()}
+  }catch(error){ctx.fillStyle='#afc1be';ctx.fillText('Waveform unavailable: '+error.message,10,170)}
+  ctx.strokeStyle='#c9e899';for(const t of data.onsets[$('detector').value]?.times||[]){const x=t/data.input_seconds*900;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,180);ctx.stroke()}
+}
+$('filter').onchange=methods;$('detector').onchange=waveform;$('loop').onchange=()=>player.loop=$('loop').checked;$('restart').onclick=()=>{player.currentTime=0;player.play().catch(e=>$('status').textContent=e.message)};
+(async()=>{try{
+  const response=await fetch(base+'manifest.json',{cache:'no-store'});if(!response.ok)throw Error('Results are not published yet (HTTP '+response.status+').');data=await response.json();
+  const successful=data.renders.filter(r=>r.status==='rendered');$('status').textContent=successful.length+' playable results · measured '+data.created.slice(0,10);
+  $('gain').textContent='Every preview uses the same gain ('+(20*Math.log10(data.common_gain)).toFixed(1)+' dB); no per-method loudness normalization. Gaps naturally lower average loudness. Use headphones at a comfortable volume.';
+  $('hardware').textContent='Measured on '+data.host+': '+data.cpu+'. Drum extraction: '+time(data.extraction.seconds)+' for '+data.extraction.context_seconds+' seconds including context; linear four-minute estimate '+time(data.extraction.four_minute_linear_seconds)+'. Download excluded.';
+  tableRows('timings',successful.filter(r=>r.category!=='reference').map(r=>[r.label,time(r.seconds),time(r.four_minute_linear_seconds)]));
+  $('onset-note').textContent=data.onset_review;for(const [name,record] of Object.entries(data.onsets)){if(record.times){const option=text('option',name+' · '+record.times.length+' markers');option.value=name;$('detector').append(option)}}
+  $('provenance').textContent='Versions: '+Object.entries(data.versions).map(([k,v])=>k+' '+v).join(', ');$('manifest').href=base+'manifest.json';
+  if(data.environments){$('environments').replaceChildren();for(const e of data.environments){const p=document.createElement('p');p.append(text('strong',e.name+': '),document.createTextNode(e.estimate+' '+e.basis));if(e.url)p.append(document.createTextNode(' '),link('Source',e.url));$('environments').append(p)}}
+  if(data.coverage){$('coverage').replaceChildren();for(const item of data.coverage)$('coverage').append(text('p',item))}
+  for(const source of data.sources||[]){const p=document.createElement('p');p.append(link(source.title,source.url));$('sources').append(p)}
+  methods();$('restart').disabled=false;await choose(successful.find(r=>r.id==='drums')||successful[0]);await waveform();
+}catch(error){$('status').textContent=error.message}})();
+</script>
+</html>
