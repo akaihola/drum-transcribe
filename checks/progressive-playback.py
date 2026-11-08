@@ -1,4 +1,4 @@
-"""Hear the real early player, its pitch, joins, fallback and final handover.
+"""Hear the player from fetching through original, early and finished audio.
 
 Run on atom with the main environment, Playwright, numpy and ffmpeg.
 Uses generated tones and local HTTP only; it never submits a cloud song.
@@ -98,16 +98,32 @@ def sound(page, frequency, seconds=2):
 
 
 def check(browser, width):
-    publish(2, 10)
+    manifest.unlink(missing_ok=True)
+    source = version / "source.ogg"
+    pending = root / "pending.ogg"
+    source.rename(pending)
     context = browser.new_context(viewport={"width": width, "height": 760})
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url + "/p/early-song/1")
     page.wait_for_selector(".pp-play")
-    page.wait_for_function("document.querySelector('section[data-song]').practice?.partial?.next === 2")
-    page.evaluate("document.querySelector('section[data-song]').practice.set({speed:0.85})")
+    assert page.locator(".pp-play").is_disabled(), "fetching should show a disabled practice transport"
+    page.evaluate("window.initialPractice = document.querySelector('section[data-song]').practice")
+    pending.rename(source)
+    page.evaluate("refreshVersion('1')")
+    page.wait_for_function("initialPractice.main.readyState >= 3")
+    assert page.evaluate("!initialPractice.partial && !initialPractice.v.stream")
+    if width > 640:
+        assert page.evaluate("initialPractice.el.parentElement === document.querySelector('section[data-song]')")
+    page.evaluate("initialPractice.set({speed:0.85})")
     page.click(".pp-play")
+    page.wait_for_function("!initialPractice.main.paused && !initialPractice.main.seeking")
+    sound(page, 330)
+    publish(2, 10)
+    page.evaluate("refreshVersion('1')")
+    page.wait_for_function("initialPractice.partial?.next === 2")
+    assert page.evaluate("initialPractice === document.querySelector('section[data-song]').practice && initialPractice.playing")
     page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
     if len(sys.argv) > 1:
         evidence = Path(sys.argv[1])
@@ -152,8 +168,16 @@ def check(browser, width):
         && Math.abs(p.main.currentTime-p.drums.currentTime)<0.05;
     }""")
     sound(page, 2000)
+    page.click(".pp-play")
+    page.reload()
+    page.wait_for_selector(".pp-play")
+    page.wait_for_function("document.querySelector('section[data-song]').practice?.main.readyState >= 3")
+    assert page.evaluate("""() => {
+      const p=document.querySelector('section[data-song]').practice;
+      return !p.partial && !!p.v.drumless && p.s.speed===0.85 && p.s.drums===2;
+    }""")
     assert not errors, errors
-    print(f"ok {width}px: original fallback, return to drumless, pitch, drums and final handover", flush=True)
+    print(f"ok {width}px: original-only start, live transition, pitch, joins, fallback, final handover and finished reload", flush=True)
     for name in ("drums", "no_drums"):
         (stems / (name + ".ogg")).unlink()
     context.close()

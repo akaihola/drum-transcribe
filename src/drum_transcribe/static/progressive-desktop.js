@@ -1,16 +1,16 @@
-// During extraction, desktop users get the same early practice player.
-import { Practice } from "./practice.js?v=20261108-stream";
+// The desktop practice player persists from fetching through finished audio.
+import { Practice } from "./practice.js?v=20261108-start";
 
 function decorate() {
   for (const section of document.querySelectorAll("section[data-song]")) {
     const version = section.version;
-    if (!version || (!section.practice && (!version.stream || version.drumless))) continue;
+    if (!version) continue;
     if (!section.practice) {
       const css = Object.assign(document.createElement("link"), {
-        rel: "stylesheet", href: "/static/mobile.css?v=20261108-stream"
+        rel: "stylesheet", href: "/static/mobile.css?v=20261108-start"
       });
       document.head.append(css);
-      new Practice(section, section.recording?.ui || section.querySelector(".flow"));
+      new Practice(section, section.firstElementChild);
       Object.assign(section.practice.el.style, { maxWidth: "40rem", margin: "1rem auto" });
     }
     section.practice.update(version);

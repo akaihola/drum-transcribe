@@ -263,8 +263,9 @@ While the drums are being taken out, the cloud site's Scaleway and Modal
 services can make the first part playable before the whole song is ready.
 The card says how far the drumless track has been made. Press **▶** to
 practise the available part; if you jump ahead of it, you hear the original
-until the drumless track catches up. Both phones and computers get this
-early practice player. Slow-down, the drums slider, bars and loop work on
+until the drumless track catches up. On phones and computers, the practice
+player appears from the start and stays after processing; desktop recording
+tools remain below it. Slow-down, the drums slider, bars and loop work on
 the available part. A browser without the required AAC streaming support
 keeps playing the original until the finished tracks arrive.
 

@@ -723,12 +723,16 @@ and drums follow it, with Web Audio gains choosing the available pair or
 the original. It keeps pitch while slowing down. A final-file arrival
 chimes as before. Active early playback continues until a safe pause;
 stopped or failed early players move directly to the finished tracks.
-Desktop pages add the early practice controls during separation, leaving
-their existing tools available. Your songs and final download URLs keep
-their existing formats.
+Desktop pages show the practice player first, including while the original
+is being fetched, before any chunks exist, and after a finished-song reload.
+The same player switches from original audio to partial and finished tracks.
+The recording tools remain below it. Your songs and final download URLs
+keep their existing formats.
 
 [The browser regression check] generates real AAC pieces and records the
-actual player output at phone and desktop sizes. It checks 440 Hz at 85%,
+actual player output at phone and desktop sizes. It starts with the original
+alone, publishes the first chunks during playback without reloading, then
+checks a finished-song reload and remembered settings. It checks 440 Hz at 85%,
 continuous joins, drums-only playback, a jump into unavailable audio,
 return to the separated tracks and final-file handover. [The service check]
 runs real Demucs against local HTTP upload URLs in the service image; it

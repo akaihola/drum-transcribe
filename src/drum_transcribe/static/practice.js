@@ -13,7 +13,7 @@
 // "practice:<song>/<version>"); the front page lists them as Your songs,
 // and its ▶ opens the song with #play to carry on at once.
 import { BeatGrid } from "./recording-grid.js";
-import { Progressive } from "./progressive.js?v=20261108-stream";
+import { Progressive } from "./progressive.js?v=20261108-start";
 
 const SLOWEST = 0.5, FASTEST = 1.25, AHEAD = 0.2;  // s of clicks scheduled ahead
 const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
