@@ -52,8 +52,8 @@ Verified 2026-11-08: the Drums control used a nonempty drums URL as its
 availability test. A MediaSource blob URL exists even while the original is
 audible beyond the buffered section, so the control can appear usable without
 affecting sound. Starting the original before slow first chunks arrive can
-leave playback ahead. Task 33 is reopened after Antti reported this symptom;
-his browser/device is not inferred from it. The correction names the current
+leave playback ahead. Task 33 was reopened after Antti reported this symptom;
+his browser/device must not be inferred from it. The correction names the current
 mode, disables that inaudible mix and offers Play ready part, seeking to the
 first interval buffered in both tracks. A loop outside that interval is cleared.
 Browser checks must include late first chunks with the original already beyond
@@ -90,6 +90,27 @@ or evidence of Antti's browser. One earlier desktop replay returned
 `MEDIA_ELEMENT_ERROR: Format error` for the original; `audio.load()` recovered
 and the fresh phone page did not reproduce it. Its cause is unverified.
 The experiment retained 21 sounds, 84 rating buttons and a 206/1024-byte range.
+
+On 2026-11-09 Antti identified the earlier failure as Linux Chromium on atom,
+on [Juice Leskinen – Musta aurinko nousee](https://plokkaus.vempai.men/p/juice-leskinen-musta-aurinko-nousee),
+version 1, rather than Creedence. This clarifies his original report, not a new
+failure after the ready-part release. Its public log starts extraction at
+19:46:19Z and separation at 19:46:22Z on November 8. The first paired objects
+were uploaded at 19:47:00/01Z; finished files at 19:50:10Z. First audible
+availability and Antti's earlier playhead are unknown; being ahead is an
+inference, not a reconstruction of his session.
+
+A read-only Chromium 154/Linux replay of Juice stream `0145ff2ebcda` worked:
+two pieces buffer 0–11.029333 s; at 40 s the slider is disabled with the
+original notice, and Play ready part returns to separated sound. Six pieces
+buffer 0–34.090666 s. At 20.621043 s with drums=0, post-gain peaks for
+original/drums/music were 0/0/0.641015; at 21.258526 s with drums=2 they were
+0/0.420451/0, with no media errors. The first five seconds are very quiet;
+measure the later available section for a meaningful audible-output check.
+This uses existing stored audio and modifies only the isolated tab's state;
+no song or separation was created. [Juice replay evidence](../../../.claude/verify-live/2026-11-09-juice-playback/?f)
+contains its screenshot and measurements. Antti still owns the new-song test
+in his atom browser; browser version was not supplied.
 
 ## Incremental YouTube search
 
