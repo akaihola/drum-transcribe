@@ -65,6 +65,33 @@ unsandboxed server.
 - Timings on this 16-core CPU: Demucs ≈ 0.4× song length, ADTOF seconds,
   MDX23C ≈ 10× song length.
 
+## Practice memory
+
+Drummers returning to the same browser and site address get their saved
+song versions and practice settings. These small records live in the
+browser, not with the audio on the server. The address includes scheme,
+host and port: the public custom domain, Scaleway's direct address and a
+local server do not use the same records. An invite grants creation access;
+it does not sync or recover practice settings. Private sessions and clearing
+site data can lose this memory. Do not clear storage to diagnose missing songs.
+
+The Home Screen manifest opens `/` on the current site and uses the same
+player code. Antti confirmed Android Home Screen remembering on November 6,
+2026; his iPhone 15 Home Screen app lost songs/settings on November 8.
+The cause is unverified. Do not assume Safari tabs and the installed app
+share storage. A useful device observation opens an existing song, changes
+its speed, returns to Your songs, then closes and reopens the same Home
+Screen app; record which step first loses the song or speed. No new song
+or storage reset is needed.
+
+[WebKit's storage policy] documents best-effort storage, possible eviction
+under storage pressure and failed writes when space runs out. Its statement
+that Home Screen apps have the same quotas as browser apps does not establish
+that they share data. The policy was checked on November 10, 2026; it does
+not identify the cause on Antti's iPhone. No account or sync system exists.
+
+[WebKit's storage policy]: https://webkit.org/blog/14403/updates-to-storage-policy/
+
 ## Cloud test deployment (Scaleway Serverless Containers)
 
 A read-only copy of the review web app runs in Scaleway's cloud so it can be

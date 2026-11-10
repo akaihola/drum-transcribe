@@ -152,7 +152,7 @@ notation, a version shows only the original, the drums stem and the
 track without drums, with no empty players or progress bars for notation
 it isn't making. Below the form is the list of everyone's songs.
 
-**Your songs:** each phone remembers the songs opened on it, and for each
+**Your songs:** each phone or computer browser remembers the songs opened on it, and for each
 one where you stopped, the loop, the speed and the drum volume. Once there
 are any, the front page lists them first, newest first: ready ones with
 their settings, songs still being made with how long is left, and failed
@@ -161,8 +161,14 @@ with the same settings. On an iPhone, and in a browser tab, that takes one
 more tap on the player's lit ▶; a site added to an Android home screen
 plays at once. The cloud site's settings may hide everyone's songs on
 phones ([operations.md](docs/operations.md), "The song list on phones").
-The memory is the phone browser's own: another browser, a private tab or
-clearing the site's data starts afresh.
+The memory belongs to that browser and site address, with separate settings
+for each version of a song. Another browser or site address, a private session
+or clearing the site's data can give you an empty list. An invite unlocks
+song creation; it does not restore this memory on another device. On November
+8, an iPhone 15 Home Screen app failed to retain Antti's songs and settings;
+the cause is still unverified. Sharing memory between Safari and the installed
+app is not promised. Keep using the same entry point when checking whether
+settings return.
 
 **Project page**: one piece, with every uploaded/linked version of it (say,
 the backing track and the album recording) in its own tab. Each tab has its

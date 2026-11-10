@@ -30,6 +30,32 @@ the old-Mac/iPad timing, Wasting Love grid and cold AAC investigation in
 [their existing thread](t3-thread://v1/ffeccd45-f903-42c3-a586-6d34fb10ac15).
 Do not duplicate its pending iPad timing diagnostic for task 27.
 
+## Remembered library and installed entry
+
+Verified 2026-11-10 against the live site in isolated Chromium/Linux:
+opening Sting version 1 created `practice:sting-shape-of-my-heart/1`.
+Selecting version 2 through `.vtabs > .tabbar [data-target="v--2"]`
+changed the active panel and URL, but version 2 had `seen=false` and no
+saved record. Returning to `/` still listed only version 1. Playback was
+left paused; no cloud song or unlock was created. A browser Back traversal
+reloaded the front page and refreshed the list; a stale cache-restored page
+was not reproduced in that check.
+
+The manifest's relative `start_url: "/"` opens the current site's front
+page. Both desktop and phone practice players use the same per-version
+localStorage key; there is no installed-app-specific restore or server-side
+library. [WebKit's storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/),
+checked on this date, documents possible eviction and failed writes, and
+equal Home Screen/browser quotas. Equal quotas do not establish shared data.
+Antti's November 8 iPhone 15 loss remains unexplained. Test within the same
+entry point without clearing data; do not promise Safari/app memory sharing.
+
+`checks/phone-flow.py --persistence` runs the task 30 regression alone on
+generated local audio, at 390px and 1280px. It checks selecting versions,
+excluding unopened versions, newest-first ordering after navigation and
+independent restoration of position, loop, speed and drums. Run on atom;
+the candidate's browser result is not yet verified as of this entry.
+
 ## Practice click accent
 
 Verified 2026-11-08 in Chromium against the local app: the practice player's

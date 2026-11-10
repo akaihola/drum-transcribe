@@ -48,11 +48,13 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `GET /static/<asset>` | explicit image and recording-module allowlist, with their content types |
 | `GET /files/**` | static from the output root, sandboxed (see above); `?download=<name>` (`[a-z0-9-]+.ext`) saves it under that name instead of playing it, also through the cloud's bucket redirect |
 
-**Your songs.** The practice player (phones) keeps each version's place
+**Your songs.** The practice player (phones and computers) keeps each version's place
 and settings in `localStorage["practice:<song>/<version>"]` as `{s:
 {speed, drums, loop, click, accent, countIn}, t, at}`, written when the version
-is shown on opening, on every change, every 2 s while playing and on
-`pagehide`. The front page lists the entries whose version still exists in
+is shown on opening or selected in the version picker, on every change and
+every 2 s while playing. On `pagehide` only the active version is written,
+so hidden versions cannot become newer than the version just visited.
+Pausing an unopened version does not add it to the library. The front page lists the entries whose version still exists in
 `/api/index`, newest `at` first, above the form, with a status chip from
 the index (`error`, `drumless`, the progress `eta`), and refreshes every
 10 s while any song is being made. A row's ▶ opens `/p/<song>/<version>#play`:
@@ -60,6 +62,14 @@ the player restores `s` and `t`, then plays at once if a new
 `AudioContext` starts `running` (Chrome allows that for a site on the
 home screen), else lights its ▶ for a tap. `PHONE_SONGS=mine` (env)
 gives the "Everyone's songs" section the `not-on-phones` class.
+
+The manifest's `start_url` is `/`, resolved on the current site address;
+the installed entry has no separate restore code. Browser-local memory is
+not an account or server-side song history. Safari-tab/Home Screen storage
+sharing and Antti's November 8 iPhone loss remain unverified; see the
+[storage limits in operations][practice-storage].
+
+[practice-storage]: operations.md#practice-memory
 
 **Names.** The form's song and version names are optional, and phones
 don't show them. A missing song name comes from the link (`ingest.title_of`:
