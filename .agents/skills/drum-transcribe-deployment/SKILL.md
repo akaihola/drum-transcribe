@@ -53,8 +53,14 @@ entry point without clearing data; do not promise Safari/app memory sharing.
 `checks/phone-flow.py --persistence` runs the task 30 regression alone on
 generated local audio, at 390px and 1280px. It checks selecting versions,
 excluding unopened versions, newest-first ordering after navigation and
-independent restoration of position, loop, speed and drums. Run on atom;
-the candidate's browser result is not yet verified as of this entry.
+independent restoration of position, loop, speed and drums. Run on atom.
+On 2026-11-10, atom's baseline returned versions 2 and 3 after selecting
+version 1: version 1 was missing and unopened version 2 had been added.
+Candidate `682f449` passed the full phone-flow check, including the new
+390px/1280px library checks, progressive playback, compatible playback,
+files sandbox and hostile names. This verifies generated-audio browser
+behavior, not physical-iPhone persistence. The automatic reporter's receipt
+confirmed delivery to task 30 with SSH/capture/wrapper exits all zero.
 
 ## Practice click accent
 
