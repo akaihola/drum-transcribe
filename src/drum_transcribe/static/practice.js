@@ -70,7 +70,9 @@ export class Practice {
       this.pause();
       this.move(0);
     };
-    addEventListener("pagehide", () => this.seen && this.remember());
+    addEventListener("pagehide", () => {
+      if (this.seen && section.closest(".tabpanel.active")) this.remember();
+    });
     this.main.onloadedmetadata = () => this.paint();
     this.ruler();
     document.addEventListener("visibilitychange", () => {
@@ -317,7 +319,7 @@ export class Practice {
     this.level();
     this.wake?.release().catch(() => {});
     this.wake = null;
-    this.remember();
+    if (this.seen) this.remember();
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
     this.paint();
     if (this.partial && this.v.drumless) {

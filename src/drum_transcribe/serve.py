@@ -871,9 +871,9 @@ const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
   document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-clocks">
-    <script type="module" src="/static/mobile.js?v=20261108-clocks"><\\/script>`);
+    <script type="module" src="/static/mobile.js?v=20261110-library"><\\/script>`);
 } else {
-  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261108-clocks"><\\/script>`);
+  document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261110-library"><\\/script>`);
 }
 </script>
 </head>
@@ -1136,6 +1136,7 @@ function drawArrows(panel) {
 // only for the visible version, to spare bandwidth).
 function showPanel(panel) {
   drawArrows(panel);
+  panel?.querySelector("section[data-song]")?.practice?.remember();
   panel?.querySelector("section[data-song]")?.recording?.loadMetadata();
   panel?.querySelectorAll("audio").forEach(a => a.preload = "metadata");
 }

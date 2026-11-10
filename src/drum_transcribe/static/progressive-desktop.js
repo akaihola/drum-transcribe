@@ -1,5 +1,5 @@
 // The desktop practice player persists from fetching through finished audio.
-import { Practice } from "./practice.js?v=20261108-clocks";
+import { Practice } from "./practice.js?v=20261110-library";
 
 function decorate() {
   for (const section of document.querySelectorAll("section[data-song]")) {

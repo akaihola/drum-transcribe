@@ -13,6 +13,7 @@ import base64
 import http.client
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -496,10 +497,66 @@ def your_songs(browser):
     print("ok  PHONE_SONGS=mine: phones list only their own songs, computers everyone's")
 
 
+def library_versions(browser):
+    first = song("library-song")
+    for version in ("2", "3"):
+        shutil.copytree(first, first.parent / version, dirs_exist_ok=True)
+    for width in (390, 1280):
+        context = browser.new_context(viewport={"width": width, "height": 760})
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error, errors=errors: errors.append(str(error)))
+        page.goto(app + "/p/library-song/3")
+        page.wait_for_selector("#v--3 .pp-where b")
+        page.wait_for_function("document.querySelector('#v--3 section').practice.main.readyState >= 3")
+        page.evaluate("""() => {
+          const p = document.querySelector('#v--3 section').practice;
+          p.set({speed: 0.85, drums: 0.5, loop: [5, 9]}); p.move(10.5);
+        }""")
+        if width == 390:
+            page.select_option(".vpick select", "v--1")
+        else:
+            page.click('.vtabs > .tabbar [data-target="v--1"]')
+        page.wait_for_function("document.querySelector('#v--1 section').practice.main.readyState >= 3")
+        # Switching versions is enough to add the selected version, without pressing Play.
+        keys = page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('practice:')).sort()")
+        assert keys == ["practice:library-song/1", "practice:library-song/3"], keys
+        page.click("#v--1 .pp-play")
+        page.wait_for_function("!document.querySelector('#v--1 section').practice.main.paused")
+        page.click("#v--1 .pp-play")
+        page.evaluate("""() => {
+          const p = document.querySelector('#v--1 section').practice;
+          p.set({speed: 0.95, drums: 2, loop: [1, 5]}); p.move(5.5);
+        }""")
+        page.goto(app + "/")
+        page.wait_for_selector("#mine:not([hidden])")
+        rows = page.locator("#mine .song .name b").all_text_contents()
+        assert rows == ["library song (1)", "library song (3)"], rows
+        assert "bars 1–4 loop · 95 % · drums 200 %" in page.locator("#mine .song").first.inner_text()
+        shot(page, f"library-versions-{width}")
+        for version, speed, drums, loop, position in (
+                ("1", 0.95, 2, [1, 5], 5.5), ("3", 0.85, 0.5, [5, 9], 10.5)):
+            page.goto(f"{app}/p/library-song/{version}")
+            page.wait_for_function(f"document.querySelector('#v--{version} section').practice.main.readyState >= 3")
+            page.wait_for_function(f"!document.querySelector('#v--{version} section').practice.main.seeking")
+            saved = page.evaluate(f"""() => {{
+              const p = document.querySelector('#v--{version} section').practice;
+              return {{s: p.s, t: p.main.currentTime}};
+            }}""")
+            assert saved["s"]["speed"] == speed and saved["s"]["drums"] == drums, saved
+            assert saved["s"]["loop"] == loop and abs(saved["t"] - position) < 0.1, saved
+        assert not errors, errors
+        context.close()
+        print(f"ok  library {width}px: selected versions only, newest first; each restores its own settings", flush=True)
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-        for check in (front_page, invite_link, search, used_up, player, slow_network, recovery_and_opening, wait, your_songs):
+        checks = (library_versions,) if "--persistence" in sys.argv else (
+            front_page, invite_link, search, used_up, player, slow_network,
+            recovery_and_opening, wait, your_songs, library_versions)
+        for check in checks:
             check(browser)
         browser.close()
-    print("all phone-flow checks passed")
+    print("all library persistence checks passed" if "--persistence" in sys.argv else "all phone-flow checks passed")
