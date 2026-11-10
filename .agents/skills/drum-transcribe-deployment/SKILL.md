@@ -62,6 +62,26 @@ files sandbox and hostile names. This verifies generated-audio browser
 behavior, not physical-iPhone persistence. The automatic reporter's receipt
 confirmed delivery to task 30 with SSH/capture/wrapper exits all zero.
 
+Released 2026-11-10 from `a124c9c` (application/check files identical to
+tested `682f449`), web image digest
+`sha256:dd2ad390c3f9a8a73b89cdda8702e08e6284b3fc53001f6059a9455ca94927df`.
+The first release attempt stopped before building because urllib received
+403 from `/api/index`; actual Chromium page fetch returned 200. Use page
+fetch for public index, scripts and byte-range probes as well as the static
+route checks below. The reason for the HTTP-client difference is unverified.
+The resumed release reused Antti's authorized SSH control connection.
+
+Post-release Chromium on atom matched six public script hashes and checked
+Sting versions 1/2 at 390px and 1280px. Each restored its own position
+(5.5/10.5 s), speed (95/85%), loop (bars 1–4/5–8) and drums (2/0.5), with
+the last selected version first. Playback stayed paused. Screenshots and
+JSON are in [the atom evidence directory](http://atom/prg/drum-transcribe/.cache/task30-20261110/?f).
+The slowdown and timing pages and 21-sound manifest were byte-identical
+before/after; all 21 audio range probes returned 206 and both browser sizes
+rendered 84 rating buttons. The rating key/code stayed unchanged; checks
+used isolated contexts and wrote no rating. No song or unlock was submitted.
+This remains Linux Chromium evidence, not physical-iPhone proof.
+
 ## Practice click accent
 
 Verified 2026-11-08 in Chromium against the local app: the practice player's
