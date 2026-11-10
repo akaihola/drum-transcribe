@@ -7,6 +7,29 @@ description: Deploy or troubleshoot the drum-transcribe cloud app from atom.
 
 Read [cloud operations](../../../docs/operations.md?f) and [GPU workers](../../../docs/gpu-workers.md?f) before deploying. Work on atom under the current SSH instructions: a tmux pane on agent@tinni running `ssh -tt akaihola@atom`, where Antti presses Enter and types the password.
 
+## Read-only phone inspection
+
+Verified 2026-11-10 with T3 preview on the public Sting song: set the
+viewport to 390 px **before navigation or reload**. Resizing a page that
+loaded at desktop width leaves its desktop layout: the head script loads
+the phone modules only at initial navigation. Width emulation does not
+emulate Android or Safari. Use an incognito profile, leave playback paused,
+and never select a search result or submit a song during read-only checks.
+The phone player had no horizontal overflow; public `mobile.js`,
+`mobile.css`, `practice.js` (`20261108-clocks`) and `progressive.js`
+(`20261108-ready-part`) SHA-256 values matched main `97611dc`.
+This establishes deployed asset identity and layout, not physical playback.
+
+Task 27's acceptance belongs in
+[the phone follow-up](t3-thread://v1/mcp:93c14ca4-1d80-47b4-94df-72cd0bc6b608).
+Android's 2026-11-06 practice/control results and Chrome installation/share
+confirmation remain valid; a physical pedal and staying awake past auto-lock
+are unverified. The 2026-11-08 iPhone 15 silent-switch, lock/unlock, slowed
+drums and Home Screen failures are not verified fixed. Tasks 36/37 retain
+the old-Mac/iPad timing, Wasting Love grid and cold AAC investigation in
+[their existing thread](t3-thread://v1/ffeccd45-f903-42c3-a586-6d34fb10ac15).
+Do not duplicate its pending iPad timing diagnostic for task 27.
+
 ## Practice click accent
 
 Verified 2026-11-08 in Chromium against the local app: the practice player's

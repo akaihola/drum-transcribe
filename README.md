@@ -264,10 +264,11 @@ without drums:
 - At the bottom: **−1 bar**, the big **▶** and **⟲ again** (back to the
   loop's start, or to where you last pressed play).
 
-The screen stays on while the player plays, and the lock screen shows the
-song with play and pause. A Bluetooth page-turner pedal works too: Space
-plays and pauses, the arrow keys move a bar. Bars, loop, click and
-count-in need the song's beats, which are found while the drums are
+The player asks the browser to keep the screen on while playing; staying
+awake past auto-lock still needs a real-phone check. Lock-screen play and
+pause worked in Antti's Android test. Space plays and pauses, and the arrow
+keys move a bar; a Bluetooth pedal that sends those keys has not yet been
+tried. Bars, loop, click and count-in need the song's beats, found while the drums are
 taken out. Songs added before November 2026 without notation have none;
 there the ruler shows minutes and **−1 bar** moves 5 seconds.
 
@@ -465,8 +466,10 @@ practice settings. These iPhone defects remain unresolved; the earlier
 player descriptions are not confirmation that those behaviors work there.
 
 The practice player uses compatible audio copies on Apple browsers and holds
-the accompaniment while a stalled drum track catches up. This addresses
-known timing and recovery problems; it still needs checking on Antti's iPad.
+the accompaniment while a stalled drum track catches up. On Antti's iPad,
+the mixer and track alignment worked after a reload, but the click remained
+late. Slow initial audio preparation and recurring gaps after seeking remain
+under investigation. Those iPad results do not establish an iPhone fix.
 Detected bar lines can be wrong: reaching 0:00 does not correct the beat grid.
 
 Even the best available models mishear some things: toms are the weakest

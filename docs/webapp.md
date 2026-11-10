@@ -458,9 +458,11 @@ stage; task 27 replaced them with the player, following
   elements, the drumless track (the original until it exists; a new file
   keeps the position and keeps playing) and the drums. Each goes through
   `createMediaElementSource` → a `GainNode` → the destination, because
-  iPhones ignore `HTMLMediaElement.volume`; `navigator.audioSession.type =
-  "playback"` keeps that audible with the iPhone's ring switch off. The
-  cloud's audio comes from the bucket (a redirect), so its CORS rule is
+  iPhones ignore `HTMLMediaElement.volume`. Where available, the player sets
+  `navigator.audioSession.type = "playback"` to request a media playback
+  session. Antti's iPhone 15 test on 2026-11-08 still found silent-switch
+  muting and lock/unlock failure; setting this property is not evidence of
+  either working. The cloud's audio comes from the bucket (a redirect), so its CORS rule is
   what lets Web Audio hear it; without it the player is silent. Speed is
   both elements' `playbackRate` with `preservesPitch`. The beat grid is
   `recording-grid.js`'s `BeatGrid` over `beats.json`.
@@ -484,12 +486,13 @@ stage; task 27 replaced them with the player, following
   element is put back on the drumless element's time if they drift over
   100 ms (not within 1.5 s of a seek; WebKit reports stale times while
   starting).
-- **The rest:** a wake lock while playing (taken again when the page is
-  shown again), Media Session play/pause, and Space/←/→ (captured before
-  the recording panel's own keys, except on the Record tab). A tap on a
+- **The rest:** a screen wake-lock request while playing (requested again
+  when the page is shown again), Media Session play/pause, and Space/←/→
+  (captured before the recording panel's own keys, except on the Record tab). A tap on a
   score bar calls `seekToBar`, which the phone layout replaces with the
-  player's `playBar`. Without a beat grid the loop, click and count-in are
-  off and ±bar means ±5 s.
+  player's `playBar`. Android lock-screen controls passed Antti's 2026-11-06
+  test; staying awake past auto-lock and a physical pedal remain unverified.
+  Without a beat grid the loop, click and count-in are off and ±bar means ±5 s.
 - **The wait:** while `drumless` is missing and there is no error, a card
   over the player shows the step (`progress.tasks.src` or `.drums`: its
   percentage and `eta`) out of Song fetched → Taking out the drums →
