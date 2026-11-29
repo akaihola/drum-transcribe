@@ -7,7 +7,7 @@ It also estimates the time and computing cost for a four-minute recording.
 
 **Status, 2026-11-08:** [the listening page] is live with all 21 files.
 Atom audio checks and public browser checks passed. The work is complete;
-[the experiment task] awaits Antti’s acceptance in [the coordinator thread].
+the experiment task (retired task 35) awaits Antti’s acceptance in [the coordinator thread].
 No sound-quality winner is claimed; automatic onset maps are imperfect.
 
 ## Material and controls
@@ -250,7 +250,6 @@ and audio timestamp there. Acceptance records the experiment's completion;
 it does not select an algorithm for product integration.
 
 [the coordinator thread]: t3-thread://v1/f92bcff5-0a79-4401-80af-ac7a2ad7eada
-[the experiment task]: tasks/35-compare-drum-extraction-and-transient-preserving-slowdown-at-0-4x.md
 [Herbie Hancock, Cantaloupe Island, live in 1991]: https://youtu.be/GZOkyQx3jIw?t=695
 [The renderer]: ../trials/drum-slowdown/run.py
 [The source review]: ../trials/drum-slowdown/research.json
@@ -277,3 +276,5 @@ it does not select an algorithm for product integration.
 
 [The ratings screenshot]: ../trials/drum-slowdown/results/2026-11-08-ratings.png
 [ratings checks]: ../trials/drum-slowdown/results/2026-11-08-ratings-checks.json
+
+Retired task sources (35): `git show 54f03f25ff3df697b0def70385e7a5419a5bfdce:TASKS.md`.

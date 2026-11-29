@@ -307,7 +307,7 @@ covers the basics. New details:
 
 ## Trial: slow-down with the drums mixed back in
 
-Run on 2026-11-04 for task [27], before the player was built, as far as
+Run on 2026-11-04 for task task 27, before the player was built, as far as
 it can go without an iPhone: on tinni, in Playwright's WebKit (the engine
 of Safari, in its Linux build, which plays through GStreamer instead of
 Apple's media stack) and Chromium (the engine of Chrome on Android).
@@ -490,15 +490,15 @@ Sizes are rough estimates of new or changed lines; removals are cheap.
 | Rank | Change | What it buys | Size | Task |
 | --- | --- | --- | --- | --- |
 | 1 | One field and one button at the top of the front page; names from the title or file name; picking a file starts it | 3–4 fewer taps and no typing for every newcomer | 60–100 lines | [26] ("the one-field form waits for task 29") |
-| 2 | Song page opens on the drumless track as a player; hide the pads, arrows, tool names, ⚙ and a single-version picker on phones | The first screen makes sense to a drummer | 40–80 lines, mostly removal in the phone layout | [27] |
-| 3 | Drum slider, big ▶, speed with pitch kept, screen stays on | Moises's core, without a subscription | about 150 lines, after a one-day iPhone trial (Catch 2) | [27] |
+| 2 | Song page opens on the drumless track as a player; hide the pads, arrows, tool names, ⚙ and a single-version picker on phones | The first screen makes sense to a drummer | 40–80 lines, mostly removal in the phone layout | task 27 |
+| 3 | Drum slider, big ▶, speed with pitch kept, screen stays on | Moises's core, without a subscription | about 150 lines, after a one-day iPhone trial (Catch 2) | task 27 |
 | 4 | Remember per song (position, loop, speed, drums) and **Your songs** on this phone | Coming back takes 2 taps | 40–60 lines | new |
-| 5 | Loop that snaps to bars, −1 bar, back to loop start | Easier than Moises's loops on a phone | 60–80 lines | [27] |
-| 6 | Click and count-in from the beat grid, count-in before each loop pass | What drummers ask for; reuses the recording panel's click | 50–80 lines | [27] |
+| 5 | Loop that snaps to bars, −1 bar, back to loop start | Easier than Moises's loops on a phone | 60–80 lines | task 27 |
+| 6 | Click and count-in from the beat grid, count-in before each loop pass | What drummers ask for; reuses the recording panel's click | 50–80 lines | task 27 |
 | 7 | The wait: one bar, three steps, the original playing, chime and "Ready" title | Two minutes feel like practice | 40–60 lines | [25] |
 | 8 | Invite link that unlocks with one tap; "4 of 5 left today" | Invited drummers never type a passphrase | 20–30 lines | [26] |
-| 9 | Home-screen icon and Android link sharing (a manifest, two icons) | Android adds a song in 3 taps | about 30 lines and 2 images | [27] |
-| 10 | Lock-screen title and buttons; Space and arrow keys for pedals | Small comforts with sticks in hand | 15–25 lines | [27] |
+| 9 | Home-screen icon and Android link sharing (a manifest, two icons) | Android adds a song in 3 taps | about 30 lines and 2 images | task 27 |
+| 10 | Lock-screen title and buttons; Space and arrow keys for pedals | Small comforts with sticks in hand | 15–25 lines | task 27 |
 
 **Only if the hallway test or the drummers' answers ask for it:**
 
@@ -513,8 +513,8 @@ Sizes are rough estimates of new or changed lines; removals are cheap.
 - Setlists, a demo song, chords: not now. With no sign-up there is no
   need for a demo.
 
-Items 1–3 and 5–10 fit inside tasks [25], [26] and [27]. Item 4 needs a
-new task or an addition to [27].
+Items 1–3 and 5–10 fit inside tasks [25], [26] and task 27. Item 4 needs a
+new task or an addition to task 27.
 
 ## Hallway test with five drummers
 
@@ -659,7 +659,6 @@ The questions as they were asked:
 [README]: ../README.md
 [25]: tasks/25-make-the-drumless-track-in-about-two-minutes.md
 [26]: tasks/26-remove-newcomers-dead-ends.md
-[27]: tasks/27-phone-practice-player.md
 [moises-ios]: https://apps.apple.com/us/app/id1515796612?l=en-us
 [moises-play]: https://play.google.com/store/apps/details?id=ai.moises&hl=en
 [sd-flow]: https://screensdesign.com/apps/moises-the-musicians-app/?vs=165070
@@ -686,3 +685,5 @@ The questions as they were asked:
 [webdev-tap]: https://web.dev/articles/accessible-tap-targets
 [nielsen5]: https://www.nngroup.com/articles/why-you-only-need-to-test-with-5-users/
 [seq]: https://measuringu.com/seq10/
+
+Retired task sources (27): `git show 54f03f25ff3df697b0def70385e7a5419a5bfdce:TASKS.md`.

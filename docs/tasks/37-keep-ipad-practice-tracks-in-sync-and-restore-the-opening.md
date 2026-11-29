@@ -74,11 +74,10 @@ An isolated public Chromium tab exercised iPad desktop identity and source selec
 
 The raw beat grid starts at `0.36:1, 1.24:2, 2.08:3, 2.94:4`; automatic bar repair changes those positions to `4,1,2,3`. Antti identifies the opening as bar 1 and the music at 1.24 s as its third beat. Raw intervals are roughly 0.82 s in the opening, 0.46 s during 30–90 s, and 0.84 s afterward. Therefore merely shifting the displayed bar number or restoring raw positions would not resolve the beat-count inconsistency. Both raw and effective grids have been preserved; no cloud beat data was overwritten. Codex's next correction must establish the quarter-note pulse through these transitions and retain the original evidence.
 
-This is a focused follow-up to [the phone practice player]; the broader phone checks remain there.
+This is a focused follow-up to the phone practice player (retired task 27); the broader phone checks remain there.
 
 [Wasting Love]: https://plokkaus.vempai.men/p/wasting-love/1
 [The tester's Mac check]: 36-play-processed-tracks-on-older-macos-browsers.md
-[the phone practice player]: 27-phone-practice-player.md
 
 [Public measurement JSON]: ../../.claude/tester-compat/ipad-public-check.json
 [the 0:00 screenshot]: http://tinni/.t3/userdata/browser-artifacts/browser-screenshot-plokkaus-vempai-men-mw847k7h-dff64593.png?f
@@ -95,3 +94,5 @@ This is a focused follow-up to [the phone practice player]; the broader phone ch
 [the timing diagnostic]: https://plokkaus.vempai.men/experiments/audio-timing
 [Public diagnostic data]: ../../.claude/tester-compat/ipad-diagnostic-public-proof.json
 [public diagnostic screenshot]: http://tinni/.t3/userdata/browser-artifacts/browser-screenshot-plokkaus-vempai-men-mw8bjbk2-b11c9c61.png?f
+
+Retired task sources (27): `git show 54f03f25ff3df697b0def70385e7a5419a5bfdce:TASKS.md`.

@@ -1,7 +1,7 @@
 # Playing the drumless track while it is made: trial
 
 Trial made on 2026-11-06 for task 33 in [the task tracker], "Play the
-drumless track while it is still being made" ([task 33]). Antti decided
+drumless track while it is still being made" (task 33 (retired task 33)). Antti decided
 the same day: a one-day trial first (do pieces of a track join without
 gaps on iPhone and Android?), then build it. All measurements ran on
 agent@tinni on 2026-11-06, in the Linux builds of the browser engines,
@@ -360,7 +360,7 @@ uv run --no-project --with numpy --with "$P" python measure.py TONES again webki
 ## Sources
 
 - Our own measurements on agent@tinni, 2026-11-06, with [the trial
-  folder][trial]; Antti's first song on Scaleway from [task 33].
+  folder][trial]; Antti's first song on Scaleway from task 33 (retired task 33).
 - [The slow-down trial][slow-down trial] (2026-11-04), the
   [drumless-first study] (CPU speeds), [gpu-workers.md] §6 and
   [operations.md] (the separation service).
@@ -370,7 +370,6 @@ uv run --no-project --with numpy --with "$P" python measure.py TONES again webki
   (2023-08 to 2024).
 
 [the task tracker]: ../TASKS.md?f
-[task 33]: tasks/33-play-the-drumless-track-while-it-is-made.md?f
 [slow-down trial]: phone-ease-of-use-study.md?f#trial-slow-down-with-the-drums-mixed-back-in
 [drumless-first study]: drumless-first-study.md?f#finding-3-the-split-doesnt-need-a-graphics-card
 [gpu-workers.md]: gpu-workers.md?f#6-separation-services-separator
@@ -381,3 +380,5 @@ uv run --no-project --with numpy --with "$P" python measure.py TONES again webki
 [service.py]: ../trials/progressive-playback/service.py?f
 [WebKit bug 261813]: https://bugs.webkit.org/show_bug.cgi?id=261813
 [caniuse issue 6805]: https://github.com/fyrd/caniuse/issues/6805
+
+Retired task sources (33): `git show 54f03f25ff3df697b0def70385e7a5419a5bfdce:TASKS.md`.
