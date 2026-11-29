@@ -35,6 +35,9 @@ provide background; their historical plans do not set task status.
 
 ## In Progress
 
+- [~] [*] Apply vault 475 completion rules and retire finished records
+      <!-- hai:{"id":"simple-0e990b29-4e50-401a-b2e0-c6c906604602","createdAt":"2026-11-29T19:07:00.166Z","updatedAt":"2026-11-29T19:07:00.166Z"} -->
+
 - [~] [37] Keep iPad practice tracks in sync and restore the opening
       <!-- hai:{"id":"simple-e879ec27-30d0-43f4-afb6-62b716c2104a","createdAt":"2026-11-08T17:16:07.330Z","updatedAt":"2026-11-08T21:03:15.831Z"} -->
 
