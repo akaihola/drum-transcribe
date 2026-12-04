@@ -1,7 +1,5 @@
 # drum-transcribe — agent guide
 
-Repository class: users
-
 Forensic drum transcription: recording in → drum sheet music + review web app.
 Working, deployed on this laptop (`atom`), all results committed to `output/`
 conventions described below. The project rules below are binding.
