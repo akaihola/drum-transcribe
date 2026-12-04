@@ -28,6 +28,9 @@ provide background; their historical plans do not set task status.
 - [22] Stop the deletion guard deleting rentals an hour early
   <!-- hai:{"id":"simple-fc10f727-9e53-42af-af3b-e84d77d2ef85","createdAt":"2026-10-15T20:35:43.177Z","updatedAt":"2026-10-15T20:35:43.177Z"} -->
 
+- [40] Delete the merged local branches Antti approved
+  <!-- hai:{"id":"simple-ed07405c-c850-48e2-9728-6e5689ad3e32","createdAt":"2026-12-04T05:33:31.800Z","updatedAt":"2026-12-04T05:33:31.800Z"} -->
+
 ## Scheduled
 
 ## In Progress
@@ -52,7 +55,7 @@ provide background; their historical plans do not set task status.
 
 [1]: docs/tasks/1-decide-scope-of-feedback-driven-correction.md
 
-<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39 -->
+<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40 -->
 
 [2]: docs/tasks/2-pdf-export.md
 
@@ -71,6 +74,8 @@ provide background; their historical plans do not set task status.
 [36]: docs/tasks/36-play-processed-tracks-on-older-macos-browsers.md
 
 [37]: docs/tasks/37-keep-ipad-practice-tracks-in-sync-and-restore-the-opening.md
+
+[40]: docs/tasks/40-delete-the-merged-local-branches-antti-approved.md
 
 ## Rules
 
