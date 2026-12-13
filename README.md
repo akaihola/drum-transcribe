@@ -496,6 +496,16 @@ to send your listening judgments back in the research conversation.
 Developer/agent documentation starts at [`AGENTS.md`][agents]; deeper topics
 live under [`docs/`][docs].
 
+## Recommended agent skills
+
+Working on this repository with a coding agent goes better with these skill
+collections. They are not part of the repository; clone them into
+`.agents/vendor/`, link the skills from `.agents/skills/` and `.claude/skills/`,
+and keep them out of Git:
+
+- [mattpocock/skills][mattpocock-skills]: the skills in its
+  `.claude-plugin/plugin.json`.
+
 [adtof]: https://github.com/xavriley/ADTOF-pytorch
 [adt-landscape]: docs/adt-landscape.md
 [agents]: AGENTS.md
@@ -504,6 +514,7 @@ live under [`docs/`][docs].
 [demucs]: https://github.com/adefossez/demucs
 [docs]: docs/
 [gpu-workers]: docs/gpu-workers.md
+[mattpocock-skills]: https://github.com/mattpocock/skills
 [musescore]: https://musescore.org/
 [pipeline-variants]: #pipeline-variants
 [slowdown-experiment]: docs/drum-slowdown-experiment.md
