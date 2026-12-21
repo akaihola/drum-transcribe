@@ -7,9 +7,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
 <style>
+/* both languages are in the page; the one that is not <html lang> is hidden */
+html[lang=en] [lang=fi], html[lang=fi] [lang=en] { display: none; }
 body { font: 17px/1.5 "Alegreya Sans", system-ui, sans-serif; background: #FAF9F6;
        color: #232019; margin: 0; }
 main { width: min(36rem, calc(100% - 2rem)); margin: 1.5rem auto 4rem; }
+nav { display: flex; justify-content: space-between; align-items: center; }
+nav button { font: inherit; padding: .4rem 1rem; border-radius: 999px; cursor: pointer;
+             border: 1px solid #E2DDD2; background: #fff; color: #0A5766; }
 h1, h2 { font-family: "Alegreya", Georgia, serif; font-weight: 500; line-height: 1.15; }
 h2 { border-top: 1px solid #E2DDD2; padding-top: 1.2rem; margin-top: 1.8rem; }
 a { color: #0A5766; }
@@ -21,117 +26,145 @@ img { display: block; width: 270px; max-width: 100%; height: auto; margin: .8rem
 .big { display: inline-block; padding: .7rem 1.2rem; border-radius: 999px;
        background: #0E7386; color: #fff; font-weight: 700; text-decoration: none; }
 </style>
+<script>
+const TITLES = {en: "A YouTube song into Drumless on an Android phone", fi: "YouTube-kappale Drumlessiin Android-puhelimella"};
+function setLang(lang, remember = true) {
+  document.documentElement.lang = lang;
+  document.title = TITLES[lang];
+  if (remember) try { localStorage.guideLang = lang; } catch (e) {}
+}
+let saved; try { saved = localStorage.guideLang; } catch (e) {}
+setLang(saved in TITLES ? saved : navigator.language.startsWith("fi") ? "fi" : "en", false);
+</script>
 <main>
-<a href="/">← Drumless</a>
-<h1>Getting a YouTube song into Drumless on an Android phone</h1>
+<nav><a href="/">← Drumless</a><button lang="en" onclick="setLang('fi')">Suomeksi</button><button lang="fi" onclick="setLang('en')">In English</button></nav>
 
-<p class="note"><b>Draft, 21 December 2026.</b> Steps 1 to 3 and 6 were walked
-through on an Android 15 phone simulator in English. Steps 4 and 5 are not yet
-tested by the writer. The Finnish names of the phone's own buttons still need
-checking on a Finnish phone.</p>
+<h1><span lang="en">Getting a YouTube song into Drumless on an Android phone</span><span lang="fi">YouTube-kappale Drumlessiin Android-puhelimella</span></h1>
 
-<p>Drumless cannot always fetch a song from YouTube itself. This guide shows
-another way. A free app called YTDLnis saves the song's sound on your phone.
-You then give that sound file to Drumless.</p>
+<p lang="en" class="note"><b>Draft, 21 December 2026.</b> Steps 1 to 3 and 6 were walked through on an Android 15 phone simulator, in English and in Finnish. Steps 4 and 5 are not yet tested by the writer.</p>
+<p lang="fi" class="note"><b>Luonnos, 21.12.2026.</b> Vaiheet 1–3 ja 6 on käyty läpi Android 15 -puhelinsimulaattorilla suomeksi ja englanniksi. Vaiheita 4 ja 5 kirjoittaja ei ole vielä testannut.</p>
 
-<p>You do this setup once. After that, each song takes about a minute.</p>
+<p lang="en">Drumless cannot always fetch a song from YouTube itself. This guide shows another way. A free app called YTDLnis saves the song's sound on your phone. You then give that sound file to Drumless.</p>
+<p lang="fi">Drumless ei aina saa haettua kappaletta YouTubesta itse. Tämä ohje näyttää toisen tavan. Ilmainen YTDLnis-sovellus tallentaa kappaleen äänen puhelimeesi. Sen jälkeen annat äänitiedoston Drumlessille.</p>
 
-<p>Finnish button names are in brackets, like this: <b>Install</b> [Asenna].</p>
+<p lang="en">You do this setup once. After that, each song takes about a minute.</p>
+<p lang="fi">Asennus tehdään vain kerran. Sen jälkeen yksi kappale vie noin minuutin.</p>
 
-<h2>What you need</h2>
+<h2><span lang="en">What you need</span><span lang="fi">Mitä tarvitset</span></h2>
+
 <ul>
-<li>An Android phone with the Chrome browser.</li>
-<li>About 300 MB of free space.</li>
-<li>Wi-Fi is best. The app is a 70 MB download.</li>
+<li><span lang="en">An Android phone with the Chrome browser.</span><span lang="fi">Android-puhelin, jossa on Chrome-selain.</span></li>
+<li><span lang="en">About 300 MB of free space.</span><span lang="fi">Noin 300 Mt vapaata tilaa.</span></li>
+<li><span lang="en">Wi-Fi is best. The app is a 70 MB download.</span><span lang="fi">Wi-Fi on paras. Sovelluksen lataus on 70 Mt.</span></li>
 </ul>
 
-<h2>1. Download the app</h2>
-<p>YTDLnis is not in the Play Store. You download it from its makers' page.</p>
-<ol>
-<li>On your phone, tap this button:<br><br>
-  <a class="big" href="https://github.com/deniscerri/ytdlnis/releases/download/v1.9.1.1/YTDLnis-1.9.1.1-arm64-v8a-release-github.apk">Download YTDLnis 1.9.1.1</a></li>
-<li>Chrome warns that the file might be harmful. Chrome says this about every
-  app from outside the Play Store. Tap <b>Download anyway</b> [Lataa silti].
-  <img src="/static/ytdlnis-guide/01-download-anyway.png" loading="lazy" alt="Chrome asks whether to download the file anyway"></li>
-<li>Wait until the download is finished. It can take a minute.</li>
-</ol>
-<p>If the phone says the file does not fit it, your phone is unusually old.
-Ask the person who gave you this guide for help.</p>
+<h2><span lang="en">1. Download the app</span><span lang="fi">1. Lataa sovellus</span></h2>
 
-<h2>2. Install the app</h2>
+<p lang="en">YTDLnis is not in the Play Store. You download it from its makers' page.</p>
+<p lang="fi">YTDLnis ei ole Play Kaupassa. Se ladataan tekijöidensä sivulta.</p>
+
 <ol>
-<li>In Chrome, tap the three dots in the top right corner. Tap
-  <b>Downloads</b> [Lataukset].
-  <img src="/static/ytdlnis-guide/02-chrome-menu.png" loading="lazy" alt="Chrome's menu with Downloads"></li>
-<li>Tap the file whose name starts with <b>YTDLnis</b>.
-  <img src="/static/ytdlnis-guide/03-downloads-list.png" loading="lazy" alt="The downloaded YTDLnis file in Chrome's list"></li>
-<li>The phone says it is not allowed to install unknown apps from Chrome.
-  Tap <b>Settings</b> [Asetukset].
-  <img src="/static/ytdlnis-guide/04-not-allowed.png" loading="lazy" alt="Notice that Chrome may not install apps yet"></li>
-<li>Turn on <b>Allow from this source</b> [Salli tästä lähteestä].
-  <img src="/static/ytdlnis-guide/05-allow-source.png" loading="lazy" alt="The switch Allow from this source"></li>
-<li>The phone asks whether you want to install the app. Tap <b>Install</b>
-  [Asenna].
-  <img src="/static/ytdlnis-guide/06-install-question.png" loading="lazy" alt="The question Do you want to install this app">
-  If the question does not appear, go back and tap the file again.</li>
-<li>Your phone may offer to scan the app first. That is fine: let it scan,
-  then continue.</li>
-<li>When the phone says <b>App installed</b>, tap <b>Open</b> [Avaa].
-  <img src="/static/ytdlnis-guide/07-installed.png" loading="lazy" alt="App installed, with the Open button"></li>
+<li><span lang="en">On your phone, tap this button:</span><span lang="fi">Napauta puhelimellasi tätä painiketta:</span><br><br>
+  <a class="big" href="https://github.com/deniscerri/ytdlnis/releases/download/v1.9.1.1/YTDLnis-1.9.1.1-arm64-v8a-release-github.apk"><span lang="en">Download YTDLnis 1.9.1.1</span><span lang="fi">Lataa YTDLnis 1.9.1.1</span></a></li>
+<li><span lang="en">Chrome warns that the file might be harmful. Chrome says this about every app from outside the Play Store. Tap <b>Download anyway</b>.</span><span lang="fi">Chrome varoittaa, että tiedosto saattaa olla haitallinen. Chrome sanoo näin jokaisesta sovelluksesta, joka tulee Play Kaupan ulkopuolelta. Napauta <b>Lataa silti</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/01-download-anyway.png" loading="lazy" alt="Chrome asks whether to download the file anyway">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/01-download-anyway.png" loading="lazy" alt="Chrome kysyy, ladataanko tiedosto silti"></li>
+<li><span lang="en">Wait until the download is finished. It can take a minute.</span><span lang="fi">Odota, että lataus valmistuu. Se voi kestää minuutin.</span></li>
 </ol>
 
-<h2>3. Set up the app</h2>
-<p>The app's welcome screens are in English on every phone.</p>
+<p lang="en">If the phone says the file does not fit it, your phone is unusually old. Ask the person who gave you this guide for help.</p>
+<p lang="fi">Jos puhelin sanoo, ettei tiedosto sovi siihen, puhelimesi on poikkeuksellisen vanha. Pyydä apua siltä, jolta sait tämän ohjeen.</p>
+
+<h2><span lang="en">2. Install the app</span><span lang="fi">2. Asenna sovellus</span></h2>
+
 <ol>
-<li>Tap <b>Get started</b>.
-  <img src="/static/ytdlnis-guide/08-welcome.png" loading="lazy" alt="The app's welcome screen"></li>
-<li>On the <b>Read the guide</b> screen, tap <b>Next</b>.</li>
-<li>On the <b>Permissions</b> screen, tap <b>Allow</b> next to
-  <b>Notifications</b>. Then tap <b>Allow</b> [Salli] in the question the
-  phone shows. Leave the other two as they are. Tap <b>Next</b>.
-  <img src="/static/ytdlnis-guide/09-permissions.png" loading="lazy" alt="Permissions screen with notifications allowed"></li>
-<li>On the <b>Updates</b> screen, change nothing. Both switches should be on.
-  Tap <b>Finish</b>.
-  <img src="/static/ytdlnis-guide/10-updates.png" loading="lazy" alt="Updates screen with both switches on"></li>
-<li>You now see the app's main screen. You can close the app.
-  <img src="/static/ytdlnis-guide/11-app-home.png" loading="lazy" alt="The app's main screen"></li>
+<li><span lang="en">In Chrome, tap the three dots in the top right corner. Tap <b>Downloads</b>.</span><span lang="fi">Napauta Chromessa kolmea pistettä oikeassa yläkulmassa. Napauta <b>Lataukset</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/02-chrome-menu.png" loading="lazy" alt="Chrome's menu with Downloads">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/02-chrome-menu.png" loading="lazy" alt="Chromen valikko, jossa on Lataukset"></li>
+<li><span lang="en">Tap the file whose name starts with <b>YTDLnis</b>.</span><span lang="fi">Napauta tiedostoa, jonka nimi alkaa <b>YTDLnis</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/03-downloads-list.png" loading="lazy" alt="The downloaded YTDLnis file in Chrome's list">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/03-downloads-list.png" loading="lazy" alt="Ladattu YTDLnis-tiedosto Chromen luettelossa"></li>
+<li><span lang="en">The phone says it is not allowed to install unknown apps from Chrome. Tap <b>Settings</b>.</span><span lang="fi">Puhelin sanoo, ettei se saa asentaa tuntemattomia sovelluksia Chromesta. Napauta <b>Asetukset</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/04-not-allowed.png" loading="lazy" alt="Notice that Chrome may not install apps yet">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/04-not-allowed.png" loading="lazy" alt="Ilmoitus, ettei Chrome saa vielä asentaa sovelluksia"></li>
+<li><span lang="en">Turn on <b>Allow from this source</b>.</span><span lang="fi">Laita päälle <b>Salli tästä lähteestä</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/05-allow-source.png" loading="lazy" alt="The switch Allow from this source">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/05-allow-source.png" loading="lazy" alt="Kytkin Salli tästä lähteestä"></li>
+<li><span lang="en">The phone asks whether you want to install the app. Tap <b>Install</b>.</span><span lang="fi">Puhelin kysyy, haluatko asentaa sovelluksen. Napauta <b>Asenna</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/06-install-question.png" loading="lazy" alt="The question Do you want to install this app">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/06-install-question.png" loading="lazy" alt="Kysymys Haluatko asentaa tämän sovelluksen">
+  <span lang="en">If the question does not appear, go back and tap the file again.</span><span lang="fi">Jos kysymystä ei tule, palaa takaisin ja napauta tiedostoa uudelleen.</span></li>
+<li><span lang="en">Your phone may offer to scan the app first. That is fine: let it scan, then continue.</span><span lang="fi">Puhelin voi ehdottaa sovelluksen tarkistamista ensin. Se sopii: anna sen tarkistaa ja jatka sitten.</span></li>
+<li><span lang="en">When the phone says <b>App installed</b>, tap <b>Open</b>.</span><span lang="fi">Kun puhelin sanoo <b>Sovellus on asennettu</b>, napauta <b>Avaa</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/07-installed.png" loading="lazy" alt="App installed, with the Open button">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/07-installed.png" loading="lazy" alt="Sovellus on asennettu, ja Avaa-painike"></li>
 </ol>
 
-<h2>4. Save a song's sound from YouTube</h2>
-<p class="note">Not yet illustrated. The picture below was taken in Chrome,
-not in the YouTube app.</p>
-<ol>
-<li>Open the song in the YouTube app.</li>
-<li>Tap <b>Share</b> [Jaa] below the video.</li>
-<li>Find <b>YTDLnis</b> in the list of apps and tap it. You may need to
-  scroll, or tap <b>More</b> [Lisää] first.
-  <img src="/static/ytdlnis-guide/12-share-sheet.png" loading="lazy" alt="The phone's share list with YTDLnis in it"></li>
-<li>YTDLnis opens a card for the song. Tap <b>Audio</b> [Ääni] at the top of
-  the card.</li>
-<li>Tap <b>Download</b> [Lataus] at the bottom of the card.</li>
-<li>Wait for the notification that the download is finished.</li>
-</ol>
-<p>The sound file is now on your phone. It is in the folder
-<b>Download / YTDLnis / Audio</b>.</p>
+<h2><span lang="en">3. Set up the app</span><span lang="fi">3. Tee alkuasetukset</span></h2>
 
-<h2>5. If the download fails</h2>
-<p class="note">Not yet tested.</p>
+<p lang="en">The app's welcome screens are in English on every phone.</p>
+<p lang="fi">Sovelluksen aloitusnäytöt ovat englanniksi kaikissa puhelimissa.</p>
+
+<ol>
+<li><span lang="en">Tap <b>Get started</b>.</span><span lang="fi">Napauta <b>Get started</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/08-welcome.png" loading="lazy" alt="The app's welcome screen">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/08-welcome.png" loading="lazy" alt="Sovelluksen aloitusnäyttö"></li>
+<li><span lang="en">On the <b>Read the guide</b> screen, tap <b>Next</b>.</span><span lang="fi">Napauta <b>Read the guide</b> -näytöllä <b>Next</b>.</span></li>
+<li><span lang="en">On the <b>Permissions</b> screen, tap <b>Allow</b> next to <b>Notifications</b>. Then tap <b>Allow</b> in the question the phone shows. Leave the other two as they are. Tap <b>Next</b>.</span><span lang="fi">Napauta <b>Permissions</b>-näytöllä <b>Allow</b> kohdan <b>Notifications</b> vieressä. Napauta sitten <b>Salli</b> puhelimen kysymyksessä. Jätä kaksi muuta kohtaa ennalleen. Napauta <b>Next</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/09-permissions.png" loading="lazy" alt="Permissions screen with notifications allowed">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/09-permissions.png" loading="lazy" alt="Permissions-näyttö, jossa ilmoitukset on sallittu"></li>
+<li><span lang="en">On the <b>Updates</b> screen, change nothing. Both switches should be on. Tap <b>Finish</b>.</span><span lang="fi">Älä muuta mitään <b>Updates</b>-näytöllä. Molempien kytkimien pitää olla päällä. Napauta <b>Finish</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/10-updates.png" loading="lazy" alt="Updates screen with both switches on">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/10-updates.png" loading="lazy" alt="Updates-näyttö, jossa molemmat kytkimet ovat päällä"></li>
+<li><span lang="en">You now see the app's main screen. You can close the app.</span><span lang="fi">Näet nyt sovelluksen päänäytön. Voit sulkea sovelluksen.</span>
+  <img lang="en" src="/static/ytdlnis-guide/11-app-home.png" loading="lazy" alt="The app's main screen">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/11-app-home.png" loading="lazy" alt="Sovelluksen päänäyttö"></li>
+</ol>
+
+<h2><span lang="en">4. Save a song's sound from YouTube</span><span lang="fi">4. Tallenna kappaleen ääni YouTubesta</span></h2>
+
+<p lang="en" class="note">Not yet illustrated. The picture below was taken in Chrome, not in the YouTube app.</p>
+<p lang="fi" class="note">Tätä vaihetta ei ole vielä kuvitettu. Alla oleva kuva on otettu Chromessa, ei YouTube-sovelluksessa.</p>
+
+<ol>
+<li><span lang="en">Open the song in the YouTube app.</span><span lang="fi">Avaa kappale YouTube-sovelluksessa.</span></li>
+<li><span lang="en">Tap <b>Share</b> below the video.</span><span lang="fi">Napauta videon alla <b>Jaa</b>.</span></li>
+<li><span lang="en">Find <b>YTDLnis</b> in the list of apps and tap it. You may need to scroll, or tap <b>More</b> first.</span><span lang="fi">Etsi sovellusten luettelosta <b>YTDLnis</b> ja napauta sitä. Voit joutua vierittämään tai napauttamaan ensin <b>Lisää</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/12-share-sheet.png" loading="lazy" alt="The phone's share list with YTDLnis in it">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/12-share-sheet.png" loading="lazy" alt="Puhelimen jakoluettelo, jossa on YTDLnis"></li>
+<li><span lang="en">YTDLnis opens a card for the song. Tap <b>Audio</b> at the top of the card.</span><span lang="fi">YTDLnis avaa kappaleelle kortin. Napauta kortin yläreunassa <b>Ääni</b>.</span></li>
+<li><span lang="en">Tap <b>Download</b> at the bottom of the card.</span><span lang="fi">Napauta kortin alareunassa <b>Lataus</b>.</span></li>
+<li><span lang="en">Wait for the notification that the download is finished.</span><span lang="fi">Odota ilmoitusta, että lataus on valmis.</span></li>
+</ol>
+
+<p lang="en">The sound file is now on your phone. It is in the folder <b>Download / YTDLnis / Audio</b>.</p>
+<p lang="fi">Äänitiedosto on nyt puhelimessasi. Se on kansiossa <b>Download / YTDLnis / Audio</b>.</p>
+
+<h2><span lang="en">5. If the download fails</span><span lang="fi">5. Jos lataus epäonnistuu</span></h2>
+
+<p lang="en" class="note">Not yet tested.</p>
+<p lang="fi" class="note">Tätä ei ole vielä testattu.</p>
+
 <ul>
-<li>Try once more. YouTube sometimes refuses the first try.</li>
-<li>Open YTDLnis. If it offers an update, accept it and try again.</li>
+<li><span lang="en">Try once more. YouTube sometimes refuses the first try.</span><span lang="fi">Yritä kerran uudelleen. YouTube torjuu joskus ensimmäisen yrityksen.</span></li>
+<li><span lang="en">Open YTDLnis. If it offers an update, accept it and try again.</span><span lang="fi">Avaa YTDLnis. Jos se tarjoaa päivitystä, hyväksy se ja yritä uudelleen.</span></li>
 </ul>
 
-<h2>6. Give the song to Drumless</h2>
+<h2><span lang="en">6. Give the song to Drumless</span><span lang="fi">6. Anna kappale Drumlessille</span></h2>
+
+<p lang="en">Drumless itself is in English.</p>
+<p lang="fi">Drumless itse on englanninkielinen.</p>
+
 <ol>
-<li>Open <a href="/">Drumless</a> in Chrome.</li>
-<li>Tap <b>Pick a song file</b>.
-  <img src="/static/ytdlnis-guide/13-drumless-home.png" loading="lazy" alt="Drumless front page with Pick a song file"></li>
-<li>Chrome may ask to take pictures and record video. Tap <b>Don't allow</b>
-  [Älä salli]. Drumless does not need the camera.</li>
-<li>A list of files opens. Tap <b>Audio</b> [Ääni] at the top to see only
-  sound files.</li>
-<li>Tap the song you just saved. Drumless starts working at once.
-  <img src="/static/ytdlnis-guide/14-pick-file.png" loading="lazy" alt="The phone's file list showing the saved song"></li>
-<li>Keep the page open. The drumless track is ready in a few minutes.</li>
+<li><span lang="en">Open <a href="/">Drumless</a> in Chrome.</span><span lang="fi">Avaa <a href="/">Drumless</a> Chromessa.</span></li>
+<li><span lang="en">Tap <b>Pick a song file</b>.</span><span lang="fi">Napauta <b>Pick a song file</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/13-drumless-home.png" loading="lazy" alt="Drumless front page with Pick a song file">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/13-drumless-home.png" loading="lazy" alt="Drumlessin etusivu, jossa on Pick a song file"></li>
+<li><span lang="en">Chrome may ask to take pictures and record video. Tap <b>Don't allow</b>. Drumless does not need the camera.</span><span lang="fi">Chrome voi kysyä lupaa ottaa kuvia ja nauhoittaa videoita. Napauta <b>Älä salli</b>. Drumless ei tarvitse kameraa.</span></li>
+<li><span lang="en">A list of files opens. Tap <b>Audio</b> at the top to see only sound files.</span><span lang="fi">Tiedostoluettelo avautuu. Napauta yläreunasta <b>Ääni</b>, niin näet vain äänitiedostot.</span></li>
+<li><span lang="en">Tap the song you just saved. Drumless starts working at once.</span><span lang="fi">Napauta juuri tallentamaasi kappaletta. Drumless aloittaa työn heti.</span>
+  <img lang="en" src="/static/ytdlnis-guide/14-pick-file.png" loading="lazy" alt="The phone's file list showing the saved song">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/14-pick-file.png" loading="lazy" alt="Puhelimen tiedostoluettelo, jossa tallennettu kappale näkyy"></li>
+<li><span lang="en">Keep the page open. The drumless track is ready in a few minutes.</span><span lang="fi">Pidä sivu auki. Rummuton raita on valmis muutamassa minuutissa.</span></li>
 </ol>
 </main>

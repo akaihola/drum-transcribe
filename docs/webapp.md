@@ -29,7 +29,7 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 |---|---|
 | `GET /` | main page: Your songs (this browser's), the create form, everyone's songs |
 | `GET /player-layouts` | three interactive compact-node proposals, with existing recordings and a portrait preview |
-| `GET /guide/youtube-android` | draft phone guide: saving a YouTube song's sound with the YTDLnis app, then giving the file to Drumless (`static/ytdlnis-guide.html`, screenshots in `static/ytdlnis-guide/`) |
+| `GET /guide/youtube-android` | draft phone guide in English and Finnish (a button switches the text and the screenshots; Finnish ones in `static/ytdlnis-guide/fi/`): saving a YouTube song's sound with the YTDLnis app, then giving the file to Drumless (`static/ytdlnis-guide.html`, screenshots in `static/ytdlnis-guide/`) |
 | `GET /p/<project>[/<version>]` | project page: version tabs, players, scores, feedback; opens `<version>`'s tab (else the first), and switching tabs rewrites the address (`history.replaceState`) |
 | `GET /manifest.webmanifest` | the home-screen manifest (`MANIFEST`): name, the two icons, and a GET `share_target` to `/` with `title`, `text`, `url`; the front page puts the shared link (often inside `text`) in the field and waits for one tap, so a link from another site can't start a song |
 | `GET /api/index` | JSON of projects → versions → variants (from `scan_output`) |
