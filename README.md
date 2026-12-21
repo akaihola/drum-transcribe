@@ -299,9 +299,9 @@ separately, with its sounds and ratings unchanged.
 screen** (on an iPhone: Share → **Add to Home Screen**) puts a teal drum
 icon named **Drumless** there, which opens the front page like an app. On
 Android, added with Chrome (not Firefox), the site then also appears in
-other apps' **Share** menus under that name: share a YouTube video to
-**Drumless**, and its link waits in the field for one tap on **Make
-drumless track**.
+other apps' **Share** menus under that name: a shared link waits in the
+field for one tap on **Make drumless track**. A YouTube video's link is
+refused on the cloud site; use the YouTube guide's way instead.
 
 **⋯** at the top right holds everything else: **Download drumless track**
 and **Download drums only** (they save on the phone instead of playing),
