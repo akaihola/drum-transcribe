@@ -57,7 +57,8 @@ STATIC_ASSETS = {f"/static/{name}" for name in (
     "mobile.css", "mobile.js", "practice.js", "track-layout.css", "track-layout.js",
     "icon-192.png", "icon-512.png", "progressive.js", "progressive-desktop.js",
     "audio-timing.js", "timing-pulses.m4a",
-)}
+)} | {f"/static/ytdlnis-guide/{f.name}"  # the phone guide's screenshots
+      for f in (Path(__file__).parent / "static" / "ytdlnis-guide").glob("*.png")}
 # "Add to Home screen": the icon's name and picture, opening on the front
 # page; once added on Android, the site is in other apps' Share menus, and a
 # shared link arrives as /?url=…&text=…&title=… (the link is often in text).
@@ -1929,6 +1930,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send(page.read_bytes(), "text/html; charset=utf-8")
         elif path == "/experiments/drum-slowdown":
             page = Path(__file__).parent / "static" / "drum-slowdown.html"
+            self._send(page.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/guide/youtube-android":
+            page = Path(__file__).parent / "static" / "ytdlnis-guide.html"
             self._send(page.read_bytes(), "text/html; charset=utf-8")
         elif path == "/style":
             guide = Path(__file__).parents[2] / "docs" / "style-guide.html"

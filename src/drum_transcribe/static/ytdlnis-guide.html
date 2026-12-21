@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>A YouTube song into Drumless on an Android phone</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+body { font: 17px/1.5 "Alegreya Sans", system-ui, sans-serif; background: #FAF9F6;
+       color: #232019; margin: 0; }
+main { width: min(36rem, calc(100% - 2rem)); margin: 1.5rem auto 4rem; }
+h1, h2 { font-family: "Alegreya", Georgia, serif; font-weight: 500; line-height: 1.15; }
+h2 { border-top: 1px solid #E2DDD2; padding-top: 1.2rem; margin-top: 1.8rem; }
+a { color: #0A5766; }
+li { margin: .5rem 0; }
+img { display: block; width: 270px; max-width: 100%; height: auto; margin: .8rem 0;
+      border: 1px solid #E2DDD2; border-radius: 8px; }
+.note { border-left: 4px solid #A66300; background: #fff; padding: .6rem .9rem;
+        color: #6E675C; }
+.big { display: inline-block; padding: .7rem 1.2rem; border-radius: 999px;
+       background: #0E7386; color: #fff; font-weight: 700; text-decoration: none; }
+</style>
+<main>
+<a href="/">← Drumless</a>
+<h1>Getting a YouTube song into Drumless on an Android phone</h1>
+
+<p class="note"><b>Draft, 21 December 2026.</b> Steps 1 to 3 and 6 were walked
+through on an Android 15 phone simulator in English. Steps 4 and 5 are not yet
+tested by the writer. The Finnish names of the phone's own buttons still need
+checking on a Finnish phone.</p>
+
+<p>Drumless cannot always fetch a song from YouTube itself. This guide shows
+another way. A free app called YTDLnis saves the song's sound on your phone.
+You then give that sound file to Drumless.</p>
+
+<p>You do this setup once. After that, each song takes about a minute.</p>
+
+<p>Finnish button names are in brackets, like this: <b>Install</b> [Asenna].</p>
+
+<h2>What you need</h2>
+<ul>
+<li>An Android phone with the Chrome browser.</li>
+<li>About 300 MB of free space.</li>
+<li>Wi-Fi is best. The app is a 70 MB download.</li>
+</ul>
+
+<h2>1. Download the app</h2>
+<p>YTDLnis is not in the Play Store. You download it from its makers' page.</p>
+<ol>
+<li>On your phone, tap this button:<br><br>
+  <a class="big" href="https://github.com/deniscerri/ytdlnis/releases/download/v1.9.1.1/YTDLnis-1.9.1.1-arm64-v8a-release-github.apk">Download YTDLnis 1.9.1.1</a></li>
+<li>Chrome warns that the file might be harmful. Chrome says this about every
+  app from outside the Play Store. Tap <b>Download anyway</b> [Lataa silti].
+  <img src="/static/ytdlnis-guide/01-download-anyway.png" loading="lazy" alt="Chrome asks whether to download the file anyway"></li>
+<li>Wait until the download is finished. It can take a minute.</li>
+</ol>
+<p>If the phone says the file does not fit it, your phone is unusually old.
+Ask the person who gave you this guide for help.</p>
+
+<h2>2. Install the app</h2>
+<ol>
+<li>In Chrome, tap the three dots in the top right corner. Tap
+  <b>Downloads</b> [Lataukset].
+  <img src="/static/ytdlnis-guide/02-chrome-menu.png" loading="lazy" alt="Chrome's menu with Downloads"></li>
+<li>Tap the file whose name starts with <b>YTDLnis</b>.
+  <img src="/static/ytdlnis-guide/03-downloads-list.png" loading="lazy" alt="The downloaded YTDLnis file in Chrome's list"></li>
+<li>The phone says it is not allowed to install unknown apps from Chrome.
+  Tap <b>Settings</b> [Asetukset].
+  <img src="/static/ytdlnis-guide/04-not-allowed.png" loading="lazy" alt="Notice that Chrome may not install apps yet"></li>
+<li>Turn on <b>Allow from this source</b> [Salli tästä lähteestä].
+  <img src="/static/ytdlnis-guide/05-allow-source.png" loading="lazy" alt="The switch Allow from this source"></li>
+<li>The phone asks whether you want to install the app. Tap <b>Install</b>
+  [Asenna].
+  <img src="/static/ytdlnis-guide/06-install-question.png" loading="lazy" alt="The question Do you want to install this app">
+  If the question does not appear, go back and tap the file again.</li>
+<li>Your phone may offer to scan the app first. That is fine: let it scan,
+  then continue.</li>
+<li>When the phone says <b>App installed</b>, tap <b>Open</b> [Avaa].
+  <img src="/static/ytdlnis-guide/07-installed.png" loading="lazy" alt="App installed, with the Open button"></li>
+</ol>
+
+<h2>3. Set up the app</h2>
+<p>The app's welcome screens are in English on every phone.</p>
+<ol>
+<li>Tap <b>Get started</b>.
+  <img src="/static/ytdlnis-guide/08-welcome.png" loading="lazy" alt="The app's welcome screen"></li>
+<li>On the <b>Read the guide</b> screen, tap <b>Next</b>.</li>
+<li>On the <b>Permissions</b> screen, tap <b>Allow</b> next to
+  <b>Notifications</b>. Then tap <b>Allow</b> [Salli] in the question the
+  phone shows. Leave the other two as they are. Tap <b>Next</b>.
+  <img src="/static/ytdlnis-guide/09-permissions.png" loading="lazy" alt="Permissions screen with notifications allowed"></li>
+<li>On the <b>Updates</b> screen, change nothing. Both switches should be on.
+  Tap <b>Finish</b>.
+  <img src="/static/ytdlnis-guide/10-updates.png" loading="lazy" alt="Updates screen with both switches on"></li>
+<li>You now see the app's main screen. You can close the app.
+  <img src="/static/ytdlnis-guide/11-app-home.png" loading="lazy" alt="The app's main screen"></li>
+</ol>
+
+<h2>4. Save a song's sound from YouTube</h2>
+<p class="note">Not yet illustrated. The picture below was taken in Chrome,
+not in the YouTube app.</p>
+<ol>
+<li>Open the song in the YouTube app.</li>
+<li>Tap <b>Share</b> [Jaa] below the video.</li>
+<li>Find <b>YTDLnis</b> in the list of apps and tap it. You may need to
+  scroll, or tap <b>More</b> [Lisää] first.
+  <img src="/static/ytdlnis-guide/12-share-sheet.png" loading="lazy" alt="The phone's share list with YTDLnis in it"></li>
+<li>YTDLnis opens a card for the song. Tap <b>Audio</b> [Ääni] at the top of
+  the card.</li>
+<li>Tap <b>Download</b> [Lataus] at the bottom of the card.</li>
+<li>Wait for the notification that the download is finished.</li>
+</ol>
+<p>The sound file is now on your phone. It is in the folder
+<b>Download / YTDLnis / Audio</b>.</p>
+
+<h2>5. If the download fails</h2>
+<p class="note">Not yet tested.</p>
+<ul>
+<li>Try once more. YouTube sometimes refuses the first try.</li>
+<li>Open YTDLnis. If it offers an update, accept it and try again.</li>
+</ul>
+
+<h2>6. Give the song to Drumless</h2>
+<ol>
+<li>Open <a href="/">Drumless</a> in Chrome.</li>
+<li>Tap <b>Pick a song file</b>.
+  <img src="/static/ytdlnis-guide/13-drumless-home.png" loading="lazy" alt="Drumless front page with Pick a song file"></li>
+<li>Chrome may ask to take pictures and record video. Tap <b>Don't allow</b>
+  [Älä salli]. Drumless does not need the camera.</li>
+<li>A list of files opens. Tap <b>Audio</b> [Ääni] at the top to see only
+  sound files.</li>
+<li>Tap the song you just saved. Drumless starts working at once.
+  <img src="/static/ytdlnis-guide/14-pick-file.png" loading="lazy" alt="The phone's file list showing the saved song"></li>
+<li>Keep the page open. The drumless track is ready in a few minutes.</li>
+</ol>
+</main>
