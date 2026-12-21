@@ -114,8 +114,8 @@ def youtube_link(browser):
     page.click("form.create .from-youtube a")
     page.wait_for_url("**/guide/youtube-android")
     assert page.locator("h1").inner_text(), "the guide has no heading"
-    assert page.locator("img:visible").count() == 14
-    print("ok  the form's guide link opens the phone guide with its 14 pictures")
+    assert page.locator("img:visible").count() == 17
+    print("ok  the form's guide link opens the phone guide with its 17 pictures")
 
 
 def used_up(browser):

@@ -41,8 +41,8 @@ setLang(saved in TITLES ? saved : navigator.language.startsWith("fi") ? "fi" : "
 
 <h1><span lang="en">Getting a YouTube song into Drumless on an Android phone</span><span lang="fi">YouTube-kappale Drumlessiin Android-puhelimella</span></h1>
 
-<p lang="en" class="note"><b>Draft, 21 December 2026.</b> Steps 1 to 3 and 6 were walked through on an Android 15 phone simulator, in English and in Finnish. Steps 4 and 5 are not yet tested by the writer.</p>
-<p lang="fi" class="note"><b>Luonnos, 21.12.2026.</b> Vaiheet 1–3 ja 6 on käyty läpi Android 15 -puhelinsimulaattorilla suomeksi ja englanniksi. Vaiheita 4 ja 5 kirjoittaja ei ole vielä testannut.</p>
+<p lang="en" class="note"><b>Draft, 21 December 2026.</b> Steps 1 to 3 and 6 were walked through on an Android 15 phone simulator, and step 4 on a real Fairphone 4, all in English and in Finnish. Step 5 is not yet tested.</p>
+<p lang="fi" class="note"><b>Luonnos, 21.12.2026.</b> Vaiheet 1–3 ja 6 on käyty läpi Android 15 -puhelinsimulaattorilla ja vaihe 4 oikealla Fairphone 4 -puhelimella, kaikki suomeksi ja englanniksi. Vaihetta 5 ei ole vielä testattu.</p>
 
 <p lang="en">Drumless cannot always fetch a song from YouTube itself. This guide shows another way. A free app called YTDLnis saves the song's sound on your phone. You then give that sound file to Drumless.</p>
 <p lang="fi">Drumless ei aina saa haettua kappaletta YouTubesta itse. Tämä ohje näyttää toisen tavan. Ilmainen YTDLnis-sovellus tallentaa kappaleen äänen puhelimeesi. Sen jälkeen annat äänitiedoston Drumlessille.</p>
@@ -123,22 +123,26 @@ setLang(saved in TITLES ? saved : navigator.language.startsWith("fi") ? "fi" : "
 
 <h2><span lang="en">4. Save a song's sound from YouTube</span><span lang="fi">4. Tallenna kappaleen ääni YouTubesta</span></h2>
 
-<p lang="en" class="note">Not yet illustrated. The picture below was taken in Chrome, not in the YouTube app.</p>
-<p lang="fi" class="note">Tätä vaihetta ei ole vielä kuvitettu. Alla oleva kuva on otettu Chromessa, ei YouTube-sovelluksessa.</p>
-
 <ol>
 <li><span lang="en">Open the song in the YouTube app.</span><span lang="fi">Avaa kappale YouTube-sovelluksessa.</span></li>
 <li><span lang="en">Tap <b>Share</b> below the video.</span><span lang="fi">Napauta videon alla <b>Jaa</b>.</span></li>
-<li><span lang="en">Find <b>YTDLnis</b> in the list of apps and tap it. You may need to scroll, or tap <b>More</b> first.</span><span lang="fi">Etsi sovellusten luettelosta <b>YTDLnis</b> ja napauta sitä. Voit joutua vierittämään tai napauttamaan ensin <b>Lisää</b>.</span>
+<li><span lang="en">A row of apps appears. Swipe the row to the left until it ends. Tap <b>More</b>.</span><span lang="fi">Näkyviin tulee rivi sovelluksia. Pyyhkäise riviä vasemmalle sen loppuun asti. Napauta <b>Lisää</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/15-youtube-share.png" loading="lazy" alt="The end of YouTube's row of apps, with More">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/15-youtube-share.png" loading="lazy" alt="YouTuben sovellusrivin loppu, jossa on Lisää"></li>
+<li><span lang="en">The phone's own list of apps opens. Find <b>YTDLnis</b> and tap it. You may need to scroll down. This picture is from a phone simulator; your list has your own apps.</span><span lang="fi">Puhelimen oma sovellusluettelo avautuu. Etsi <b>YTDLnis</b> ja napauta sitä. Voit joutua vierittämään alaspäin. Tämä kuva on puhelinsimulaattorista; omassa luettelossasi on omat sovelluksesi.</span>
   <img lang="en" src="/static/ytdlnis-guide/12-share-sheet.png" loading="lazy" alt="The phone's share list with YTDLnis in it">
   <img lang="fi" src="/static/ytdlnis-guide/fi/12-share-sheet.png" loading="lazy" alt="Puhelimen jakoluettelo, jossa on YTDLnis"></li>
-<li><span lang="en">YTDLnis opens a card for the song. Tap <b>Audio</b> at the top of the card.</span><span lang="fi">YTDLnis avaa kappaleelle kortin. Napauta kortin yläreunassa <b>Ääni</b>.</span></li>
-<li><span lang="en">Tap <b>Download</b> at the bottom of the card.</span><span lang="fi">Napauta kortin alareunassa <b>Lataus</b>.</span></li>
-<li><span lang="en">Wait for the notification that the download is finished.</span><span lang="fi">Odota ilmoitusta, että lataus on valmis.</span></li>
+<li><span lang="en">YTDLnis opens a card. Wait a few seconds until the song's name appears on it. Tap <b>Audio</b>.</span><span lang="fi">YTDLnis avaa kortin. Odota muutama sekunti, kunnes kappaleen nimi näkyy kortissa. Napauta <b>Ääni</b>.</span>
+  <img lang="en" src="/static/ytdlnis-guide/16-card.png" loading="lazy" alt="The YTDLnis card with Audio chosen and the Download button">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/16-card.png" loading="lazy" alt="YTDLnis-kortti, jossa Ääni on valittu, ja Lataus-painike"></li>
+<li><span lang="en">Tap <b>Download</b> in the card's top right corner. The card closes and you are back in YouTube.</span><span lang="fi">Napauta kortin oikeassa yläkulmassa <b>Lataus</b>. Kortti sulkeutuu ja palaat YouTubeen.</span></li>
+<li><span lang="en">Wait about half a minute. To check, open YTDLnis and tap <b>Downloads</b> at the bottom. The song is listed there when it is ready.</span><span lang="fi">Odota noin puoli minuuttia. Voit tarkistaa tilanteen: avaa YTDLnis ja napauta alareunasta <b>Lataukset</b>. Kappale näkyy siellä, kun se on valmis.</span>
+  <img lang="en" src="/static/ytdlnis-guide/17-downloaded.png" loading="lazy" alt="The finished song in the app's Downloads list">
+  <img lang="fi" src="/static/ytdlnis-guide/fi/17-downloaded.png" loading="lazy" alt="Valmis kappale sovelluksen Lataukset-luettelossa"></li>
 </ol>
 
-<p lang="en">The sound file is now on your phone. It is in the folder <b>Download / YTDLnis / Audio</b>.</p>
-<p lang="fi">Äänitiedosto on nyt puhelimessasi. Se on kansiossa <b>Download / YTDLnis / Audio</b>.</p>
+<p lang="en">The sound file is now on your phone. It is in the folder <b>Download / YTDLnis / Audio</b>, named after the artist and the song.</p>
+<p lang="fi">Äänitiedosto on nyt puhelimessasi. Se on kansiossa <b>Download / YTDLnis / Audio</b>, ja sen nimessä on esittäjä ja kappale.</p>
 
 <h2><span lang="en">5. If the download fails</span><span lang="fi">5. Jos lataus epäonnistuu</span></h2>
 
