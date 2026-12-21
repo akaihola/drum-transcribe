@@ -1,8 +1,8 @@
 """Mocked checks of what a newcomer meets on the cloud site: personal
 passwords with their own allowance of new songs (gate.py, serve.py),
 songs named after their file or video, what /api/allowance tells the form,
-YouTube links fetched and searched through a fake Dallapé (ingest.py), and
-failures that say what to do.
+links fetched whole or refused (ingest.py), YouTube links refused where
+yt-dlp is missing, and failures that say what to do.
 
     uv run python checks/newcomers.py
 """
@@ -20,7 +20,6 @@ import types
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 from drum_transcribe import coordinator, gate, ingest, jobs, serve
 
@@ -109,7 +108,7 @@ def check_names_and_allowance():
     check_url, serve.check_url = serve.check_url, lambda url: url  # no DNS here
     try:
         for version in ("1", "2"):  # the same song again is its next version
-            status, d = request("POST", "/api/create", json.dumps({"url": YOUTUBE}).encode(), person)
+            status, d = request("POST", "/api/create", json.dumps({"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}).encode(), person)
             assert (status, d) == (200, {"project": "deep-purple-highway-star",
                                          "version": version}), d
     finally:
@@ -124,55 +123,37 @@ def check_names_and_allowance():
     print("ok  /api/allowance tells a person their own songs left, the owner no limit")
 
 
-# ---- YouTube through Dallapé ---------------------------------------------
+# ---- links -----------------------------------------------------------------
 
-FORMATS = [{"format_id": "139", "acodec": "mp4a.40.5", "abr": 48.8},
-           {"format_id": "250", "acodec": "opus", "abr": 70.1},
-           {"format_id": "251", "acodec": "opus", "abr": 135.2},
-           {"format_id": "140", "acodec": "mp4a.40.2", "abr": 129.5},
-           {"format_id": "x", "acodec": "flac", "abr": 900.0}]
 AUDIO = os.urandom(5000)
-FOUND = [{"id": "qmOLtTGvsbM", "title": "Toto - Rosanna", "channel": "TOTO", "duration": 332,
-          "thumbnail": "https://i.ytimg.com/vi/qmOLtTGvsbM/hq720.jpg"},
-         {"id": '"><img src=x onerror=alert(1)>', "title": "not a video id"},
-         {"id": "UCuAXFkgsw1L7xaCfnd5JJOw", "title": "a channel"}]
-ASKED: list[tuple[str, dict]] = []  # the fake Dallapé's requests
 
 
-class Dallape(BaseHTTPRequestHandler):
+class Files(BaseHTTPRequestHandler):
+    """A site with one song file, which can also break off or refuse."""
     protocol_version = "HTTP/1.1"
     mode = "ok"  # ok | short | cut-chunk | refuse
 
     def do_GET(self):
-        u = urlparse(self.path)
-        ASKED.append((u.path, parse_qs(u.query)))
         self.close_connection = True
-        if self.headers["User-Agent"].startswith("Python-urllib"):
-            return self.send_error(403)  # Cloudflare's "error code: 1010"
-        if self.mode == "refuse":  # what Dallapé says when YouTube refuses it
+        if self.mode == "refuse":
             return self.send_error(502)
-        body = {"/api/formats": json.dumps({"formats": FORMATS}).encode(),
-                "/api/search": json.dumps({"results": FOUND}).encode()}.get(u.path, AUDIO)
         self.send_response(200)
-        if u.path == "/api/audio" and self.mode == "cut-chunk":
+        if self.mode == "cut-chunk":
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
             self.wfile.write(b"%x\r\n" % len(AUDIO) + AUDIO[:1000])
             return
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(len(AUDIO)))
         self.end_headers()
-        self.wfile.write(body[:2000] if u.path == "/api/audio" and self.mode == "short" else body)
+        self.wfile.write(AUDIO[:2000] if self.mode == "short" else AUDIO)
 
     def log_message(self, format, *args):
         pass
 
 
-YOUTUBE = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-
-
-def fetch(mode: str, url: str = YOUTUBE) -> tuple[bytes | None, str]:
-    """(what _download saved or None, its error message) with Dallapé in ``mode``."""
-    Dallape.mode, ASKED[:] = mode, []
+def fetch(mode: str, url: str) -> tuple[bytes | None, str]:
+    """(what _download saved or None, its error message) with the site in ``mode``."""
+    Files.mode = mode
     vdir = Path(tempfile.mkdtemp())
     try:
         return ingest._download(vdir, url).read_bytes(), ""
@@ -180,74 +161,53 @@ def fetch(mode: str, url: str = YOUTUBE) -> tuple[bytes | None, str]:
         return None, str(e)
 
 
-def check_dallape():
+def check_links():
     os.environ.pop("CREATE_PASSWORDS")  # laptop rules: no DNS for the links below
     assert request("GET", "/api/allowance")[1] == {"kind": "open"}
-    os.environ["DALLAPE_URL"] = "http://" + serve_on(Dallape)
-    assert fetch("ok") == (AUDIO, "")
-    (formats, q1), (audio, q2) = ASKED
-    assert formats == "/api/formats" and q1 == {"url": [YOUTUBE]}, ASKED
-    assert audio == "/api/audio" and q2 == {"url": [YOUTUBE], "format": ["251"]}, q2
-    print("ok  the best Opus or AAC format (251) is downloaded whole")
-    for mode in ("short", "cut-chunk"):
-        got, why = fetch(mode)
-        assert got is None and why.endswith("Upload the song's audio file instead"), why
-        print(f"ok  a download cut short ({mode}) is refused: {why}")
-
-    rec = jobs.new("song", "yt", url=YOUTUBE)
-    gate.results_bucket = lambda: (None, "results")  # unused: the fetch fails first
-    Dallape.mode = "refuse"
-    coordinator._prepare(root / "song" / "yt", rec)
-    why = coordinator._prep_failed.pop(rec["job"])
-    assert why.startswith("YouTube did not hand over this video's sound (HTTP Error 502"), why
-    rec.update(state="failed", status=f"could not get the recording: {why}")  # Job.fail
-    jobs._known["song", "yt"] = rec
-    (v,) = [v for p in serve.scan_output(root)["projects"] if p["name"] == "song"
-            for v in p["versions"] if v["name"] == "yt"]
-    assert v["error"] == rec["status"] and v["retry"], v
-    print(f"ok  a refused video fails the job, and its page says: {v['error']}")
-
-
-def check_other_links_skip_dallape():
-    site = Path(tempfile.mkdtemp())
-    (site / "youtube.com").mkdir()
-    (site / "youtube.com" / "a.mp3").write_bytes(AUDIO)
-    files = serve_on(partial(serve.SimpleHTTPRequestHandler, directory=str(site)))
-    for url in (f"http://{files}/youtube.com/a.mp3?v=youtube.com",
-                f"http://{files}/youtube.com/a.mp3?u=https://youtu.be/x"):
-        assert fetch("ok", url) == (AUDIO, "") and not ASKED, ASKED
+    # links that merely mention YouTube are plain links: yt-dlp never sees them
+    song = f"http://{serve_on(Files)}/youtube.com/a.mp3?u=https://youtu.be/x"
+    assert fetch("ok", song) == (AUDIO, "")
     assert not ingest._on("https://notyoutube.com/watch?v=x", "youtube.com", "youtu.be")
     assert not ingest._on("https://youtube.com.example.org/x", "youtube.com", "youtu.be")
-    print("ok  links that merely mention YouTube never go to Dallapé")
+    print("ok  a link's file is downloaded whole, also when the link mentions YouTube")
+    for mode in ("short", "cut-chunk"):
+        got, why = fetch(mode, song)
+        assert got is None and why, why
+        print(f"ok  a download cut short ({mode}) is refused: {why}")
 
+    rec = jobs.new("song", "link", url=song)
+    gate.results_bucket = lambda: (None, "results")  # unused: the fetch fails first
+    Files.mode = "refuse"
+    coordinator._prepare(root / "song" / "link", rec)
+    why = coordinator._prep_failed.pop(rec["job"])
+    assert "502" in why, why
+    rec.update(state="failed", status=f"could not get the recording: {why}")  # Job.fail
+    jobs._known["song", "link"] = rec
+    (v,) = [v for p in serve.scan_output(root)["projects"] if p["name"] == "song"
+            for v in p["versions"] if v["name"] == "link"]
+    assert v["error"] == rec["status"] and v["retry"], v
+    print(f"ok  a refused link fails the job, and its page says: {v['error']}")
+
+
+def check_cloud_image_refusals():
     find_spec = ingest.importlib.util.find_spec
-    ingest.importlib.util.find_spec = lambda name: None  # the cloud image: no gdown
+    ingest.importlib.util.find_spec = lambda name: None  # the cloud image: no yt-dlp, no gdown
     try:
-        ingest.check_url("https://drive.google.com/file/d/x/view")
-    except ValueError as e:
-        print(f"ok  without gdown a Drive link is refused at once: {e}")
-    else:
-        raise AssertionError("a Drive link was accepted without gdown")
+        for name, url in (("YouTube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+                          ("YouTube", "https://youtu.be/dQw4w9WgXcQ"),
+                          ("Drive", "https://drive.google.com/file/d/x/view")):
+            try:
+                ingest.check_url(url)
+            except ValueError as e:
+                assert "upload it here" in str(e), e
+                print(f"ok  on the cloud image a {name} link is refused at once: {e}")
+            else:
+                raise AssertionError(f"a {name} link was accepted on the cloud image")
+        status, d = request("POST", "/api/create", json.dumps({"url": "https://youtu.be/dQw4w9WgXcQ"}).encode())
+        assert status == 400 and "YouTube guide" in d["error"], (status, d)
+        print(f"ok  the form's answer to a YouTube link points at the guide: {d['error']}")
     finally:
         ingest.importlib.util.find_spec = find_spec
-
-
-def check_search():
-    os.environ.pop("DALLAPE_URL", None)  # the laptop site
-    assert request("GET", "/api/search?q=toto+rosanna") == (503, {
-        "error": "Searching YouTube works only on the cloud site. Here, paste a link to the song"})
-    print("ok  the laptop site says plainly that it can't search YouTube")
-    os.environ["DALLAPE_URL"] = "http://" + serve_on(Dallape)
-    Dallape.mode, ASKED[:] = "ok", []
-    assert request("GET", "/api/search?q=toto+rosanna") == (200, {"results": [
-        {"id": "qmOLtTGvsbM", "title": "Toto - Rosanna", "channel": "TOTO", "duration": 332}]})
-    assert ASKED == [("/api/search", {"q": ["toto rosanna"]})], ASKED
-    print("ok  words are searched through Dallapé; only well-formed video ids come back")
-    Dallape.mode = "refuse"
-    status, d = request("GET", "/api/search?q=toto+rosanna")
-    assert status == 503 and d["error"].startswith("YouTube search did not answer (HTTP Error 502") \
-        and d["error"].endswith("Try again, or paste a link"), (status, d)
-    print(f"ok  a failed search says what to do: {d['error']}")
 
 
 def main():

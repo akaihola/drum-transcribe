@@ -1,6 +1,6 @@
 """The phone flow in an iPhone-sized Chromium (390 × 664 points, touch):
-the front page's one field, picking a file, invite links, searching
-YouTube (a fake Dallapé) and the used-up allowance; the practice player on generated test tracks (pitch kept when
+the front page's one field, picking a file, invite links, the refused
+YouTube link with its guide and the used-up allowance; the practice player on generated test tracks (pitch kept when
 slowed down, the drums slider, count-in, loop), the wait while the drums
 are taken out, the ⋯ menu's downloads, and Your songs coming back with
 their place and settings. Needs ffmpeg. With --shots DIR
@@ -19,7 +19,7 @@ import sys
 import tempfile
 import threading
 from functools import partial
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
@@ -97,67 +97,25 @@ def invite_link(browser):
     print("ok  a wrong invite link says so")
 
 
-FOUND = [{"id": "qmOLtTGvsbM", "title": "Toto - Rosanna <img src=x onerror=window.pwned=1>",
-          "channel": "TOTO", "duration": 332},
-         {"id": "S-CXfoveDFw", "title": "Toto - Rosanna (40 Tours Around The Sun)",
-          "channel": "GIGS", "duration": 493},
-         {"id": "3tWts0Nrceg", "title": "Rosanna drum cover", "channel": None, "duration": None}]
-
-
-class Dallape(BaseHTTPRequestHandler):
-    """Dallapé's /api/search answer (~/prg/dallape, docs/audio-contract.md)."""
-
-    def do_GET(self):
-        body = json.dumps({"results": FOUND}).encode()
-        self.send_response(200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, format, *args):
-        pass
-
-
-def search(browser):
+def youtube_link(browser):
     page = browser.new_context(**PHONE).new_page()
-    icon = (Path(serve.__file__).parent / "static" / "icon-192.png").read_bytes()
-    page.route("https://i.ytimg.com/**", lambda r: r.fulfill(body=icon, content_type="image/png"))
     page.goto(f"{app}/#invite={INVITE}")  # its own allowance: used_up counts the shared one
     assert note(page).startswith("Invite accepted"), note(page)
-    page.fill("input[name=url]", "toto rosanna")
-    page.get_by_role("button", name="Make drumless track").click()
-    page.wait_for_selector("form.create .search-status:has-text('works only on the cloud site')")
-    print("ok  without Dallapé (the laptop site) words say plainly that search isn't there")
-
-    dallape = ThreadingHTTPServer(("127.0.0.1", 0), Dallape)
-    threading.Thread(target=dallape.serve_forever, daemon=True).start()
-    os.environ["DALLAPE_URL"] = f"http://127.0.0.1:{dallape.server_port}"
-    titled = []
-    check_url, title_of = serve.check_url, serve.title_of
-    serve.check_url = lambda url: url  # no DNS here
-    serve.title_of = lambda url: titled.append(url) or "Toto - Rosanna"  # YouTube's oEmbed: newcomers.py
+    find_spec = ingest.importlib.util.find_spec
+    ingest.importlib.util.find_spec = lambda name: None  # the cloud image: no yt-dlp
     try:
-        page.press("input[name=url]", "Enter")  # tap 1: the keyboard's Go, as Make drumless track
-        page.wait_for_selector("form.create .hits button")
-        page.wait_for_timeout(500)  # time for a planted <img> to fail and fire
-        hits = page.eval_on_selector_all("form.create .hits button", "bs => bs.map(b => b.innerText.split('\\n'))")
-        assert hits == [[FOUND[0]["title"], "TOTO · 5:32"], [FOUND[1]["title"], "GIGS · 8:13"],
-                        ["Rosanna drum cover"]], hits
-        assert page.evaluate("window.pwned") is None
-        small = page.evaluate("""[...document.querySelectorAll('form.create .hits button')]
-          .filter(e => e.getBoundingClientRect().height < 44).length""")
-        assert not small, small
-        shot(page, "2-search")
-        print("ok  words show YouTube's videos as text (a title's <img> stays text), each 44 points or more")
-        page.click("form.create .hits button >> nth=0")  # tap 2: the video
-        page.wait_for_url("**/p/toto-rosanna/1")
-        assert titled == ["https://www.youtube.com/watch?v=qmOLtTGvsbM"], titled
-        assert (root / "toto-rosanna" / "1" / "source-url.txt").read_text() == titled[0] + "\n"
-        print("ok  a tap on a video starts its drumless track, named after its title: 2 taps from the words")
+        page.fill("input[name=url]", "https://youtu.be/qmOLtTGvsbM")
+        page.press("input[name=url]", "Enter")  # the keyboard's Go, as Make drumless track
+        page.wait_for_selector("form.create .pending:has-text('The YouTube guide on this page shows how')")
+        shot(page, "2-youtube-link")
+        print("ok  the cloud site says plainly that it can't fetch a YouTube link")
     finally:
-        serve.check_url, serve.title_of = check_url, title_of
-        del os.environ["DALLAPE_URL"]
-        dallape.shutdown()
+        ingest.importlib.util.find_spec = find_spec
+    page.click("form.create .from-youtube a")
+    page.wait_for_url("**/guide/youtube-android")
+    assert page.locator("h1").inner_text(), "the guide has no heading"
+    assert page.locator("img:visible").count() == 14
+    print("ok  the form's guide link opens the phone guide with its 14 pictures")
 
 
 def used_up(browser):
@@ -554,7 +512,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
         checks = (library_versions,) if "--persistence" in sys.argv else (
-            front_page, invite_link, search, used_up, player, slow_network,
+            front_page, invite_link, youtube_link, used_up, player, slow_network,
             recovery_and_opening, wait, your_songs, library_versions)
         for check in checks:
             check(browser)

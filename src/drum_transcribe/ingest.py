@@ -8,7 +8,6 @@ drums and drumless tracks first, then the notation if the version's
 
 from __future__ import annotations
 
-import http.client
 import importlib.util
 import ipaddress
 import json
@@ -34,8 +33,6 @@ VARIANTS = ("adtof", "mdx23c", "fused")
 RUNNING: set[Path] = set()  # version dirs with a job thread going (progress.py)
 NOTATION = "notation"  # flag file in a version dir: make the notation too
 FETCH_LIMIT = 15 * 60  # s for a recording's download, and again for its conversion
-DALLAPE_WAIT = 120  # s for each of Dallapé's answers: its container may need a minute to wake
-YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 
 def marker(what: str) -> str:
@@ -164,6 +161,11 @@ def check_url(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("only http:// and https:// links can be fetched")
+    if _on(url, "youtube.com", "youtu.be") and not importlib.util.find_spec("yt_dlp"):
+        # the cloud site: YouTube takes its requests for a bot's (2026-10-14)
+        raise ValueError("YouTube links work only on the laptop site: save the "
+                         "song's sound on your phone and upload it here. "
+                         "The YouTube guide on this page shows how")
     if _on(url, "drive.google.com") and not importlib.util.find_spec("gdown"):
         raise ValueError("Google Drive links work only on the laptop site: "
                          "download the file from Drive and upload it here")
@@ -224,12 +226,8 @@ def _download(version_dir: Path, url: str) -> Path:
     # so it gets only links that really lead to YouTube.
     fetched = version_dir / "fetched.bin"
     if _on(url, "youtube.com", "youtu.be"):
-        dallape = os.environ.get("DALLAPE_URL")  # set on the cloud site
-        _log(version_dir, marker("downloading the recording " +
-                                 ("through Dallapé" if dallape else "with yt-dlp")))
+        _log(version_dir, marker("downloading the recording with yt-dlp"))
         _log(version_dir, f"   {url}")
-        if dallape:
-            return _from_dallape(fetched, url, dallape)
         with open(version_dir / "pipeline.log", "a") as logf:
             subprocess.run(
                 [sys.executable, "-m", "yt_dlp", "-f", "bestaudio", "-x",
@@ -251,54 +249,6 @@ def _download(version_dir: Path, url: str) -> Path:
     opener = urllib.request.build_opener(_CheckedRedirect)
     with opener.open(url, timeout=60) as r:
         return _save(r, fetched)
-
-
-def _from_dallape(fetched: Path, url: str, dallape: str) -> Path:
-    """A YouTube video's sound, its best-bitrate Opus or AAC format, through
-    Dallapé (~/prg/dallape; HTTP contract in its docs/audio-contract.md).
-    YouTube took the cloud site's own requests for a bot's (2026-10-14)."""
-    q = {"url": url}
-    try:
-        with _ask_dallape(dallape, "formats", q) as r:
-            formats = json.load(r)["formats"]
-        best = max((f for f in formats if (f["acodec"] or "").startswith(("opus", "mp4a"))),
-                   key=lambda f: f["abr"] or 0, default=None)
-        if best is None:
-            raise ValueError("no Opus or AAC sound on offer")
-        _log(fetched.parent, f"   format {best['format_id']}: {best['acodec']}, "
-                             f"{best['abr']} kbps")
-        q["format"] = best["format_id"]
-        with _ask_dallape(dallape, "audio", q) as r:
-            return _save(r, fetched)
-    except (OSError, http.client.HTTPException, ValueError, KeyError) as e:
-        raise RuntimeError(f"YouTube did not hand over this video's sound ({e}). "
-                           "Upload the song's audio file instead") from e
-
-
-def search_youtube(words: str) -> list[dict]:
-    """A few YouTube videos for ``words``, as ``{id, title, channel,
-    duration}``, from Dallapé's search. Only well-formed video ids pass:
-    the page makes each video's link and picture from its id."""
-    dallape = os.environ.get("DALLAPE_URL")  # set on the cloud site
-    if not dallape:
-        raise RuntimeError("Searching YouTube works only on the cloud site. "
-                           "Here, paste a link to the song")
-    try:
-        with _ask_dallape(dallape, "search", {"q": words}) as r:
-            found = json.load(r)["results"]
-        return [{k: v.get(k) for k in ("id", "title", "channel", "duration")}
-                for v in found if YOUTUBE_ID.fullmatch(str(v.get("id")))]
-    except (OSError, http.client.HTTPException, ValueError, KeyError) as e:
-        raise RuntimeError(f"YouTube search did not answer ({e}). "
-                           "Try again, or paste a link") from e
-
-
-def _ask_dallape(dallape: str, endpoint: str, q: dict):
-    # Cloudflare in front of Dallapé turns away urllib's own User-Agent
-    # ("error code: 1010", 2026-11-04)
-    return urllib.request.urlopen(urllib.request.Request(
-        f"{dallape}/api/{endpoint}?{urlencode(q)}",
-        headers={"User-Agent": "drum-transcribe"}), timeout=DALLAPE_WAIT)
 
 
 def _save(r, fetched: Path) -> Path:

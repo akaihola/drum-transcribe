@@ -153,13 +153,13 @@ viewed from anywhere without the laptop being on:
   New songs are limited and changing existing results (feedback, meter
   switch, "Try again", deleting) needs a password, via the secret env vars
   `CREATE_PASSWORDS`/`TOKEN_SECRET` (see [webapp.md](webapp.md) →
-  Throttling, and Passwords below). Uploads, direct-download links and
-  YouTube links work there. YouTube's sound comes through Dallapé
-  (`DALLAPE_URL`, set in `deploy/Dockerfile`; [webapp.md](webapp.md) →
-  Fetching a new version), because YouTube refused the container's own
-  requests as a bot's (2026-10-14); the image has no yt-dlp. Words typed
-  in the front page's field search YouTube through Dallapé's
-  `/api/search` too (deploy that Dallapé first). Google Drive
+  Throttling, and Passwords below). Uploads and direct-download links
+  work there. YouTube links are refused at once with advice to upload
+  the song's sound and a pointer to the phone guide
+  (`/guide/youtube-android`): YouTube refused the container's own
+  requests as a bot's (2026-10-14), and the route through Dallapé was
+  retired on 2026-12-21 ([webapp.md](webapp.md) → Fetching a new
+  version); the image has no yt-dlp. Google Drive
   links are refused at once with advice to upload the file (no gdown in
   the image). Links must point
   to public http(s) addresses — on this deployment `check_url` resolves

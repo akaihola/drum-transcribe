@@ -76,8 +76,9 @@ everything, and also add new pieces or versions — as an upload, a YouTube
 link or a direct audio link (Google Drive links only work on the laptop,
 and so do links to your own machines at home — the cloud site fetches only
 links that anyone on the internet could open). YouTube turns away the
-cloud site's own requests, so there the sound of a YouTube link comes
-through [Dallapé](https://dallape.vempai.men), Antti's YouTube audio app. There the drums stem
+cloud site's requests, so YouTube links work only on the laptop. For the
+cloud site, [the YouTube guide](https://plokkaus.vempai.men/guide/youtube-android)
+shows how to save a song's sound on an Android phone and upload it. On the cloud site the drums stem
 and the track without drums are made first, with the song's beats and
 bar lines for the phone player, and become playable as soon as they are
 ready, aiming at about two minutes after submitting; the
@@ -127,14 +128,9 @@ If a piece can't be processed, its page says why and what to do. For
 example, if YouTube refuses a video, upload the song's audio file as a
 new version instead, on the "+ add a version" tab.
 
-**Main page**: one field and one button. Paste a public link (YouTube, a
-direct link to a music file, or on the laptop a Google Drive share link)
-and press **Make drumless track**. On the cloud site you can type the
-song's name instead (any words, such as *toto rosanna*): **Make drumless
-track** then lists the matching YouTube videos under the field, each with
-its picture, channel and length, and a tap on one starts its drumless
-track. Only the cloud site can search (through Dallapé); the laptop
-site says so. Or press **Pick a song file**: choosing the file starts it
+**Main page**: one field and one button. Paste a public link (a direct
+link to a music file, or on the laptop a YouTube or Google Drive share
+link) and press **Make drumless track**. Or press **Pick a song file**: choosing the file starts it
 at once. **Paste** fills in a link you copied (a phone
 may ask first). The song is named after the video's title or the file's
 name, and adding the same song again makes its next version (1, 2, 3…).
