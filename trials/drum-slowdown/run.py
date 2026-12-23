@@ -43,16 +43,11 @@ def ffmpeg(source, target, *args):
 
 
 def prepare(root):
-    from drum_transcribe.ingest import _env, _from_dallape  # ty: ignore[unresolved-import]
+    from drum_transcribe.ingest import _env  # ty: ignore[unresolved-import]
 
     recording = root / "recording.bin"
-    start = time.perf_counter()
-    downloaded = not recording.exists()
     if not recording.exists():
-        temporary = recording.with_suffix(".part")
-        _from_dallape(temporary, URL, "https://dallape.vempai.men")
-        temporary.replace(recording)
-    download_seconds = time.perf_counter() - start
+        sys.exit(f"First save the sound of {URL} as {recording}")
     context = root / "context.wav"
     ffmpeg(recording, context, "-ss", START - CONTEXT, "-t", LENGTH + 2 * CONTEXT,
            "-ar", SR, "-ac", 2, "-c:a", "pcm_f32le")
@@ -71,7 +66,6 @@ def prepare(root):
     save_json(root / "extraction.json", {
         "model": "htdemucs", "shifts": 0, "context_seconds": LENGTH + 2 * CONTEXT,
         "seconds": elapsed, "four_minute_linear_seconds": elapsed * 240 / 30,
-        "download_seconds": download_seconds, "source_was_downloaded": downloaded,
         "includes": "one model load, separation and WAV writing; excludes source download",
         "source_sha256": hashlib.sha256(recording.read_bytes()).hexdigest(),
     })
