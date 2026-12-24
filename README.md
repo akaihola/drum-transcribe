@@ -1,5 +1,7 @@
 # drum-transcribe
 
+> This is a prototype developed using AI coding agents and not intended for production use.
+
 Turns a music recording into the same song without drums, to play along
 with on your own kit, and, when you ask for it, into drum sheet music,
 automatically. Every intermediate result is saved so mistakes can be
