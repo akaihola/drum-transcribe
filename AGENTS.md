@@ -19,6 +19,10 @@ progress, completion and user acceptance.
 - Commit frequently, in small logical parts.
 - Results from different pipeline variants and different songs stay in
   separate directories: `output/<song>/<variant>/`.
+- If Antti reports a failed YouTube download in YTDLnis, remind them (their
+  request, 2026-12-25) to say whether step 5 of the phone guide helped. Then
+  correct that step in `src/drum_transcribe/static/ytdlnis-guide.html`, in
+  both languages, and remove its "Not yet tested" line.
 - Missing tools on this NixOS laptop: run via comma, e.g. `, mscore`.
 - Develop in agent@gogo's clone. Heavy testing and all deployment run in
   akaihola@atom's clone `~/prg/drum-transcribe` (a global rule), the only
