@@ -1,6 +1,7 @@
 """The phone flow in an iPhone-sized Chromium (390 × 664 points, touch):
 the front page's one field, picking a file, invite links, the refused
-YouTube link with its guide and the used-up allowance; the practice player on generated test tracks (pitch kept when
+YouTube link with its guide and the used-up allowance; deleting a failed
+song; the practice player on generated test tracks (pitch kept when
 slowed down, the drums slider, count-in, loop), the wait while the drums
 are taken out, the ⋯ menu's downloads, and Your songs coming back with
 their place and settings. Needs ffmpeg. With --shots DIR
@@ -134,6 +135,35 @@ def used_up(browser):
                            ".includes('used up')")
     assert page.url == app + "/", page.url
     print("ok  when the shared songs are used up, the page says so and asks for a password")
+
+
+def failed_song(browser):
+    for version, log in (("1", "ERROR: could not get the recording"), ("2", "")):
+        vdir = root / "failed-song" / version
+        vdir.mkdir(parents=True)
+        (vdir / "pipeline.log").write_text(log + "\n")
+    context = browser.new_context(**PHONE)
+    page = context.new_page()
+    delete = page.locator('.tabpanel.active [data-piece="err"] button', has_text="Delete this version")
+    page.goto(app + "/p/failed-song/2")
+    page.wait_for_selector(".tabpanel.active .pp")
+    assert not delete.is_visible(), "a version that did not fail offers deleting"
+    page.goto(app + "/p/failed-song/1")
+    delete.wait_for()
+    assert delete.bounding_box()["height"] >= 44, delete.bounding_box()
+    shot(page, "8-failed-song")
+    asked = []
+
+    def answer(dialog):  # the page asks twice: whether to delete, and for the password
+        asked.append(dialog.type)
+        dialog.accept(INVITE if dialog.type == "prompt" else "")
+    page.on("dialog", answer)
+    delete.click()
+    page.wait_for_url(app + "/p/failed-song")
+    assert asked == ["confirm", "prompt"], asked
+    assert [d.name for d in (root / "failed-song").iterdir()] == ["2"]
+    print("ok  a failed song offers deleting beside its error, and deletes only that version")
+    context.close()
 
 
 def song(name: str, drumless: bool = True, seconds: int = 30) -> Path:
@@ -512,7 +542,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
         checks = (library_versions,) if "--persistence" in sys.argv else (
-            front_page, invite_link, youtube_link, used_up, player, slow_network,
+            front_page, invite_link, youtube_link, used_up, failed_song, player, slow_network,
             recovery_and_opening, wait, your_songs, library_versions)
         for check in checks:
             check(browser)

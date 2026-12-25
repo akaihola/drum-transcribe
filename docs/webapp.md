@@ -434,6 +434,8 @@ stage; task 27 replaced them with the player, following
   with the downloads (`?download=`, see Routes), Make/Show notation,
   Record yourself, All files (the Files view), the pipeline log and the
   help. The version `<select>` shows only for more than one version.
+  Delete this version is in the Files view, and a failed version also has
+  it beside its error message.
 - **Tabs** (`html[data-mtab]`): Practice always; Score when the version
   has notation; Files and Record only while open, reached through ⋯. With
   one tab there is no tab bar (`html.one-tab`). The mini player (Score and

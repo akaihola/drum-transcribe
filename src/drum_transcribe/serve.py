@@ -801,7 +801,7 @@ PROJECT_HTML = """<!DOCTYPE html>
 const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
-  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261108-clocks">
+  document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261225-failed">
     <script type="module" src="/static/mobile.js?v=20261110-library"><\\/script>`);
 } else {
   document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261110-library"><\\/script>`);
@@ -1133,7 +1133,8 @@ function versionPieces(v) {
   const pieces = {
     err: `<p class="error" data-piece="err" ${v.error ? "" : "hidden"}>Processing
       failed: ${esc(v.error)}
-      ${v.retry ? `<button onclick="retryVersion('${v.name}')">Try again</button>` : ""}
+      <span class="errdo">${v.retry ? `<button onclick="retryVersion('${v.name}')">Try again</button>` : ""}
+      ${NARROW ? `<button onclick="deleteVersion('${v.name}')">Delete this version</button>` : ""}</span>
       <br>You can add the piece again as a new version on the
       “+ add a version” tab, for example by uploading its audio file. The
       pipeline log (gear button, top right) has the details.</p>`,
