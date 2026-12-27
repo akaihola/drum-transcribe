@@ -41,6 +41,8 @@ No test suite; verify by running the pipeline on `output/dancing-through-life/ta
 (all stages cached → seconds) and by driving the web UI with PinchTab.
 Downloads and `/files/` must never become pages of the site (stored XSS):
 `LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH uv run python checks/files-sandbox.py`.
+Visitors' limits (the shared allowance, public links only, no private details
+from uploads, garbled logs): the same with `checks/visitors.py`.
 Names the app didn't make (project, version, variant, source, stem dirs)
 must stay off the pages, checked in Chromium:
 `uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/hostile-names.py`.

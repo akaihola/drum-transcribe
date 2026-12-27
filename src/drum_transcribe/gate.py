@@ -111,10 +111,7 @@ def creator(root: Path, token: str | None) -> tuple[str, float | None]:
 
 
 def write_marker(version_dir: Path, who: str) -> None:
-    version_dir.mkdir(parents=True, exist_ok=True)
-    marker = version_dir / "created"
-    marker.write_text(f"{int(time.time())} {who}\n")
-    keep(marker, version_dir.parent.parent)
+    (version_dir / "created").write_text(f"{int(time.time())} {who}\n")
 
 
 def keep(path: Path, root: Path) -> None:

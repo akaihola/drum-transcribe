@@ -10,11 +10,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import os
 import re
 import shutil
+import threading
 import time
 import unicodedata
 from functools import partial
@@ -841,7 +843,7 @@ const IC_CLOUD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curren
   A6 6 0 0 0 6.6 9.3 4.6 4.6 0 0 0 7 18.5z"/></svg>`;
 
 const INFO = {
-  original: "The recording this version was made from — your upload, or the audio fetched from the link, untouched. Local recording plays the downloaded audio. Where local recording is unavailable, a YouTube link uses YouTube's own player.",
+  original: "The recording this version was made from — the sound of your upload or link. In songs added since the end of 2026, titles, pictures, and the place and time of recording stored in the file are left out. Local recording plays the downloaded audio. Where local recording is unavailable, a YouTube link uses YouTube's own player.",
   drums: "Only the drums, pulled out of the full mix by Demucs, a neural network that separates instruments. All transcription starts from this.",
   drumless: "The rest of the band, with the drums removed by Demucs. Play along on your own kit. Some drum sound may remain. Download it to play along away from this page.",
   sonis: "The original recording with a synthetic blip added at every transcribed hit: low thump = kick, snappy noise = snare, high ticks = hi-hat and cymbals. A missing blip is a missed hit; a blip with nothing under it is a false detection. Each pipeline gets its own sonification so you can compare them by ear.",
@@ -1793,6 +1795,7 @@ def scan_output(root: Path) -> dict:
 # two open pages with different states would hand playback back and forth
 # on every "pause" press (observed 2026-09-20).
 SEEK = {"seq": 0, "bar": 0, "playing": False}
+CLAIMING = threading.Lock()  # AppHandler._claim
 
 # Sent alongside SEEK, new on every process start: the cloud container scales
 # to zero, so a page can outlive the server it polls and must not read the
@@ -1976,19 +1979,19 @@ class AppHandler(SimpleHTTPRequestHandler):
         try:
             data = json.loads(self.rfile.read(length))
             if path == "/api/create":
-                if (who := self._gate()) is None:
-                    return
                 url = check_url(data["url"].strip())
-                version_dir = self._new_version_dir(
+                version_dir = self._claim(
                     data.get("project", "").strip() or title_of(url), data.get("version", ""))
+                if version_dir is None:
+                    return
                 notation = bool(data.get("notation"))
                 cloud = jobs.enabled()  # there every job goes through the coordinator
-                if cloud and not self._save_job(
-                        jobs.new(*_slugs(version_dir), url=url, notation=notation)):
+                if cloud and not self._save_job(version_dir, jobs.new(
+                        *_slugs(version_dir), url=url, notation=notation)):
                     return
-                gate.write_marker(version_dir, who)
-                (link := version_dir / "source-url.txt").write_text(url + "\n")
-                gate.keep(link, self.root)
+                (version_dir / "source-url.txt").write_text(url + "\n")
+                for name in ("created", "source-url.txt"):
+                    gate.keep(version_dir / name, self.root)
                 if not cloud:
                     start_version_job(version_dir, url=url, notation=notation)
                 self._send_json(200, {"project": version_dir.parent.name,
@@ -2121,15 +2124,17 @@ class AppHandler(SimpleHTTPRequestHandler):
         ingest._log(version_dir, marker(f"starting again (round {rec['generation']})"))
         coordinator.wake()
 
-    def _save_job(self, rec: dict) -> bool:
-        """Persist a new job record before accepting the job; else answer
-        with the error and False."""
+    def _save_job(self, version_dir: Path, rec: dict) -> bool:
+        """Persist a new job record before accepting the job; else remove
+        its directory, answer with the error and False."""
         try:
             jobs.save(rec, None)
         except jobs.Conflict:
+            shutil.rmtree(version_dir)
             self._send_json(400, {"error": f"version '{rec['version']}' already exists"})
             return False
         except Exception as e:  # noqa: BLE001 - storage trouble: accept nothing
+            shutil.rmtree(version_dir)
             self._send_json(503, {"error": f"could not save the job, try again ({e})"})
             return False
         coordinator.wake()
@@ -2177,29 +2182,29 @@ class AppHandler(SimpleHTTPRequestHandler):
         if parsed.path != "/api/upload":
             self.send_error(404)
             return
-        if (who := self._gate()) is None:
-            return
         q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
         try:
             suffix = Path(q.get("filename", "")).suffix.lower()
             if suffix not in UPLOAD_EXTS:
                 raise ValueError(f"unsupported file type: {suffix or 'none'}")
-            version_dir = self._new_version_dir(q.get("project") or Path(q["filename"]).stem,
-                                                q.get("version", ""))
-            version_dir.mkdir(parents=True)
-        except (ValueError, KeyError, FileExistsError) as e:
+            remaining = int(self.headers.get("Content-Length", 0))
+            version_dir = self._claim(q.get("project") or Path(q["filename"]).stem,
+                                      q.get("version", ""))
+        except (ValueError, KeyError) as e:
             self._send_json(400, {"error": str(e)})
             return
+        if version_dir is None:
+            return
         upload = version_dir / f"upload{suffix}"
-        remaining = int(self.headers.get("Content-Length", 0))
-        with open(upload, "wb") as f:
-            while remaining > 0:
-                chunk = self.rfile.read(min(1 << 20, remaining))
-                if not chunk:
-                    break
-                f.write(chunk)
-                remaining -= len(chunk)
-        if remaining or not upload.stat().st_size:  # a part of a recording is no job
+        whole = False  # a part of a recording is no job
+        self.connection.settimeout(300)  # a stalled upload must not hold its claim
+        with contextlib.suppress(OSError):
+            with open(upload, "wb") as f:
+                while remaining > 0 and (chunk := self.rfile.read(min(1 << 20, remaining))):
+                    f.write(chunk)
+                    remaining -= len(chunk)
+            whole = remaining == 0 and upload.stat().st_size > 0
+        if not whole:
             shutil.rmtree(version_dir)
             self._send_json(400, {"error": "the upload was cut short, please try again"})
             return
@@ -2215,13 +2220,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                 shutil.rmtree(version_dir)
                 self._send_json(503, {"error": f"could not store the upload, try again ({e})"})
                 return
-            if not self._save_job(rec):
+            if not self._save_job(version_dir, rec):
                 gate.forget(f"sources/{rec['job']}/")
-                shutil.rmtree(version_dir)
                 return
         else:
             start_version_job(version_dir, upload=upload, notation=notation)
-        gate.write_marker(version_dir, who)
+        gate.keep(version_dir / "created", self.root)
         self._send_json(200, {"project": version_dir.parent.name,
                               "version": version_dir.name})
 
@@ -2267,6 +2271,20 @@ class AppHandler(SimpleHTTPRequestHandler):
                               "error": "the allowance of new songs is used up"})
         self.close_connection = True  # a PUT body may be left unread
         return None
+
+    def _claim(self, project: str, version: str) -> Path | None:
+        """A new version's directory, already marked as its creator's, or None
+        after sending 429. One request at a time, so that of several at the
+        same moment only as many pass as the allowance has room for. Whoever
+        fails to create the version removes the directory, and the claim with
+        it; ``gate.keep`` the marker only once the version is accepted."""
+        with CLAIMING:
+            if (who := self._gate()) is None:
+                return None
+            version_dir = self._new_version_dir(project, version)
+            version_dir.mkdir(parents=True)
+            gate.write_marker(version_dir, who)
+        return version_dir
 
     def _new_version_dir(self, project: str, version: str) -> Path:
         """output/<song>/<version>; without a version name, the song's next number."""

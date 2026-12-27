@@ -19,7 +19,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from .ingest import NOTATION, VARIANTS
+from .ingest import FILE_ONLY, NOTATION, VARIANTS
 
 # Per task, its steps in order: (marker prefix, what the page says,
 # expected seconds on the CPU as (fixed, per second of song), the same on
@@ -173,7 +173,10 @@ def _running(vdir: Path, log: str, ready: dict) -> dict:
             k = next((k for k, s in enumerate(STEPS.get(task, []))
                       if what.startswith(s[0])), None)
             if k is not None:
-                t = datetime.fromisoformat(ts).timestamp() if ts else time.time()
+                try:
+                    t = datetime.fromisoformat(ts).timestamp() if ts else time.time()
+                except ValueError:  # garbled: not a line of ours
+                    break
                 marks.append((task, k, t, n))
                 break
     gpu = any(m[0] == "gpu" for m in marks)
@@ -184,7 +187,7 @@ def _running(vdir: Path, log: str, ready: dict) -> dict:
     task_now, k_now, started, n_now = flow[-1] if flow else ("src", 0, time.time(), 0)
     i_now = order.index(task_now)
     tail = "\n".join(lines[n_now:])  # log since the current step started
-    tries = re.findall(r"renting a cloud GPU \(attempt (\d+) of (\d+)\)", log)
+    tries = re.findall(r"renting a cloud GPU \(attempt (\d{1,3}) of (\d{1,3})\)", log)
     seconds = _song_seconds(vdir)
 
     out, before = {}, 0.0  # seconds until all tasks so far are done, or None
@@ -245,7 +248,7 @@ def _step(steps: list, k: int, started: float, expected: list,
 def _expect(step: tuple, seconds: float, gpu: bool, log: str) -> float:
     """Expected duration of one step in seconds."""
     if step[2] == "pull":
-        down = re.findall(r"(\d+) Mbit/s", log)
+        down = re.findall(r"\b([1-9]\d{0,8}) Mbit/s", log)
         return 45 + IMAGE_BITS / (float(down[-1]) * 1e6) * 6 if down else 480
     fixed, per = step[3] if gpu and step[3] else step[2]
     return max(1.0, fixed + per * seconds)
@@ -260,7 +263,7 @@ def _song_seconds(vdir: Path) -> float:
 def _duration(path: Path, _mtime: float) -> float:
     try:
         out = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+            ["ffprobe", "-v", "error", *FILE_ONLY, "-show_entries", "format=duration",
              "-of", "csv=p=0", str(path)],
             capture_output=True, text=True, timeout=10, check=False).stdout
         return float(out)
