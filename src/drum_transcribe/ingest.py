@@ -310,18 +310,19 @@ def _as_source(version_dir: Path, fetched: Path) -> Path:
     pipeline.log included."""
     _log(version_dir, marker(f"extracting audio from {fetched.name} with ffmpeg"))
     try:
-        codec = subprocess.run(
-            ["ffprobe", "-v", "error", *FILE_ONLY, "-select_streams", "a:0",
-             "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(fetched)],
-            capture_output=True, text=True, timeout=60, check=False,  # ffmpeg says why
-        ).stdout.strip()
+        with open(version_dir / "pipeline.log", "a") as logf:
+            codec = subprocess.run(
+                ["ffprobe", "-v", "error", *FILE_ONLY, "-select_streams", "a:0",
+                 "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(fetched)],
+                stdout=subprocess.PIPE, stderr=logf, text=True, timeout=60, check=True,
+            ).stdout.strip()
         if codec in KEPT_CODECS:
             source, how = version_dir / f"source{KEPT_CODECS[codec]}", ["-c:a", "copy"]
-        elif wide := re.fullmatch(r"pcm_([fs](?:32|64))[lb]e", codec):  # FLAC would cut it
-            source, how = version_dir / "source.wav", ["-c:a", f"pcm_{wide[1]}le"]
-        else:  # as stereo, unless the file is lossless (.wav, .aiff): that stays exact
-            source = version_dir / "source.flac"
-            how = [] if codec == "alac" or codec.startswith("pcm_") else ["-ac", "2"]
+        elif plain := re.fullmatch(r"pcm_(?:([fs]\d\d)[lb]e|[su]8)", codec):  # .wav, .aiff
+            source = version_dir / "source.wav"  # FLAC would cut wide samples, or channels
+            how = ["-c:a", f"pcm_{plain[1]}le" if plain[1] else "pcm_u8"]
+        else:
+            source, how = version_dir / "source.flac", [] if codec == "alac" else ["-ac", "2"]
         # the page plays source.* as soon as it is there, so it gets that name when whole
         part = version_dir / f"part{source.suffix}"
         with open(version_dir / "pipeline.log", "a") as logf:
@@ -329,7 +330,7 @@ def _as_source(version_dir: Path, fetched: Path) -> Path:
                 ["ffmpeg", "-v", "error", "-y", *FILE_ONLY, "-i", str(fetched),
                  "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
                  # the same bytes on a retry: a take recorded over them checks that
-                 *how, "-fflags", "+bitexact", str(part)],
+                 *how, "-fflags", "+bitexact", "-abort_on", "empty_output", str(part)],
                 stdout=logf, stderr=logf, check=True, timeout=FETCH_LIMIT,
             )
         part.replace(source)
