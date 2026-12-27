@@ -685,6 +685,8 @@ async function submitCreate(form) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...names, url, notation }) });
     }
+    if (resp.status === 413)  // from us or, without JSON, from Cloudflare
+      throw new Error("the file is too big. The site takes files of up to 100 MB.");
     const d = await resp.json();
     if (resp.status === 429) {  // the note says why, and when
       status.textContent = "";
@@ -1797,6 +1799,7 @@ def scan_output(root: Path) -> dict:
 # own (key: the entry's salt), so nobody moves another's player.
 SEEKS: dict[str | None, dict] = {}
 CLAIMING = threading.Lock()  # AppHandler._claim
+BODY_LIMIT = 64 << 10  # bytes of a request other than an upload
 
 
 def seek_state(who: str | None) -> dict:
@@ -1979,7 +1982,9 @@ class AppHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        length = int(self.headers.get("Content-Length", 0))
+        if (length := self._length(BODY_LIMIT)) is None:
+            return
+        self.connection.settimeout(60)  # a stalled request must not hold its thread
         try:
             data = json.loads(self.rfile.read(length))
             if path == "/api/create":
@@ -2194,11 +2199,13 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+        remaining = self._length(ingest.SIZE_LIMIT if gate.enabled() else None)
+        if remaining is None:
+            return
         try:
             suffix = Path(q.get("filename", "")).suffix.lower()
             if suffix not in UPLOAD_EXTS:
                 raise ValueError(f"unsupported file type: {suffix or 'none'}")
-            remaining = int(self.headers.get("Content-Length", 0))
             version_dir = self._claim(q.get("project") or Path(q["filename"]).stem,
                                       q.get("version", ""))
         except (ValueError, KeyError) as e:
@@ -2239,6 +2246,18 @@ class AppHandler(SimpleHTTPRequestHandler):
         gate.keep(version_dir / "created", self.root)
         self._send_json(200, {"project": version_dir.parent.name,
                               "version": version_dir.name})
+
+    def _length(self, limit: int | None) -> int | None:
+        """How long the request's body says it is; None after refusing it."""
+        length = self.headers.get("Content-Length", "")
+        if not re.fullmatch(r"[0-9]{1,18}", length):
+            self._send_json(400, {"error": "the request does not tell its length"})
+        elif limit and int(length) > limit:
+            self._send_json(413, {"error": "too big"})
+        else:
+            return int(length)
+        self.close_connection = True  # the body is left unread
+        return None
 
     def _token(self) -> str | None:
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
