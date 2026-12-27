@@ -68,8 +68,8 @@ Design decisions, each of which broke something before it was made:
 
 Rebuild + push (layers ordered deps → models → code: the deps layer
 installs from `pyproject.toml` alone, so code-only changes rebuild and
-re-push only megabytes — fine even on atom's 11 Mbit uplink, because
-GHCR keeps the unchanged multi-GB layers):
+re-push only megabytes, because GHCR keeps the unchanged multi-GB
+layers):
 
 ```bash
 # stage a clean context — repo .cache also holds unrelated junk (uv,
@@ -112,12 +112,9 @@ vanished from the repo cache once (2026-09-21; restored from
 them). A context missing them would build an image that breaks the
 no-startup-downloads design without any build error.
 
-Build on atom, not gogo (checked 2026-09-21): gogo's 226 GB disk sits
-at ~99 % (~6 GB free after pruning), and this base image alone unpacks
-to 13 GB — gogo can neither build nor even pull it. Its 600 Mbit
-uplink still earns its keep for the small webapp image
-([operations.md](operations.md)); the layer reordering above is what
-made atom's slow uplink acceptable here.
+Build and push both images on atom. It has had a fast home uplink since
+2026-09-24. When atom is away from home, check its uplink before pushing
+the multi-GB layers.
 
 ## 2. The worker
 
