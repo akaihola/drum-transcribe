@@ -160,7 +160,7 @@ absolute.
   under `sources/<job>/` (the uploaded original, the published
   `source.<ext>`); results under `<song>/<version>/`.
 - The web app and the laptop use a **dedicated scoped key** (IAM
-  application `drum-transcribe-worker`, expires 2027-03-31), stored in
+  application `drum-transcribe-worker`, expires 2027-09-28), stored in
   the gitignored `.secrets.worker-s3.json` at the repo root. Since
   2026-10-03 its policy grants objects only
   (`ObjectStorageObjectsRead/Write/Delete` on project dallape), so it

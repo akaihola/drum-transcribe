@@ -8,6 +8,9 @@ provide background; their historical plans do not set task status.
 
 ## Unverified proposals
 
+- [41] Renew the Drumless keys before 28 September 2027
+  <!-- hai:{"id":"simple-5e8cbbec-90f7-4977-8d0e-8fd8884560d3","createdAt":"2026-12-27T22:36:56.573Z","updatedAt":"2026-12-27T22:36:56.573Z"} -->
+
 - [7] Verify recording
   <!-- hai:{"id":"simple-b4eb55961f8ad9a7","updatedAt":"2026-10-03T17:40:57.897Z"} -->
 
@@ -55,7 +58,7 @@ provide background; their historical plans do not set task status.
 
 [1]: docs/tasks/1-decide-scope-of-feedback-driven-correction.md
 
-<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40 -->
+<!-- hai:reserved-numbers:1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41 -->
 
 [2]: docs/tasks/2-pdf-export.md
 
@@ -76,6 +79,8 @@ provide background; their historical plans do not set task status.
 [37]: docs/tasks/37-keep-ipad-practice-tracks-in-sync-and-restore-the-opening.md
 
 [40]: docs/tasks/40-delete-the-merged-local-branches-antti-approved.md
+
+[41]: docs/tasks/41-renew-the-drumless-keys-before-28-september-2027.md
 
 ## Rules
 

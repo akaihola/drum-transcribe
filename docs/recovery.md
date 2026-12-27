@@ -25,7 +25,7 @@ done
 | file | what it is |
 |---|---|
 | `.secrets.throttle.env` | web app `CREATE_PASSWORDS` and `TOKEN_SECRET`; **`TOKEN_SECRET` cannot be recreated** — a new one logs every browser out of its password bypass |
-| `.secrets.worker-s3.json` | scoped S3 key for the results bucket (IAM application `drum-transcribe-worker`, expires 2027-03-31) |
+| `.secrets.worker-s3.json` | scoped S3 key for the results bucket (IAM application `drum-transcribe-worker`, expires 2027-09-28) |
 | `.secrets.jobs-s3.json` | the cloud web app's own S3 key, the only one the job-record bucket `drum-transcribe-jobs` admits (IAM application `drum-transcribe-webapp`, expires 2027-09-28); the container's `JOBS_ACCESS_KEY`/`JOBS_SECRET_KEY` |
 | `.secrets.separator.env` | who makes the drumless tracks (`SEPARATOR=scaleway` since 2026-11-06) and how the web app reaches that service: its address, the token the two share, and the access key of IAM application `drum-transcribe-separator-caller` ([operations.md](operations.md), "Separation service"). All can be made anew; a new token must also go to the `separator` container |
 | `.secrets.cloudflare.env` | main Cloudflare API token and account ID — Worker routes, the scanner rule, flips the `plokkaus` record. The long-lived token was due to expire on 2026-10-24, and Cloudflare refused it on 2026-12-21. The one put on atom on 2026-12-23 was made only for retiring Dallapé: meant to be short-lived, for Workers, routes and DNS, not WAF. Make a new one when it is next needed (Workers Scripts, Workers Routes, DNS and WAF: Edit; Zone: Read; only `vempai.men`) |
