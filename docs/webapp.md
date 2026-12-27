@@ -216,10 +216,11 @@ page's `<audio src="x.svg">` as `fetched.svg`. Then ffmpeg takes out the
 first audio track, of uploads too: MP3, AAC, Opus, Vorbis and FLAC are
 copied as they are into `source.mp3`, `.m4a`, `.ogg` or `.flac` (re-encoding
 the lossy ones as FLAC made them 5–10× bigger, and the page loads the whole
-original before it plays). Other lossless audio (`.wav`, `.aiff`, ALAC)
-becomes `source.flac` with every channel and sample as it was, or
-`source.wav` if its samples are 32-bit or wider, which FLAC would cut.
-Anything else becomes a stereo `source.flac`. ffmpeg writes `part.<ext>`,
+original before it plays). Copied out of a video, the same encoded sound can
+start or end about a hundredth of a second differently. `.wav` and `.aiff`
+become `source.wav` and ALAC `source.flac`, with every channel and sample as
+it was. Anything else becomes a stereo `source.flac`. A file without sound is
+refused. ffmpeg writes `part.<ext>`,
 which gets the name `source.<ext>` when it is whole, because the page plays
 `source.*` as soon as it is there. A retry makes the same file byte for byte
 (`+bitexact`): a take recorded over it checks that. The download or upload is

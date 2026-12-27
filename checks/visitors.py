@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import urllib.request
+import wave
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -191,6 +192,10 @@ for name, how in [
     ("upload.wav", ["-f", "lavfi", "-i", "aevalsrc=1.5*sin(2*PI*440*t):d=2",  # over full scale
                     "-c:a", "pcm_f32le"]),
     ("upload.wav", ["-f", "lavfi", "-i", "aevalsrc=0|0|0|sin(2*PI*50*t)|0|0:c=5.1:d=2"]),  # bass only
+    ("upload.wav", ["-f", "lavfi", "-i", f"aevalsrc={'|'.join(['sin(2*PI*50*t)'] * 12)}:d=2",
+                    "-c:a", "pcm_s24le"]),
+    ("upload.aiff", [*TONE, "-c:a", "pcm_s8", "-write_id3v2", "1"]),
+    ("upload.m4a", [*TONE, "-c:a", "alac"]),
     ("upload.mov", ["-f", "lavfi", "-i", "testsrc=d=2:s=64x64", *TONE, "-c:a", "aac",
                     "-c:v", "mpeg4", "-movflags", "use_metadata_tags"]),
 ]:
@@ -228,6 +233,17 @@ for name, how in [
             assert private not in text, (name, private)
     assert sound(source) == before, name
     print(f"ok  {name} becomes {source.name}, the same sound without its details")
+
+vdir = Path(tempfile.mkdtemp())
+with wave.open(str(vdir / "upload.wav"), "wb") as w:
+    w.setparams((2, 2, 44100, 0, "NONE", ""))
+try:
+    ingest._as_source(vdir, vdir / "upload.wav")
+except subprocess.CalledProcessError:
+    assert [p.name for p in vdir.iterdir()] == ["pipeline.log"], [*vdir.iterdir()]
+else:
+    raise AssertionError("a file without sound became a recording")
+print("ok  a file without sound is refused")
 
 # --- log lines
 

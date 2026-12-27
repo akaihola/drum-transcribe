@@ -58,7 +58,7 @@ for tone in ["tone.wav", "tone.mp3"]:
 links = serve(partial(SimpleHTTPRequestHandler, directory=str(site)))
 
 for n, (url, source) in enumerate([
-    ("/tone.wav", "source.flac"),
+    ("/tone.wav", "source.wav"),  # nothing is cut or squeezed
     ("/tone.mp3", "source.mp3"),  # lossy audio is kept as it is
     ("/evil.html", None),
     ("/evil.html?youtube.com", None),  # not YouTube: no yt-dlp saving evil.svg
@@ -98,7 +98,7 @@ def headers(path: str, **extra) -> dict:
 for path, extra, status in [
     ("/files/song/v0/planted.html", {}, 200),
     ("/files/song/v0/planted.svg", {}, 200),
-    ("/files/song/v0/source.flac", {"Range": "bytes=0-"}, 206),
+    ("/files/song/v0/source.wav", {"Range": "bytes=0-"}, 206),
     ("/files/song/v0/", {}, 200),  # directory listing
     ("/files/song/v0/missing.html", {}, 404),
 ]:
