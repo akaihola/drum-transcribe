@@ -209,22 +209,23 @@ as `youtube`.
 
 A link's download is never saved under a name the link or Drive gives it
 (`x.html` would be served back as a page): gdown and urllib save it as
-`fetched.bin`. yt-dlp names it after YouTube's format (`.webm`, `.m4a`), so
-it gets only links whose host is YouTube's — "youtube.com" anywhere else in
-a link once sent attacker pages to yt-dlp's generic fallback, which saved a
-page's `<audio src="x.svg">` as `fetched.svg`. Then ffmpeg takes out the
-first audio track, of uploads too: MP3, AAC, Opus, Vorbis and FLAC are
-copied as they are into `source.mp3`, `.m4a`, `.ogg` or `.flac` (re-encoding
-the lossy ones as FLAC made them 5–10× bigger, and the page loads the whole
-original before it plays). Copied out of a video, the same encoded sound can
-start or end about a hundredth of a second differently. `.wav` and `.aiff`
-become `source.wav` and ALAC `source.flac`, with every channel and sample as
-it was (FLAC holds 24 bits, so a 32-bit ALAC file would lose its last eight).
-Anything else becomes a stereo `source.flac`. A file without sound is
-refused. ffmpeg writes `part.<ext>`, which gets the name `source.<ext>` when it is whole, because the page plays
-`source.*` as soon as it is there. A retry makes the same file byte for byte
-(`+bitexact`): a take recorded over it checks that. The download or upload is
-deleted from the version's directory whether this worked or not.
+`fetched.bin`. yt-dlp names it after YouTube's format (`.webm`, `.m4a`), so it
+gets only links whose host is YouTube's — "youtube.com" anywhere else in a link
+once sent attacker pages to yt-dlp's generic fallback, which saved a page's
+`<audio src="x.svg">` as `fetched.svg`. Then ffmpeg takes out the first audio
+track, of uploads too: MP3, AAC, Opus, Vorbis and FLAC are copied as they are
+into `source.mp3`, `.m4a`, `.ogg` or `.flac` (re-encoding the lossy ones as
+FLAC made them 5–10× bigger, and the page loads the whole original before it
+plays). Copied out of a video, the same encoded sound can start or end about a
+hundredth of a second differently. Plain `.wav` and `.aiff` recordings (PCM)
+become `source.wav` and ALAC `source.flac`, with every channel and sample as it
+was (ffmpeg writes FLAC with at most 24 bits, so a 32-bit ALAC file would lose
+its last eight). Anything else becomes a stereo `source.flac`. A file without
+sound is refused. ffmpeg writes `part.<ext>`, which gets the name
+`source.<ext>` when it is whole, because the page plays `source.*` as soon as
+it is there. A retry makes the same file byte for byte (`+bitexact`): a take
+recorded over it checks that. The download or upload is deleted from the
+version's directory whether this worked or not.
 
 **Only the sound is published** (`_as_source`): tags, chapters and pictures
 don't reach `source.<ext>`, and ffmpeg logs only errors, since its usual
