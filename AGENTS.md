@@ -24,9 +24,10 @@ progress, completion and user acceptance.
   correct that step in `src/drum_transcribe/static/ytdlnis-guide.html`, in
   both languages, and remove its "Not yet tested" line.
 - Missing tools on this NixOS laptop: run via comma, e.g. `, mscore`.
-- Develop in agent@gogo's clone. Heavy testing and all deployment run in
-  akaihola@atom's clone `~/prg/drum-transcribe` (a global rule), the only
-  clone with the models, results and Python environment.
+- Develop in agent@tinni's clone. Pipeline tests run in akaihola@atom's clone
+  `~/prg/drum-transcribe`, the only clone with the models, results and
+  Python environment. Deploy from atom's separate release worktree, as the
+  `drum-transcribe-deployment` skill describes.
 
 ## Commands
 
