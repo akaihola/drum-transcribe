@@ -112,9 +112,8 @@ vanished from the repo cache once (2026-09-21; restored from
 them). A context missing them would build an image that breaks the
 no-startup-downloads design without any build error.
 
-Build and push both images on atom. It has had a fast home uplink since
-2026-09-24. When atom is away from home, check its uplink before pushing
-the multi-GB layers.
+Build and push the GPU image on atom. Check the upload speed before
+pushing the multi-GB layers.
 
 ## 2. The worker
 
