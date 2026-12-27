@@ -172,7 +172,7 @@ function filesHtml(section) {
   const log = $(`#gearmenu a[href$="/${v}/pipeline.log"]`);
   return out + group("Technical log", log &&
     row(log.getAttribute("href"), IC.log, "Pipeline log", "pipeline.log", 'target="_blank"'),
-    "No log for this version.");
+    locked ? "Needs a password: open your invite link in this browser first." : "No log for this version.");
 }
 
 // ---- score ----------------------------------------------------------------

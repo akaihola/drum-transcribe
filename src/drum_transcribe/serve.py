@@ -806,7 +806,7 @@ const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
   document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261225-failed">
-    <script type="module" src="/static/mobile.js?v=20261110-library"><\\/script>`);
+    <script type="module" src="/static/mobile.js?v=20261228-log"><\\/script>`);
 } else {
   document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261110-library"><\\/script>`);
 }
@@ -1081,23 +1081,26 @@ window.addEventListener("resize", () =>
 let vrvReady;
 let SCORE_SCALE = +(localStorage.scoreScale || 45);  // phones; % of Verovio size
 
-// Changing existing results needs the unlock password where the server is
-// throttled (the public site). Ask for it when refused, then retry — the
+// Changing existing results, and seeing the logs and comments, needs the
+// unlock password where the server is throttled (the public site). The
 // cookie /api/unlock sets lasts a year, so this happens once per browser.
+let locked = false;  // the server's word (/api/index): no password given yet
+async function askPassword() {
+  const password = prompt("This needs a password — ask the site " +
+                          "owner for one. It is remembered on this browser.");
+  if (!password) return false;
+  locked = !(await unlock(password)).ok;
+  if (locked) alert("Wrong password.");
+  else await Promise.all([...document.querySelectorAll(".score[data-url]")].map(loadFeedback));
+  return !locked;
+}
+
 async function postGated(url, body) {
   const send = () => fetch(url, { method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body) });
   const r = await send();
-  if (r.status !== 403) return r;
-  const password = prompt("Changing this needs a password — ask the site " +
-                          "owner for one. It is remembered on this browser.");
-  if (!password) return r;
-  const u = await fetch("/api/unlock", { method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password }) });
-  if (!u.ok) { alert("Wrong password."); return r; }
-  return send();
+  return r.status === 403 && await askPassword() ? send() : r;
 }
 
 async function deleteVersion(version) {
@@ -1188,6 +1191,7 @@ const rendered = {};  // version name -> piece key -> html last put on the page
 async function build() {
   const index = await fetch("/api/index").then(r => r.json());
   const project = index.projects.find(p => p.name === PROJECT);
+  locked = index.locked;
   const app = document.getElementById("app");
   const versions = project ? project.versions : [];
   const shown = versions.find(v => v.name === VERSION) || versions[0];
@@ -1219,7 +1223,8 @@ async function build() {
   document.getElementById("gearmenu").innerHTML =
     versions.filter(v => v.log).map(v =>
       `<a href="${v.log}">pipeline log — ${v.name}</a>`).join("") ||
-    "No pipeline logs yet.";
+    (locked ? `<button onclick="askPassword().then(ok => ok && location.reload())">Show
+      the pipeline logs (needs a password)</button>` : "No pipeline logs yet.");
   setVolume(localStorage.volume ?? 1);
   renderScores(app);
   for (const v of versions) {
@@ -1420,6 +1425,7 @@ function findSymbol(scoreEl, key) {
 }
 
 async function loadFeedback(scoreEl) {
+  if (locked) return;
   const { panel, version, variant } = fbContext(scoreEl);
   const r = await fetch(`/files/${PROJECT}/${version}/${variant}/feedback.json`);
   fbMaps[panel.id] = r.ok ? await r.json() : {};
@@ -1442,8 +1448,10 @@ function annotate(scoreEl) {
   }
 }
 
-function openFbMenu(sym, x, y) {
+async function openFbMenu(sym, x, y) {
   document.getElementById("fbmenu")?.remove();
+  // first: a comment there already must show, or saving would replace it
+  if (locked && !await askPassword()) return;
   const { panel, version, variant } = fbContext(sym);
   const key = symbolKey(sym);
   const existing = (fbMaps[panel.id] || {})[key] || { labels: [], text: "" };
@@ -1677,6 +1685,14 @@ document.addEventListener("DOMContentLoaded", () => {
 # a name slugify makes; the pages put names into HTML as they are, so no
 # other name under the output root may reach them
 NAME = re.compile(r"[a-z0-9-]+")
+# What the public site serves from the output root: to everyone what its pages
+# play, draw and offer for download, to password holders also the log and the
+# comments. Not links, original uploads or work files.
+PUBLIC_FILE = re.compile(
+    r"[a-z0-9-]+/[a-z0-9-]+/(source\.[A-Za-z0-9]+|beats\.json|"
+    r"(stems|stream|adtof|mdx23c|fused)/.+(?<!/feedback\.json))|_experiments/.+")
+HOLDERS_FILE = re.compile(
+    r"[a-z0-9-]+/[a-z0-9-]+/(pipeline\.log|(adtof|mdx23c|fused)/feedback\.json)")
 
 
 def slugify(text: str) -> str:
@@ -1715,8 +1731,9 @@ def _last_error(log: Path) -> str:
     return ([""] + re.findall(r"^ERROR: (.*)", tail, re.MULTILINE))[-1]
 
 
-def scan_output(root: Path) -> dict:
-    """Index of projects -> versions -> pipeline variants, from the file tree."""
+def scan_output(root: Path, locked: bool = False) -> dict:
+    """Index of projects -> versions -> pipeline variants, from the file tree;
+    ``locked``: for someone who may not open the HOLDERS_FILEs."""
     projects = []
     for project_dir in sorted(p for p in root.iterdir()
                               if p.is_dir() and NAME.fullmatch(p.name)):
@@ -1742,7 +1759,8 @@ def scan_output(root: Path) -> dict:
                 variants.append({
                     "name": variant_dir.name,
                     "files": {f.name: f"{rel}/{variant_dir.name}/{f.name}"
-                              for f in variant_dir.iterdir() if f.is_file()},
+                              for f in variant_dir.iterdir() if f.is_file()
+                              and not (locked and f.name == "feedback.json")},
                     "n_events": len(events),
                     "n_suspect": len(suspect),
                     "mscz_problems": problems.read_text()
@@ -1775,7 +1793,7 @@ def scan_output(root: Path) -> dict:
                 "drums": f"{rel}/{drums.relative_to(vdir)}" if drums else None,
                 "drumless": f"{rel}/{drumless.relative_to(vdir)}"
                 if drumless else None,
-                "log": f"{rel}/pipeline.log" if log.exists() else None,
+                "log": f"{rel}/pipeline.log" if log.exists() and not locked else None,
                 "error": (rec["status"] if rec["state"] == "failed" else "") if rec
                 else _last_error(log),
                 # a failed cloud GPU job can start over once its rentals are settled
@@ -1787,7 +1805,7 @@ def scan_output(root: Path) -> dict:
             })
         if versions:
             projects.append({"name": project_dir.name, "versions": versions})
-    return {"projects": projects}
+    return {"projects": projects, "locked": locked}
 
 
 # Latest play-from-bar request (from the MuseScore plugin); pages poll it.
@@ -1879,7 +1897,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             guide = Path(__file__).parents[2] / "docs" / "style-guide.html"
             self._send(guide.read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/index":
-            self._send(json.dumps(scan_output(self.root)).encode(), "application/json")
+            self._send_json(200, scan_output(self.root, locked=not self._trusted()))
         elif path == "/api/progress":
             project = parse_qs(urlparse(self.path).query).get("project", [""])[0]
             pdir = self.root / project
@@ -1902,6 +1920,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def do_HEAD(self):
+        self.send_error(405)  # the inherited one looks at any file under the root
+
     def _send_file(self) -> None:
         """Static file with byte-range support. Chromium sends `Range: bytes=0-`
         for media and treats the file as unseekable unless it gets a 206 back
@@ -1911,6 +1932,12 @@ class AppHandler(SimpleHTTPRequestHandler):
         links otherwise)."""
         rng = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         file = Path(self.translate_path(self.path))
+        path = file.relative_to(self.directory).as_posix()
+        if not file.is_file() or not (  # a directory would be listed
+                not gate.enabled() or PUBLIC_FILE.fullmatch(path)
+                or HOLDERS_FILE.fullmatch(path) and self._trusted()):
+            self.send_error(404)
+            return
         name = parse_qs(urlparse(self.path).query).get("download", [""])[0]
         self.save_as = name if re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+", name) else None
         kind = parse_qs(urlparse(self.path).query).get("playback", [""])[0]
@@ -1947,15 +1974,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
             return
-        if file.is_file() and file.suffix in AUDIO_EXTS and not file.stat().st_size:
+        if file.suffix in AUDIO_EXTS and not file.stat().st_size:
             # empty stand-in left by the cloud container's startup sync: the
             # audio stays in the bucket and the browser fetches it from there
             self.send_response(302)
-            self.send_header("Location", gate.presigned(
-                file.relative_to(self.directory).as_posix(), self.save_as))
+            self.send_header("Location", gate.presigned(path, self.save_as))
             self.end_headers()
             return
-        if not (rng and file.is_file()):
+        if not rng:
             super().do_GET()
             return
         size = file.stat().st_size
@@ -2263,6 +2289,10 @@ class AppHandler(SimpleHTTPRequestHandler):
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
         return cookie[gate.COOKIE].value if gate.COOKIE in cookie else None
 
+    def _trusted(self) -> bool:
+        """Whether this is a password holder's browser; on the laptop everyone's."""
+        return not gate.enabled() or gate.holder(self._token()) is not None
+
     def _may_edit(self) -> bool:
         """May this request change existing results? 403 (and False) if not.
 
@@ -2270,7 +2300,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         a re-run costs compute), so where creation is throttled they need the
         unlock password — the anonymous creation budget does not cover them.
         """
-        if not gate.enabled() or gate.holder(self._token()):
+        if self._trusted():
             return True
         self._send_json(403, {"error": "password needed"})
         return False

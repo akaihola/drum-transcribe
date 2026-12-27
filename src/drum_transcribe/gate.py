@@ -81,7 +81,7 @@ def allowance(root: Path, token: str | None) -> tuple[str, int | None, list[floa
     entry = holder(token)
     if entry is None:
         who, limit = "anon", int(os.environ.get("THROTTLE_MAX", "3"))
-    else:  # markers are public (/files/…): the salt stays out of them
+    else:  # markers were public (/files/…) once: the salt stays out of them
         who = hashlib.sha256(entry[0].encode()).hexdigest()[:12]
         if len(entry) < 3:
             return who, None, []

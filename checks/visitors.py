@@ -1,7 +1,9 @@
 """What visitors send in stays within its bounds: simultaneous requests
-share the allowance of new songs, links lead only to public servers,
-recordings lose the private details stored in the file, and no log line can
-break the pages.
+share the allowance of new songs, requests have a size limit, links lead only
+to public servers, recordings lose the private details stored in the file, and
+no log line can break the pages. And what the site gives out: the files its
+pages need, the logs and comments with a password only, and to each password
+holder their own play-from-bar requests.
 
     LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH uv run python checks/visitors.py
 """
@@ -80,6 +82,21 @@ def upload(port: int, name: str, headers: dict | None = None, whole: bool = True
     return conn.getresponse().status
 
 
+def ask(port: int, method: str, path: str, body: bytes = b"",
+        headers: dict | None = None) -> tuple[int, dict]:
+    """The status and JSON of one reply; ``headers`` may lie about the length."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    conn.putrequest(method, path)
+    for k, v in ({"Content-Length": str(len(body))} | (headers or {})).items():
+        if v is not None:
+            conn.putheader(k, v)
+    conn.endheaders(body)
+    reply = conn.getresponse()
+    text = reply.read()
+    is_json = reply.headers["Content-Type"] == "application/json"
+    return reply.status, json.loads(text) if is_json else {}
+
+
 def markers(root: Path) -> int:
     return len([*root.glob("*/*/created")])
 
@@ -122,6 +139,123 @@ assert upload(port, "song.mp3", whole=False) == 400
 assert not kept and not [*root.glob("*/*")], [*root.glob("*/*")]
 assert together(3, lambda i: upload(port, f"song{i}.mp3")) == [200] * 3
 print("ok  refused links and broken uploads use up nothing")
+
+# --- sizes
+
+port, root = app()
+kept.clear()
+for path in ("/api/create", "/api/unlock", "/api/feedback", "/api/seek"):
+    for length, status in ((None, 400), ("-1", 400), ("1_0", 400), ("9" * 30, 400),
+                           (str((64 << 10) + 1), 413)):
+        assert ask(port, "POST", path, headers={"Content-Length": length})[0] == status, (path, length)
+for length, status in ((None, 400), (str((100 << 20) + 1), 413)):
+    got = ask(port, "PUT", "/api/upload?filename=x.mp3", headers={"Content-Length": length})
+    assert got[0] == status, (length, got)
+assert not kept and not [*root.glob("*")], [*root.glob("*")]
+print("ok  requests over the size limits leave nothing behind")
+
+
+class Big(BaseHTTPRequestHandler):
+    def do_GET(self):  # "/told" says its size at once, "/untold" just goes on
+        self.send_response(200)
+        if self.path == "/told.mp3":
+            self.send_header("Content-Length", "5000")
+        self.end_headers()
+        self.wfile.write(b"x" * 5000)
+
+    def log_message(self, *args):
+        pass
+
+
+big = site(Big)
+for name in ("told", "untold"):
+    vdir = Path(tempfile.mkdtemp())
+    for limit, public in ((4999, True), (5000, True), (4999, False)):
+        with (patch.object(ingest, "SIZE_LIMIT", limit), patch.object(ingest, "check_url"),
+              patch.object(gate, "enabled", lambda public=public: public),
+              patch.object(ingest, "_PublicHTTP", http.client.HTTPConnection)):
+            try:
+                ingest._download(vdir, f"http://127.0.0.1:{big}/{name}.mp3")
+                fits = True
+            except ValueError as e:
+                assert "the recording is over" in str(e), e
+                fits = False
+        assert fits == (limit == 5000 or not public), (name, limit, public)
+        assert [p.name for p in vdir.glob("*.bin")] == ["fetched.bin"] * fits
+        for p in vdir.glob("*.bin"):
+            p.unlink()
+print("ok  a linked recording over the size limit is refused, on the public site only")
+
+# --- which files the site gives out
+
+port, root = app()
+FOR_ALL = ["source.mp3", "source.wav", "beats.json", "stems/htdemucs/drums.mp3",
+           "stream/ab12/0.webm",
+           "adtof/score.mscz", "adtof/events.json", "mdx23c/events.json", "fused/events.json"]
+FOR_HOLDERS = ["pipeline.log", "adtof/feedback.json", "mdx23c/feedback.json", "fused/feedback.json"]
+FOR_NOBODY = ["created", "source-url.txt", "upload.mp3", "fetched.bin", "part.wav", "keep-raw-bars",
+              "notation", "x.html", "workers/1/worker.log", "other/x.json", "source.mp3/x"]
+for name in FOR_ALL + FOR_HOLDERS + FOR_NOBODY[:-1]:
+    (root / "song/1" / name).parent.mkdir(parents=True, exist_ok=True)
+    (root / "song/1" / name).write_text('{"events": []}')
+for name in ("_experiments/slow/a.json", "x.json", "song/x.json", ".hidden/1/source.mp3"):
+    (root / name).parent.mkdir(parents=True, exist_ok=True)
+    (root / name).write_text("{}")
+STRANGER = {"Cookie": f"{gate.COOKIE}=guess"}
+for who, headers, served in [("a visitor", STRANGER, FOR_ALL),
+                             ("a password holder", OWNER, FOR_ALL + FOR_HOLDERS)]:
+    for name in FOR_ALL + FOR_HOLDERS + FOR_NOBODY:
+        for path in (f"song/1/{name}", f"song//1/./{name}", f"song/1/adtof/../{name}",
+                     f"song/1/{name}".replace("e", "%65")):
+            got = ask(port, "GET", f"/files/{path}", headers=headers)[0]
+            assert got == (200 if name in served else 404), (who, path, got)
+    for path in ("song/1/adtof", "song/1/adtof/", "song/1", "", "x.json", "song/x.json",
+                 ".hidden/1/source.mp3"):
+        assert ask(port, "GET", f"/files/{path}", headers=headers)[0] == 404, (who, path)
+    assert ask(port, "GET", "/files/_experiments/slow/a.json", headers=headers)[0] == 200
+    index = ask(port, "GET", "/api/index", headers=headers)[1]
+    [version] = index["projects"][0]["versions"]
+    listed = {v["name"]: "feedback.json" in v["files"] for v in version["variants"]}
+    holder = headers is OWNER
+    assert index["locked"] is not holder and bool(version["log"]) is holder, (who, index)
+    assert set(listed.values()) == {holder}, (who, listed)
+    print(f"ok  {who} gets {len(served)} of {len(FOR_ALL + FOR_HOLDERS + FOR_NOBODY)} files")
+with patch.dict(os.environ):
+    del os.environ["CREATE_PASSWORDS"]
+    assert all(ask(port, "GET", f"/files/song/1/{name}")[0] == 200
+               for name in FOR_ALL + FOR_HOLDERS + FOR_NOBODY[:-1])
+    index = ask(port, "GET", "/api/index")[1]
+    assert not index["locked"] and index["projects"][0]["versions"][0]["log"]
+print("ok  the laptop's own site gives all of them")
+
+# --- play from a bar
+
+GUEST = {"Cookie": f"{gate.COOKIE}={gate.token_for('pepper')}"}
+
+
+def seek(password: str | None, bar: int = 5) -> tuple[int, dict]:
+    return ask(port, "POST", "/api/seek", json.dumps(
+        {"bar": bar} | ({"password": password} if password else {})).encode())
+
+
+def seen(headers: dict) -> tuple:
+    state = ask(port, "GET", "/api/seek", headers=headers)[1]
+    return state["seq"], state["bar"], state["playing"]
+
+
+with (patch.dict(serve.SEEKS, clear=True), patch("time.sleep"), patch.dict(os.environ, CREATE_PASSWORDS=(
+        f"{password},{gate.hash_password('guest', 'pepper')}"))):
+    assert seek(None)[0] == seek("guess")[0] == 403
+    assert seen(STRANGER) == seen(OWNER) == seen(GUEST) == (0, 0, False)
+    assert seek("owner")[1]["playing"] and seek("guest", 9)[0] == 200
+    assert (seen(OWNER), seen(GUEST), seen(STRANGER)) == ((1, 5, True), (1, 9, True), (0, 0, False))
+    seek("owner")
+    assert (seen(OWNER), seen(GUEST), seen(STRANGER)) == ((2, 5, False), (1, 9, True), (0, 0, False))
+    boots = {ask(port, "GET", "/api/seek", headers=h)[1]["boot"] for h in (OWNER, GUEST, STRANGER)}
+    assert len(boots) == 3, boots
+    del os.environ["CREATE_PASSWORDS"]
+    assert seek(None, 7)[0] == 200 and seen({}) == (1, 7, True)
+print("ok  a play-from-bar request reaches only the pages of the one who sent it")
 
 # --- links lead only to public servers
 
