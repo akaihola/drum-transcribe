@@ -112,8 +112,10 @@ for path, extra, status in [
     assert "Location" not in h, (path, h)
     print(f"ok  {path} {status} is sandboxed")
 h = headers("/")
-assert h["status"] == 200 and "Content-Security-Policy" not in h, h
-print("ok  / (the app itself) is not sandboxed")
+policy = h["Content-Security-Policy"]
+assert h["status"] == 200 and policy.startswith("default-src 'self';") and "sandbox" not in policy, h
+assert "Strict-Transport-Security" not in h, h  # only where the site is public, over HTTPS
+print("ok  / (the app itself) has the pages' own policy instead")
 
 conn = http.client.HTTPConnection(app.removeprefix("http://"))
 conn.putrequest("OPTIONS", "http://[x/", skip_host=True)  # urlparse rejects it

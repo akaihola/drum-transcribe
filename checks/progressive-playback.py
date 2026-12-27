@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 from playwright.sync_api import sync_playwright
+from until import until
 
 from drum_transcribe import serve, streaming
 from drum_transcribe.beats import BeatGrid
@@ -124,20 +125,20 @@ def check(browser, width):
     page.evaluate("window.initialPractice = document.querySelector('section[data-song]').practice")
     pending.rename(source)
     page.evaluate("refreshVersion('1')")
-    page.wait_for_function("initialPractice.main.readyState >= 3")
+    until(page, "initialPractice.main.readyState >= 3")
     assert page.evaluate("!initialPractice.partial && !initialPractice.v.stream")
     if width > 640:
         assert page.evaluate("initialPractice.el.parentElement === document.querySelector('section[data-song]')")
     page.evaluate("initialPractice.set({speed:0.85})")
     page.click(".pp-play")
-    page.wait_for_function("!initialPractice.main.paused && !initialPractice.main.seeking")
+    until(page, "!initialPractice.main.paused && !initialPractice.main.seeking")
     if evidence:
         page.screenshot(path=str(evidence / f"original-{width}.png"), full_page=True)
     sound(page, 330)
     page.evaluate("initialPractice.move(18)")
     publish(2, 10)
     page.evaluate("refreshVersion('1')")
-    page.wait_for_function("initialPractice.partial?.next === 2")
+    until(page, "initialPractice.partial?.next === 2")
     page.wait_for_selector('[data-act="ready"]:visible')
     assert page.locator('.pp-row input').is_disabled(), "original fallback must not offer an inaudible mix"
     assert "Original at this position" in page.locator('.pp-source').inner_text()
@@ -146,7 +147,7 @@ def check(browser, width):
     sound(page, 330)
     page.click('[data-act="ready"]')
     assert page.evaluate("initialPractice === document.querySelector('section[data-song]').practice && initialPractice.playing")
-    page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
+    until(page, "document.querySelector('section[data-song]').practice.partial.available")
     if evidence:
         page.screenshot(path=str(evidence / f"early-{width}.png"), full_page=True)
     sound(page, 440)
@@ -157,24 +158,24 @@ def check(browser, width):
     page.evaluate("document.querySelector('section[data-song]').practice.set({drums:2})")
     sound(page, 2000)
     page.evaluate("document.querySelector('section[data-song]').practice.move(18)")
-    page.wait_for_function("!document.querySelector('section[data-song]').practice.partial.available")
+    until(page, "!document.querySelector('section[data-song]').practice.partial.available")
     sound(page, 330)
     publish(6, 30, True)
     page.evaluate("refreshVersion('1')")
-    page.wait_for_function("document.querySelector('section[data-song]').practice.partial.next === 6")
-    page.wait_for_function("document.querySelector('section[data-song]').practice.partial.available")
+    until(page, "document.querySelector('section[data-song]').practice.partial.next === 6")
+    until(page, "document.querySelector('section[data-song]').practice.partial.available")
     sound(page, 2000)
     stems = version / "stems" / "htdemucs" / "source"
     stems.mkdir(parents=True, exist_ok=True)
     for name in ("drums", "no_drums"):
         (stems / (name + ".ogg")).write_bytes((version / (name + ".ogg")).read_bytes())
     page.evaluate("refreshVersion('1')")
-    page.wait_for_function("!!document.querySelector('section[data-song]').practice.v.drumless")
+    until(page, "!!document.querySelector('section[data-song]').practice.v.drumless")
     position = page.evaluate("document.querySelector('section[data-song]').practice.main.currentTime")
     page.click(".pp-play")
-    page.wait_for_function("!document.querySelector('section[data-song]').practice.partial")
+    until(page, "!document.querySelector('section[data-song]').practice.partial")
     # A paused source change must finish loading and seeking before sound is measured.
-    page.wait_for_function("""() => {
+    until(page, """() => {
       const p=document.querySelector('section[data-song]').practice;
       return [p.main,p.drums].every(e=>e.readyState>=3&&!e.seeking)
         && Math.abs(p.main.currentTime-p.drums.currentTime)<0.05;
@@ -182,7 +183,7 @@ def check(browser, width):
     resumed = page.evaluate("document.querySelector('section[data-song]').practice.main.currentTime")
     assert abs(resumed - position) < 0.2, ("handover lost position", position, resumed)
     page.click(".pp-play")
-    page.wait_for_function("""() => {
+    until(page, """() => {
       const p=document.querySelector('section[data-song]').practice;
       return [p.main,p.drums].every(e=>!e.paused&&!e.seeking&&e.readyState>=3)
         && Math.abs(p.main.currentTime-p.drums.currentTime)<0.05;
@@ -191,7 +192,7 @@ def check(browser, width):
     page.click(".pp-play")
     page.reload()
     page.wait_for_selector(".pp-play")
-    page.wait_for_function("document.querySelector('section[data-song]').practice?.main.readyState >= 3")
+    until(page, "document.querySelector('section[data-song]').practice?.main.readyState >= 3")
     assert page.evaluate("""() => {
       const p=document.querySelector('section[data-song]').practice;
       return !p.partial && !!p.v.drumless && p.s.speed===0.85 && p.s.drums===2;

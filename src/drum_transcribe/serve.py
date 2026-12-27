@@ -65,6 +65,13 @@ STATIC_ASSETS = {f"/static/{name}" for name in (
       for f in (Path(__file__).parent / "static").glob(pattern)}
 # Big, and never changed under the same name: browsers keep them.
 KEPT_ASSET = re.compile(r"/static/(verovio-[\d.]+\.js|fonts/.+\.woff2)")
+# What the pages may load, and from where; {bucket} is where the public site's
+# audio is. Inline scripts stay allowed: the pages are made of them.
+POLICY = ("default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' "
+          "https://www.youtube.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
+          "img-src 'self' data:; media-src 'self' data: blob:{bucket}; connect-src 'self' blob:{bucket}; "
+          "frame-src 'self' https://www.youtube.com; object-src 'none'; base-uri 'none'; "
+          "form-action 'self'; frame-ancestors 'self'")
 # "Add to Home screen": the icon's name and picture, opening on the front
 # page; once added on Android, the site is in other apps' Share menus, and a
 # shared link arrives as /?url=…&text=…&title=… (the link is often in text).
@@ -1822,6 +1829,7 @@ def seek_state(who: str | None) -> dict:
 
 
 class AppHandler(SimpleHTTPRequestHandler):
+    bucket = ""  # POLICY's, from serve()
     extensions_map = SimpleHTTPRequestHandler.extensions_map | {".woff2": "font/woff2"}
 
     def __init__(self, *args, root: Path, **kwargs):
@@ -1838,13 +1846,17 @@ class AppHandler(SimpleHTTPRequestHandler):
             path = "/files/"
         self.send_header("Cache-Control", "max-age=31536000"
                          if KEPT_ASSET.fullmatch(path) and path in STATIC_ASSETS else "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if gate.enabled():  # the public site: never without encryption again
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         if path.startswith("/files/"):
             # A visitor's link or a rented GPU host can put any file here:
             # never let the browser run one as a page of this site.
-            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
             if getattr(self, "save_as", None):
                 self.send_header("Content-Disposition", f'attachment; filename="{self.save_as}"')
+        else:
+            self.send_header("Content-Security-Policy", POLICY.format(bucket=self.bucket))
         super().end_headers()
 
     def translate_path(self, path: str) -> str:
@@ -2375,6 +2387,8 @@ def serve(root: Path, host: str = "0.0.0.0", port: int = 8765) -> None:
         raise SystemExit("CREATE_PASSWORDS is set but TOKEN_SECRET is not")
     root.mkdir(parents=True, exist_ok=True)
     if jobs.enabled():
+        s3, bucket = gate.results_bucket()
+        AppHandler.bucket = f" {s3.meta.endpoint_url}/{bucket}/"
         coordinator.start(root)
     handler = partial(AppHandler, root=root)
     httpd = ThreadingHTTPServer((host, port), handler)
