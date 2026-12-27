@@ -213,17 +213,27 @@ A link's download is never saved under a name the link or Drive gives it
 it gets only links whose host is YouTube's — "youtube.com" anywhere else in
 a link once sent attacker pages to yt-dlp's generic fallback, which saved a
 page's `<audio src="x.svg">` as `fetched.svg`. Then ffmpeg takes out the
-first audio track, of uploads too: MP3, AAC, Opus and Vorbis are copied as
-they are into `source.mp3`, `.m4a` or `.ogg` (re-encoding them as FLAC made
-them 5–10× bigger, and the page loads the whole original before it plays);
-anything else becomes `source.flac` (lossless: it may be a `.wav`). The
-download or upload is deleted whether this worked or not.
+first audio track, of uploads too: MP3, AAC, Opus, Vorbis and FLAC are
+copied as they are into `source.mp3`, `.m4a`, `.ogg` or `.flac` (re-encoding
+the lossy ones as FLAC made them 5–10× bigger, and the page loads the whole
+original before it plays). Other lossless audio (`.wav`, `.aiff`, ALAC)
+becomes `source.flac` with every channel and sample as it was, or
+`source.wav` if its samples are 32-bit or wider, which FLAC would cut.
+Anything else becomes a stereo `source.flac`. ffmpeg writes `part.<ext>`,
+which gets the name `source.<ext>` when it is whole, because the page plays
+`source.*` as soon as it is there. A retry makes the same file byte for byte
+(`+bitexact`): a take recorded over it checks that. The download or upload is
+deleted from the version's directory whether this worked or not.
 
 **Only the sound is published** (`_as_source`): tags, chapters and pictures
 don't reach `source.<ext>`, and ffmpeg logs only errors, since its usual
 report prints a phone video's place and time into `pipeline.log`. ffmpeg and
 ffprobe may open only the file they are given (`FILE_ONLY`), not addresses
-that a playlist passed off as a recording names.
+that a playlist passed off as a recording names. Two things this doesn't
+cover: recordings made before 2026-12-27 are as they were, and in the cloud
+the uploaded original stays, unpublished, in the results bucket as
+`sources/<job>/upload.<ext>` until its version is deleted (a restarted
+container makes `source.<ext>` from it).
 
 **YouTube only on the laptop.** YouTube answered the cloud site's own
 yt-dlp with "Sign in to confirm you're not a bot" (2026-10-14). Until

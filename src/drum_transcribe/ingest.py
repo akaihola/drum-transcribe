@@ -27,9 +27,10 @@ from urllib.parse import unquote, urlencode, urlparse
 from . import gate
 
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".opus", ".aac", ".aiff"}
-# Lossy audio kept as it is, under the ending chosen here; re-encoding it as
-# FLAC would make it 5-10x bigger.
-KEPT_CODECS = {"mp3": ".mp3", "aac": ".m4a", "opus": ".ogg", "vorbis": ".ogg"}
+# Audio kept as it is, under the ending chosen here; re-encoding the lossy ones
+# as FLAC would make them 5-10x bigger.
+KEPT_CODECS = {"mp3": ".mp3", "aac": ".m4a", "opus": ".ogg", "vorbis": ".ogg",
+               "flac": ".flac"}
 # For ffmpeg and ffprobe: read the given file only, never an address that a
 # playlist passed off as a recording names.
 FILE_ONLY = ["-protocol_whitelist", "file"]
@@ -316,15 +317,24 @@ def _as_source(version_dir: Path, fetched: Path) -> Path:
         ).stdout.strip()
         if codec in KEPT_CODECS:
             source, how = version_dir / f"source{KEPT_CODECS[codec]}", ["-c:a", "copy"]
-        else:  # lossless: it may well be a .wav
-            source, how = version_dir / "source.flac", ["-ac", "2"]
+        elif wide := re.fullmatch(r"pcm_([fs](?:32|64))[lb]e", codec):  # FLAC would cut it
+            source, how = version_dir / "source.wav", ["-c:a", f"pcm_{wide[1]}le"]
+        else:  # as stereo, unless the file is lossless (.wav, .aiff): that stays exact
+            source = version_dir / "source.flac"
+            how = [] if codec == "alac" or codec.startswith("pcm_") else ["-ac", "2"]
+        # the page plays source.* as soon as it is there, so it gets that name when whole
+        part = version_dir / f"part{source.suffix}"
         with open(version_dir / "pipeline.log", "a") as logf:
             subprocess.run(
                 ["ffmpeg", "-v", "error", "-y", *FILE_ONLY, "-i", str(fetched),
                  "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
-                 *how, str(source)],
+                 # the same bytes on a retry: a take recorded over them checks that
+                 *how, "-fflags", "+bitexact", str(part)],
                 stdout=logf, stderr=logf, check=True, timeout=FETCH_LIMIT,
             )
+        part.replace(source)
     finally:
         fetched.unlink()
+        for left in version_dir.glob("part.*"):
+            left.unlink()
     return source

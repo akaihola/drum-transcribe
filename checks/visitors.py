@@ -173,7 +173,7 @@ for text in (f"#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:9,\n{address}\n#EXT-X-E
             raise AssertionError(f"{name}: a playlist became a recording")
         progress._duration(vdir / name, 0)
 # ffmpeg 4.4 to 9.0 refuse these by default too, so this passes without FILE_ONLY
-assert not hits and not [*vdir.glob("source.*")], hits
+assert not hits and not [*vdir.glob("source.*"), *vdir.glob("part.*")], hits
 print("ok  a playlist's addresses are not opened")
 
 # --- private details stored in a recording
@@ -187,6 +187,10 @@ for name, how in [
     ("upload.opus", [*TONE, "-c:a", "libopus"]),
     ("upload.flac", TONE),
     ("upload.wav", TONE),
+    ("upload.aiff", [*TONE, "-c:a", "pcm_s24be", "-write_id3v2", "1"]),
+    ("upload.wav", ["-f", "lavfi", "-i", "aevalsrc=1.5*sin(2*PI*440*t):d=2",  # over full scale
+                    "-c:a", "pcm_f32le"]),
+    ("upload.wav", ["-f", "lavfi", "-i", "aevalsrc=0|0|0|sin(2*PI*50*t)|0|0:c=5.1:d=2"]),  # bass only
     ("upload.mov", ["-f", "lavfi", "-i", "testsrc=d=2:s=64x64", *TONE, "-c:a", "aac",
                     "-c:v", "mpeg4", "-movflags", "use_metadata_tags"]),
 ]:
@@ -199,13 +203,26 @@ for name, how in [
     raw = (vdir / name).read_bytes()
     assert b"Pirkko" in raw or GPS.encode() in raw, name
 
-    def sound(path: Path) -> bytes:
-        return subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "2",
-                               "-f", "s16le", "-"], check=True, capture_output=True).stdout
+    def sound(path: Path) -> list[bytes]:
+        """Channels and rate, then every sample, all channels, nothing rounded."""
+        return [subprocess.run([*how, str(path), *out], check=True, capture_output=True).stdout
+                for how, out in [
+                    (["ffprobe", "-v", "error", "-select_streams", "a:0", "-of", "csv=p=0",
+                      "-show_entries", "stream=channels,sample_rate"], []),
+                    (["ffmpeg", "-v", "error", "-i"], ["-map", "0:a:0", "-f", "f64le", "-"])]]
+
+    def converted(*args, run=subprocess.run, vdir=vdir, **kwargs):
+        done = run(*args, **kwargs)
+        assert not [*vdir.glob("source.*")], "the page could play a part of it"
+        return done
 
     before = sound(vdir / name)
-    source = ingest._as_source(vdir, vdir / name)
-    assert [p.name for p in vdir.glob("[!p]*")] == [source.name], [*vdir.iterdir()]
+    with patch("subprocess.run", converted):
+        source = ingest._as_source(vdir, vdir / name)
+    assert {p.name for p in vdir.iterdir()} == {source.name, "pipeline.log"}, [*vdir.iterdir()]
+    first = source.read_bytes()
+    (vdir / name).write_bytes(raw)  # a retry
+    assert ingest._as_source(vdir, vdir / name).read_bytes() == first, name
     for text in (source.read_bytes(), (vdir / "pipeline.log").read_bytes()):
         for private in (b"Pirkko", b"60.1699", b"2026-01-02", b"com.apple", b"creation_time"):
             assert private not in text, (name, private)
