@@ -36,6 +36,9 @@ packages = ["src/drum_transcribe"]
 
 [tool.uv]
 environments = ["sys_platform == 'linux'"]
+# vastai pins versions with known holes (pillow 12.2.0, cryptography 49.0.0),
+# in its newest release too (1.15.1, 2026-12-28)
+override-dependencies = ["pillow>=13", "cryptography>=50"]
 
 [tool.uv.sources]
 adtof-pytorch = { git = "https://github.com/xavriley/ADTOF-pytorch" }
