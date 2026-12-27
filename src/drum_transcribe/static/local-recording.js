@@ -65,7 +65,7 @@ async function fingerprint(bytes) {
 // Latency correction in ms: one setting per browser, because it belongs to
 // the headphones and microphone, not to a song.
 const latencyMs = () => +(localStorage.latency ?? 60);
-const MEDIA = "audio, yt-audio, practice-audio";
+const MEDIA = "audio, practice-audio";
 class PracticeAudio extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
@@ -282,10 +282,12 @@ export class Recording {
       (this.mode === "mute" || this.trackGain === 0 ||
         !(this.track ?? this.preview)?.segments.length);
   }
+  // Only when asked for: YouTube's player tells YouTube who listens to what.
   mountVideo() {
     const video = this.video = document.createElement("backing-video");
     video.setAttribute("video", this.version.youtube);
     video.setAttribute("aria-label", "YouTube backing track");
+    video.currentTime = this.current();
     this.ui.querySelector(".backing-media").append(video);
     video.addEventListener("play", () => {
       if (!this.wantsVideo()) { video.pause(); return; }
@@ -305,6 +307,8 @@ export class Recording {
       this.sync();
       this.status("YouTube could not play here. Using the downloaded audio.");
     });
+    if (this.playing && this.wantsVideo()) this.schedule();
+    this.sync();
   }
   mount() {
     const fader = (key, min, max, name) =>
@@ -333,6 +337,7 @@ export class Recording {
       <div class="rec-head ruler">bars</div><canvas data-draw="ruler"></canvas>
       <div class="rec-head backing"><div class="backing-heading"><b>Backing</b><div class="backing-tools"></div></div>
         <select data-control="backing" aria-label="Backing"></select>
+        <button class="show-video" data-action="video" title="This page then connects to YouTube" hidden>Show YouTube's player</button>
         <label class="rec-fader">${fader("backingGain", -60, 6, "Backing level")}</label>
         <span class="rec-meter" data-meter="backing"><i></i></span>
       </div><div class="backing-media"><output class="backing-loading" data-backing-loading role="status" hidden></output><canvas data-draw="backing"></canvas></div>
@@ -351,7 +356,6 @@ export class Recording {
       details.innerHTML = "<summary>Track help and downloads</summary>";
       this.ui.querySelector(".rec-head.backing").append(details);
       details.append(flow);
-      if (this.version.youtube) this.mountVideo();
     }
     this.ui.onclick = (e) => {
       const button = e.target.closest("[data-action], [data-view]");
@@ -503,6 +507,7 @@ export class Recording {
           this.track.undoLast();
           this.edited();
         }),
+      video: () => this.mountVideo(),
       menu: () => this.menu(this.ui.querySelector("[data-menu]").hidden),
       download: () => this.run(() => this.download()),
       import: () => this.ui.querySelector("[data-import]").click(),
@@ -1518,7 +1523,7 @@ export class Recording {
       active.backingKey = null;
       active.sync();
     }
-    document.querySelectorAll("audio, yt-audio").forEach((a) => a.pause());
+    document.querySelectorAll("audio").forEach((a) => a.pause());
     if (this.playing) return;
     if (this.passage) await this.finishCapture();
     if (this.sourceChanged && (this.mode !== "playback" || !this.solo))
@@ -1795,6 +1800,8 @@ export class Recording {
   sync() {
     const loading = !!this.pendingBacking, video = this.wantsVideo();
     if (this.video) this.video.hidden = loading || !video;
+    this.ui.querySelector('[data-action="video"]').hidden =
+      !this.supported || !this.version.youtube || !!this.video || this.selected !== "src";
     this.ui.querySelector('[data-draw="backing"]').hidden = loading || video;
     const waiting = this.ui.querySelector('[data-backing-loading]');
     waiting.hidden = !loading;

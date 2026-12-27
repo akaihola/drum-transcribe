@@ -58,9 +58,13 @@ STATIC_ASSETS = {f"/static/{name}" for name in (
     "recording-wav.js", "recording-export.js", "recording-grid.js",
     "mobile.css", "mobile.js", "practice.js", "track-layout.css", "track-layout.js",
     "icon-192.png", "icon-512.png", "progressive.js", "progressive-desktop.js",
-    "audio-timing.js", "timing-pulses.m4a",
-)} | {f"/static/{f.relative_to(Path(__file__).parent / 'static')}"  # the phone guide's screenshots,
-      for f in (Path(__file__).parent / "static" / "ytdlnis-guide").rglob("*.png")}  # English and fi/
+    "audio-timing.js", "timing-pulses.m4a", "verovio-6.5.0.js", "fonts/fonts.css",
+)} | {f"/static/{f.relative_to(Path(__file__).parent / 'static')}"
+      for pattern in ("ytdlnis-guide/**/*.png",  # the phone guide's screenshots, English and fi/
+                      "fonts/*.woff2")
+      for f in (Path(__file__).parent / "static").glob(pattern)}
+# Big, and never changed under the same name: browsers keep them.
+KEPT_ASSET = re.compile(r"/static/(verovio-[\d.]+\.js|fonts/.+\.woff2)")
 # "Add to Home screen": the icon's name and picture, opening on the front
 # page; once added on Android, the site is in other apps' Share menus, and a
 # shared link arrives as /?url=…&text=…&title=… (the link is often in text).
@@ -79,8 +83,7 @@ MANIFEST = {
 FONTS = """
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/fonts/fonts.css">
 """
 
 STYLE = """
@@ -118,15 +121,6 @@ STYLE = """
   .vol { margin-left: auto; display: flex; align-items: center; gap: .4rem;
          color: var(--ink-quiet); font-size: .9rem; }
   .vol input { accent-color: var(--teal); width: 8rem; }
-  /* YouTube's own player, cropped to its compact-layout control strip
-     (progress bar on top, play/pause in the middle). */
-  yt-audio { display: block; position: relative; overflow: hidden;
-             height: 2.6rem; border-radius: 6px; background: #000; }
-  yt-audio iframe { position: absolute; top: -.6rem; left: 0; width: 100%;
-                    height: 4.4rem; border: 0; }
-  /* Before the first play YouTube covers its own play button with a
-     share/"watch on YouTube" row at this size; this catches the click. */
-  yt-audio button { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .player audio::-webkit-media-controls-enclosure { background: var(--paper);
                                                     border-radius: 999px; }
   .ic { width: 1.25em; height: 1.25em; vertical-align: -.3em; margin-right: .25em; }
@@ -795,9 +789,8 @@ PROJECT_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>drum-transcribe</title>__FONTS__<style>__STYLE__</style>
-<link rel="stylesheet" href="/static/track-layout.css">
-<script src="/static/track-layout.js"></script>
-<script src="https://www.verovio.org/javascript/latest/verovio-toolkit-wasm.js" defer></script>
+<link rel="stylesheet" href="/static/track-layout.css?v=20261228-video">
+<script src="/static/track-layout.js?v=20261228-video"></script>
 <script>
 // Phones get their own layout (static/mobile.css + .js, the practice player;
 // bump ?v= when changing them or practice.js: the CDN keeps old copies); the
@@ -826,7 +819,7 @@ __HELP__
 <div id="addform" hidden>
 __CREATE_FORM__
 </div>
-<script type="module" src="/static/local-recording.js?v=20261108-ready-part"></script>
+<script type="module" src="/static/local-recording.js?v=20261228-video"></script>
 <script>
 // Each version has its own address, /p/<project>/<version>.
 const [PROJECT, VERSION] = location.pathname.split("/").slice(2).map(decodeURIComponent);
@@ -845,7 +838,7 @@ const IC_CLOUD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curren
   A6 6 0 0 0 6.6 9.3 4.6 4.6 0 0 0 7 18.5z"/></svg>`;
 
 const INFO = {
-  original: "The recording this version was made from — the sound of your upload or link. In songs added since the end of 2026, titles, pictures, and the place and time of recording stored in the file are left out. Local recording plays the downloaded audio. Where local recording is unavailable, a YouTube link uses YouTube's own player.",
+  original: "The recording this version was made from — the sound of your upload or link. In songs added since the end of 2026, titles, pictures, and the place and time of recording stored in the file are left out. For a song from a YouTube link, Show YouTube's player plays it from YouTube instead: only then does this page connect to YouTube.",
   drums: "Only the drums, pulled out of the full mix by Demucs, a neural network that separates instruments. All transcription starts from this.",
   drumless: "The rest of the band, with the drums removed by Demucs. Play along on your own kit. Some drum sound may remain. Download it to play along away from this page.",
   sonis: "The original recording with a synthetic blip added at every transcribed hit: low thump = kick, snappy noise = snare, high ticks = hi-hat and cymbals. A missing blip is a missed hit; a blip with nothing under it is a false detection. Each pipeline gets its own sonification so you can compare them by ear.",
@@ -898,13 +891,11 @@ function node(task, cls, icon, label, info, player, download = "") {
   </figure>`;
 }
 
-// A version made from a YouTube link plays its original in YouTube's own
-// embedded player. This element gives it the <audio> interface the page
-// relies on (paused, currentTime, volume, play(), pause(), "play" and
-// "timeupdate" events), so bar highlighting, click-a-bar and the MuseScore
-// plugin drive it like any other player.
+// YouTube's own embedded player, for the recorder's Backing lane (Show
+// YouTube's player) with the parts of the <audio> interface it relies on
+// (paused, currentTime, volume, play(), pause() and the events).
 let ytApi;
-class YtAudio extends HTMLElement {
+customElements.define("backing-video", class extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
     ytApi ??= new Promise((resolve, reject) => {
@@ -913,10 +904,6 @@ class YtAudio extends HTMLElement {
         { src: "https://www.youtube.com/iframe_api", onerror: reject }));
     });
     this.innerHTML = `<div></div>`;
-    if (this.tagName === "YT-AUDIO") {
-      this.insertAdjacentHTML("beforeend", `<button title="play"></button>`);
-      this.lastChild.onclick = () => this.play();
-    }
     this.playing = false;
     ytApi.then(() => { if (!this.isConnected) return; this.yt = new YT.Player(this.firstChild, {
       videoId: this.getAttribute("video"),
@@ -925,14 +912,14 @@ class YtAudio extends HTMLElement {
         onReady: () => {
           this.ready = true;
           this.volume = this.vol ?? 1;
-          if (this.start != null) this.yt.seekTo(this.start, true);
-          if (this.playing) this.yt.playVideo();
+          // seekTo starts a video that has not played yet, so only when wanted
+          if (this.playing) { this.yt.seekTo(this.start ?? 0, true); this.yt.playVideo(); }
+          else this.yt.cueVideoById(this.getAttribute("video"), this.start ?? 0);
         },
         onStateChange: e => {
           clearInterval(this.timer);
           if (e.data === YT.PlayerState.PLAYING) {
             this.playing = true;
-            this.querySelector("button")?.remove();
             this.dispatchEvent(new Event("play"));
             this.timer = setInterval(() => this.dispatchEvent(new Event("timeupdate")), 250);
           } else if (e.data !== YT.PlayerState.BUFFERING) {
@@ -955,10 +942,8 @@ class YtAudio extends HTMLElement {
   set volume(v) { this.vol = +v; if (this.ready) this.yt.setVolume(this.vol * 100); }
   play() { this.playing = true; if (this.ready) this.yt.playVideo(); }
   pause() { this.playing = false; if (this.ready) this.yt.pauseVideo(); }
-}
-customElements.define("yt-audio", YtAudio);
-customElements.define("backing-video", class extends YtAudio {});
-const MEDIA = "audio, yt-audio, practice-audio";
+});
+const MEDIA = "audio, practice-audio";
 
 function dragFile(e, name, url) {
   e.dataTransfer.setData("DownloadURL",
@@ -1078,7 +1063,13 @@ function showPanel(panel) {
 window.addEventListener("resize", () =>
   document.querySelectorAll(".vtabs > .tabpanel.active").forEach(drawArrows));
 
-let vrvReady;
+// Verovio, which draws the scores: 8 MB, so only for a page that has one.
+let verovioReady, drawn = 0;
+const loadVerovio = () => verovioReady ??= new Promise((resolve, reject) =>
+  document.head.append(Object.assign(document.createElement("script"), {
+    src: "/static/verovio-6.5.0.js",
+    onload: () => verovio.module.onRuntimeInitialized = resolve,
+    onerror: () => { verovioReady = null; reject(); } })));
 let SCORE_SCALE = +(localStorage.scoreScale || 45);  // phones; % of Verovio size
 
 // Changing existing results, and seeing the logs and comments, needs the
@@ -1146,8 +1137,7 @@ function versionPieces(v) {
       “+ add a version” tab, for example by uploading its audio file. The
       pipeline log (gear button, top right) has the details.</p>`,
     src: node("src", "node-src", IC_WAVE, "original", infoBtn(v.name, "original"),
-              v.youtube && v.source && !(isSecureContext && window.AudioWorkletNode) ? `<yt-audio video="${v.youtube}"></yt-audio>`
-                                    : audioTag(v.source)),
+              audioTag(v.source)),
     drums: node("drums", "node-drums", IC_DRUM, "drums stem", infoBtn(v.name, "drums"),
                 audioTag(v.drums)),
     drumless: node("drumless", "drumless", IC_WAVE, "without drums",
@@ -1366,7 +1356,15 @@ async function renderScores(root) {
   // Keep mode state out of the cached HTML used to detect changed results.
   root.querySelectorAll(".comment-toggle").forEach(btn =>
     btn.setAttribute("aria-pressed", String(commentMode)));
-  await vrvReady;
+  const scores = [...root.querySelectorAll(".score[data-url]")], turn = ++drawn;
+  if (!scores.length) return;
+  for (const el of scores) el.turn = turn;
+  try { await loadVerovio(); }
+  catch {
+    for (const el of scores)
+      el.textContent = "The score could not be drawn. Reload the page to try again.";
+    return;
+  }
   const tk = new verovio.toolkit();
   // Phones: engrave for the actual width at a readable size (SCORE_SCALE,
   // adjustable), instead of shrinking a desktop-wide page.
@@ -1379,8 +1377,9 @@ async function renderScores(root) {
                   ...(NARROW && { pageHeight: 60000, pageMarginLeft: 20, pageMarginRight: 20,
                                   pageMarginTop: 20, pageMarginBottom: 20 }),
                   svgAdditionalAttribute: ["measure@n"] });
-  for (const el of root.querySelectorAll(".score[data-url]")) {
+  for (const el of scores) {
     let xml = await fetch(el.dataset.url).then(r => r.text());
+    if (el.turn !== turn) continue;  // drawn anew meanwhile, say in another size
     // Phones: the "Percussion"/"Perc" staff labels would eat a quarter of the width.
     if (NARROW) xml = xml.replace(/<part-name>[^<]*<\\/part-name>/g, "<part-name></part-name>")
       .replace(/<(part|instrument)-abbreviation>[^<]*<\\/\\1-abbreviation>/g, "");
@@ -1670,13 +1669,7 @@ document.addEventListener("click", e => {
   showPanel(tabs.querySelector(":scope > .tabpanel.active"));
 });
 
-document.addEventListener("DOMContentLoaded", () => {
-  vrvReady = new Promise(resolve => {
-    if (verovio.module.calledRun) resolve();
-    else verovio.module.onRuntimeInitialized = resolve;
-  });
-  build();
-});
+document.addEventListener("DOMContentLoaded", build);
 </script>
 </body></html>
 """
@@ -1829,6 +1822,8 @@ def seek_state(who: str | None) -> dict:
 
 
 class AppHandler(SimpleHTTPRequestHandler):
+    extensions_map = SimpleHTTPRequestHandler.extensions_map | {".woff2": "font/woff2"}
+
     def __init__(self, *args, root: Path, **kwargs):
         self.root = root
         super().__init__(*args, directory=str(root), **kwargs)
@@ -1837,12 +1832,13 @@ class AppHandler(SimpleHTTPRequestHandler):
         # Pipeline re-runs replace result files in place; force the browser to
         # revalidate (cheap 304s via Last-Modified) so a reload never renders
         # stale artifacts from the heuristic cache.
-        self.send_header("Cache-Control", "no-cache")
         try:  # do_GET's own test
-            files = urlparse(self.path).path.startswith("/files/")
+            path = urlparse(self.path).path
         except (AttributeError, ValueError):  # answering a garbled request
-            files = True
-        if files:
+            path = "/files/"
+        self.send_header("Cache-Control", "max-age=31536000"
+                         if KEPT_ASSET.fullmatch(path) and path in STATIC_ASSETS else "no-cache")
+        if path.startswith("/files/"):
             # A visitor's link or a rented GPU host can put any file here:
             # never let the browser run one as a page of this site.
             self.send_header("X-Content-Type-Options", "nosniff")
