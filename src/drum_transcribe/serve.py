@@ -1626,7 +1626,7 @@ async function pollSeek() {
       if (seekSeq !== null && s.seq !== seekSeq) {
         if (!s.playing)
           { document.querySelectorAll(MEDIA).forEach(a => a.pause());
-            document.querySelectorAll("section[data-song]").forEach(s => { if (s.recording) s.recording.deactivate(); }); }
+            document.querySelectorAll("section[data-song]").forEach(s => { s.practice?.pause(); s.recording?.deactivate(); }); }
         else {
           const section =
             document.querySelector('.tabpanel.active[id^="v--"] section[data-song]');
@@ -1789,18 +1789,22 @@ def scan_output(root: Path) -> dict:
 
 
 # Latest play-from-bar request (from the MuseScore plugin); pages poll it.
-# Play/pause-from-bar state. The server decides the toggle: repeating the
-# same bar flips `playing`, a new bar always means play. Pages just apply
-# the state — if each open page decided from its own local audio instead,
-# two open pages with different states would hand playback back and forth
-# on every "pause" press (observed 2026-09-20).
-SEEK = {"seq": 0, "bar": 0, "playing": False}
+# The server decides the toggle: repeating the same bar flips `playing`, a
+# new bar always means play. Pages just apply the state — if each open page
+# decided from its own local audio instead, two open pages with different
+# states would hand playback back and forth on every "pause" press (observed
+# 2026-09-20). On the public site each password holder has a state of their
+# own (key: the entry's salt), so nobody moves another's player.
+SEEKS: dict[str | None, dict] = {}
 CLAIMING = threading.Lock()  # AppHandler._claim
 
-# Sent alongside SEEK, new on every process start: the cloud container scales
-# to zero, so a page can outlive the server it polls and must not read the
-# restarted server's seq 0 as a fresh seek back to bar 0.
-BOOT = os.urandom(8).hex()
+
+def seek_state(who: str | None) -> dict:
+    """``who``'s play-from-bar state. ``boot`` is new for every person and
+    server start: the cloud container scales to zero, so a page can outlive
+    the server it polls, and must not take another state for a new request."""
+    return SEEKS.setdefault(who, {"boot": os.urandom(8).hex(), "seq": 0,
+                                  "bar": 0, "playing": False})
 
 
 class AppHandler(SimpleHTTPRequestHandler):
@@ -1888,8 +1892,8 @@ class AppHandler(SimpleHTTPRequestHandler):
         elif path == "/api/allowance":
             self._send(json.dumps(self._allowance()).encode(), "application/json")
         elif path == "/api/seek":
-            self._send(json.dumps(SEEK | {"boot": BOOT}).encode(),
-                       "application/json")
+            entry = gate.enabled() and gate.holder(self._token())
+            self._send_json(200, seek_state(entry[0] if entry else None))
         elif path.startswith("/files/"):
             self._send_file()
         else:
@@ -1997,11 +2001,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._send_json(200, {"project": version_dir.parent.name,
                                       "version": version_dir.name})
             elif path == "/api/unlock":
-                salt = gate.verify_password(str(data.get("password", "")))
-                if salt is None:
-                    time.sleep(1)  # with ~72-bit passphrases this is plenty
-                    self._send_json(403, {"error": "wrong password"})
-                else:
+                if (salt := self._password_holder(data)) is not None:
                     self._send_json(200, {"ok": True}, headers={
                         "Set-Cookie": f"{gate.COOKIE}={gate.token_for(salt)}; "
                                       "Path=/; Max-Age=31536000; HttpOnly; "
@@ -2031,15 +2031,26 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._make_notation(data)
                 self._send_json(200, {"ok": True})
             elif path == "/api/seek":
-                bar = int(data["bar"])
-                SEEK.update(seq=SEEK["seq"] + 1, bar=bar,
-                            playing=not SEEK["playing"] if bar == SEEK["bar"]
-                            else True)
-                self._send_json(200, SEEK)
+                bar, who = int(data["bar"]), None
+                if gate.enabled() and (who := self._password_holder(data)) is None:
+                    return
+                state = seek_state(who)
+                state.update(seq=state["seq"] + 1, bar=bar,
+                             playing=not state["playing"] if bar == state["bar"]
+                             else True)
+                self._send_json(200, state)
             else:
                 self.send_error(404)
         except (ValueError, KeyError) as e:
             self._send_json(400, {"error": str(e)})
+
+    def _password_holder(self, data: dict) -> str | None:
+        """The salt of the entry that ``data["password"]`` opens; None after 403."""
+        salt = gate.verify_password(str(data.get("password", "")))
+        if salt is None:
+            time.sleep(1)  # with ~72-bit passphrases this is plenty
+            self._send_json(403, {"error": "wrong password"})
+        return salt
 
     def _existing_dir(self, *parts: str) -> Path:
         """output/<project>/<version>[/<variant>], refusing anything else."""

@@ -9,9 +9,11 @@
 // Install: copy this file to the MuseScore4/Plugins folder under your
 // Documents, then enable it in MuseScore under Home → Plugins and assign a
 // shortcut. The server address is read from drum-transcribe.ini next to
-// this file (serverUrl= under [drumtranscribe]). To change it from inside
-// MuseScore, run the plugin with nothing selected: a small settings window
-// opens. It also opens when the server doesn't answer.
+// this file (serverUrl= under [drumtranscribe]). The public site also needs
+// your invite, so give its whole invite link as the address, and open the same
+// link once in the browser. To change the address from inside MuseScore, run
+// the plugin with nothing selected: a small settings window opens. It also
+// opens when the server doesn't answer or doesn't accept the invite.
 
 import QtQuick
 import QtQuick.Controls
@@ -19,7 +21,7 @@ import MuseScore 3.0
 
 MuseScore {
     id: root
-    version: "2.2"
+    version: "2.3"
     title: "Play/pause from bar"
     description: "Plays the original recording from the selected bar (again to pause) via the drum-transcribe web app"
     categoryCode: "playback"
@@ -58,6 +60,13 @@ MuseScore {
         }
     }
 
+    // The address without what may follow it, and the invite link's password.
+    function server() {
+        var parts = serverUrl.trim().split("#invite=");
+        return { "url": parts[0].replace(/\/+$/, ""),
+                 "password": decodeURIComponent(parts[1] || "") };
+    }
+
     function openSettings(message) {
         settingsMessage.text = message;
         urlField.text = serverUrl;
@@ -94,18 +103,21 @@ MuseScore {
         var bar = 0;  // 1-based bar number of the measure containing tick
         for (var m = curScore.firstMeasure; m && m.firstSegment.tick <= tick; m = m.nextMeasure)
             bar++;
+        var site = server();
         var xhr = new XMLHttpRequest();
-        xhr.open("POST", serverUrl + "/api/seek");
+        xhr.open("POST", site.url + "/api/seek");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
                 if (xhr.status === 200)
                     quit();
+                else if (xhr.status === 403)
+                    openSettings(site.url + " needs your invite. Paste the whole invite link below, Save, and try again.");
                 else
-                    openSettings("No answer from " + serverUrl + " — check the address, Save, and try again.");
+                    openSettings("No answer from " + site.url + " — check the address, Save, and try again.");
             }
         };
-        xhr.send(JSON.stringify({ "bar": bar }));
+        xhr.send(JSON.stringify({ "bar": bar, "password": site.password }));
     }
 
     Window {
@@ -127,7 +139,7 @@ MuseScore {
                 width: parent.width
                 wrapMode: Text.Wrap
             }
-            Label { text: "drum-transcribe server address:" }
+            Label { text: "drum-transcribe server address, or your invite link:" }
             TextField {
                 id: urlField
                 width: parent.width

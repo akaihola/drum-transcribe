@@ -15,11 +15,24 @@ fallback is what actually runs). **Settings window added 2026-09-20** ("Option
 2"): running the plugin with nothing selected, or when the server doesn't
 answer, opens a small window to edit and Save the server address into the
 same ini; the shortcut fast path stays window-free. When no ini exists the
-default server is the cloud webapp https://plokkaus.vempai.men (no trailing
-slash — the plugin appends `/api/seek`). Verified end-to-end in
+default server is the cloud webapp https://plokkaus.vempai.men. Verified end-to-end in
 the headless GUI (see below): all four paths — no selection, Save→ini,
 selection→POST, dead server→warning.
-Server side: `POST /api/seek {bar}` bumps a `{seq, bar, playing}` state —
+
+**On the public site the plugin needs your invite (since December 2026).**
+Before that, anyone on the internet could start and stop the music in
+every open page. Now each invited person moves only their own pages:
+
+1. In MuseScore, run the plugin with nothing selected and paste your whole
+   invite link (`https://…/#invite=…`) as the server address. Press Save.
+2. Open the same link once in the browser that plays the music.
+
+The laptop's own address (`http://localhost:8765`) works without an invite.
+The plugin keeps the link, password included, as readable text in
+`drum-transcribe.ini` on your computer.
+
+Server side: `POST /api/seek {bar}` (on the public site `{bar, password}`,
+else 403) bumps a `{seq, bar, playing}` state, one per password holder —
 the server flips `playing` when the same bar repeats, so all open pages
 apply the same play/pause decision ([webapp.md](webapp.md)); project pages
 poll `GET /api/seek` every 1 s (polling chosen over SSE — zero connection
@@ -27,9 +40,10 @@ management), but **only while the page is visible or its audio is still
 playing**: the cloud copy runs in a scale-to-zero container, and an
 unattended background tab polling once a second held it awake for 17 h
 straight (~54 000 requests) on 2026-09-20/21. The response also carries a
-`boot` id, new on every server start, so a page that outlived a container
-restart re-syncs silently instead of replaying the restarted server's
-`seq` 0 as a seek back to bar 0.
+`boot` id, new on every server start and different for every person, so a
+page that outlived a container restart, or that was just unlocked with a
+password, re-syncs silently instead of taking another state's `seq` for a
+new seek. Visitors without a password poll a state that never changes.
 
 ## Target environment
 
@@ -44,14 +58,14 @@ restart re-syncs silently instead of replaying the restarted server's
 ## Architecture
 
 ```
-MuseScore QML plugin ──HTTP POST /api/seek {bar}──▶ drum-transcribe server
+MuseScore QML plugin ──HTTP POST /api/seek {bar, password}──▶ drum-transcribe server
                                                           │ push event
                                                           ▼
                               open project page seeks its audio to the bar
                               (existing barTimes + click-to-play seek code)
 ```
 
-- The plugin sends **only the bar number**. The server/page own the
+- The plugin sends **only the bar number** (and the invite's password). The server/page own the
   bar→seconds map (`beats.json`), so tempo drift in the recording is
   handled correctly and the plugin needs no per-project configuration.
 - The page applies the event to the **currently active version tab** and
