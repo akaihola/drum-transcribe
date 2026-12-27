@@ -8,6 +8,7 @@ drums and drumless tracks first, then the notation if the version's
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import ipaddress
 import json
@@ -26,9 +27,12 @@ from urllib.parse import unquote, urlencode, urlparse
 from . import gate
 
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".opus", ".aac", ".aiff"}
-# Lossy audio taken out of a link's download or a video as it is, under the
-# ending chosen here; re-encoding it as FLAC would make it 5-10x bigger.
-KEPT_CODECS = {"mp3": ".mp3", "aac": ".m4a", "opus": ".ogg"}
+# Lossy audio kept as it is, under the ending chosen here; re-encoding it as
+# FLAC would make it 5-10x bigger.
+KEPT_CODECS = {"mp3": ".mp3", "aac": ".m4a", "opus": ".ogg", "vorbis": ".ogg"}
+# For ffmpeg and ffprobe: read the given file only, never an address that a
+# playlist passed off as a recording names.
+FILE_ONLY = ["-protocol_whitelist", "file"]
 VARIANTS = ("adtof", "mdx23c", "fused")
 RUNNING: set[Path] = set()  # version dirs with a job thread going (progress.py)
 NOTATION = "notation"  # flag file in a version dir: make the notation too
@@ -158,6 +162,9 @@ def check_url(url: str) -> str:
     or a neighbour in the datacentre network. The laptop server skips that
     half: fetching from the home LAN or the tailnet is normal there.
     """
+    if not url.isprintable():  # a line break could pass for a line of the log
+        raise ValueError("that link has a line break or another character "
+                         "that links cannot have")
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("only http:// and https:// links can be fetched")
@@ -170,7 +177,7 @@ def check_url(url: str) -> str:
         raise ValueError("Google Drive links work only on the laptop site: "
                          "download the file from Drive and upload it here")
     if gate.enabled():
-        _check_public_host(parsed.hostname)
+        _public_addresses(parsed.hostname)
     return url
 
 
@@ -189,18 +196,47 @@ def title_of(url: str) -> str:
     return path.stem if path.suffix else urlparse(url).hostname or "song"
 
 
-def _check_public_host(host: str | None) -> None:
-    """Every address ``host`` resolves to must be out on the internet."""
+def _public_addresses(host: str | None) -> list[str]:
+    """The addresses ``host`` resolves to, all of them out on the internet."""
     if not host:
         raise ValueError("that link has no server name")
     try:
-        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+        addresses = [info[4][0] for info in
+                     socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
     except socket.gaierror as e:
         raise ValueError(f"cannot find the server {host}") from e
     for address in addresses:
         if not ipaddress.ip_address(address).is_global:
             raise ValueError(f"{host} is inside a private network "
                              f"({address}); links must be public")
+    return addresses
+
+
+class _PublicHTTP(http.client.HTTPConnection):
+    """Connects to an address it has itself found public: a name could answer
+    with another one if it were looked up again."""
+
+    def connect(self) -> None:
+        addresses = _public_addresses(self.host)
+        for address in addresses:
+            try:
+                self.sock = socket.create_connection((address, self.port), self.timeout)
+                return
+            except OSError:
+                if address == addresses[-1]:
+                    raise
+
+
+class _PublicHTTPS(http.client.HTTPSConnection, _PublicHTTP):
+    """The same, then TLS, which checks the certificate against the name."""
+
+
+class _PublicOnly(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PublicHTTP, req)
+
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPS, req)
 
 
 class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
@@ -246,7 +282,8 @@ def _download(version_dir: Path, url: str) -> Path:
         return fetched
     _log(version_dir, marker("downloading the recording"))
     _log(version_dir, f"   {url}")
-    opener = urllib.request.build_opener(_CheckedRedirect)
+    opener = urllib.request.build_opener(
+        _CheckedRedirect, *([_PublicOnly] if gate.enabled() else []))
     with opener.open(url, timeout=60) as r:
         return _save(r, fetched)
 
@@ -266,28 +303,26 @@ def _save(r, fetched: Path) -> Path:
 
 
 def _as_source(version_dir: Path, fetched: Path) -> Path:
-    """The recording as <version_dir>/source.<ext>; ``fetched`` is used up."""
-    if fetched.suffix.lower() in AUDIO_EXTS:  # an upload's, or yt-dlp's .mp3
-        source = version_dir / f"source{fetched.suffix.lower()}"
-        if fetched != source:
-            fetched.rename(source)
-        return source
-
-    # a video, or a link's fetched.bin: take out its (first) audio track
+    """The recording's (first) audio track as <version_dir>/source.<ext>;
+    ``fetched`` is used up. Only the sound: what else the file tells (names,
+    the place and time of recording, pictures) stays off the public pages,
+    pipeline.log included."""
     _log(version_dir, marker(f"extracting audio from {fetched.name} with ffmpeg"))
     try:
         codec = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
-             "stream=codec_name", "-of", "csv=p=0", str(fetched)],
+            ["ffprobe", "-v", "error", *FILE_ONLY, "-select_streams", "a:0",
+             "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(fetched)],
             capture_output=True, text=True, timeout=60, check=False,  # ffmpeg says why
         ).stdout.strip()
         if codec in KEPT_CODECS:
             source, how = version_dir / f"source{KEPT_CODECS[codec]}", ["-c:a", "copy"]
-        else:  # lossless: a link may well be a .wav
+        else:  # lossless: it may well be a .wav
             source, how = version_dir / "source.flac", ["-ac", "2"]
         with open(version_dir / "pipeline.log", "a") as logf:
             subprocess.run(
-                ["ffmpeg", "-y", "-i", str(fetched), "-map", "0:a:0", *how, str(source)],
+                ["ffmpeg", "-v", "error", "-y", *FILE_ONLY, "-i", str(fetched),
+                 "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
+                 *how, str(source)],
                 stdout=logf, stderr=logf, check=True, timeout=FETCH_LIMIT,
             )
     finally:

@@ -152,8 +152,13 @@ it):
   of the entry's salt (markers are public under `/files/`, so the salt
   stays out of them). Markers written before personal allowances say
   `auth` and count for nobody. The timestamp is in the file *content* —
-  mtimes lie after every bucket re-sync. Markers are best-effort uploaded
-  to the bucket at creation so cold starts still see them, and so are
+  mtimes lie after every bucket re-sync. The marker is written with the
+  version dir, before any slow work and one request at a time
+  (`AppHandler._claim`), so requests at the same moment can't share the last
+  place; a creation that fails, or an upload that stalls for five minutes,
+  removes the dir and gives its place back. Markers are best-effort uploaded
+  to the bucket once the version is accepted, so cold starts still see them,
+  and so are
   `source-url.txt`, `feedback.json` and the `keep-raw-bars` flag (removing
   the flag deletes its copy). `gate.keep` mirrors them through one queue,
   so the newest save lands last.
@@ -208,13 +213,17 @@ A link's download is never saved under a name the link or Drive gives it
 it gets only links whose host is YouTube's — "youtube.com" anywhere else in
 a link once sent attacker pages to yt-dlp's generic fallback, which saved a
 page's `<audio src="x.svg">` as `fetched.svg`. Then ffmpeg takes out the
-first audio track: MP3, AAC and Opus are copied as they are into
-`source.mp3`, `.m4a` or `.ogg` (re-encoding them as FLAC made them 5–10×
-bigger, and the page loads the whole original before it plays); anything
-else becomes `source.flac` (lossless: the link may be a `.wav`). The
-download is deleted whether this worked or not. Video uploads go the same
-way; audio uploads and yt-dlp's `.mp3` keep their own ending as
-`source.<ext>`.
+first audio track, of uploads too: MP3, AAC, Opus and Vorbis are copied as
+they are into `source.mp3`, `.m4a` or `.ogg` (re-encoding them as FLAC made
+them 5–10× bigger, and the page loads the whole original before it plays);
+anything else becomes `source.flac` (lossless: it may be a `.wav`). The
+download or upload is deleted whether this worked or not.
+
+**Only the sound is published** (`_as_source`): tags, chapters and pictures
+don't reach `source.<ext>`, and ffmpeg logs only errors, since its usual
+report prints a phone video's place and time into `pipeline.log`. ffmpeg and
+ffprobe may open only the file they are given (`FILE_ONLY`), not addresses
+that a playlist passed off as a recording names.
 
 **YouTube only on the laptop.** YouTube answered the cloud site's own
 yt-dlp with "Sign in to confirm you're not a bot" (2026-10-14). Until
@@ -243,8 +252,12 @@ primitive:
 - **Address**, only where the throttle is on (the cloud container): the host
   name is resolved and every address it answers with must be globally
   routable — no `localhost`, `10.x`, `169.254.169.254`, or neighbour in the
-  datacentre network. The laptop skips this half; fetching from the home LAN
+  datacentre network. The download then connects to an address checked in the
+  same way at that moment (`_PublicHTTP`), so what the name answers later
+  makes no difference. The laptop skips this half; fetching from the home LAN
   or the tailnet is normal there.
+- **Characters**: a link with a line break or other unprintable character is
+  refused, as it could pass for a line of `pipeline.log`.
 - **Redirects**: the urlopen opener re-checks every hop (`_CheckedRedirect`),
   because a public link may bounce inwards. urllib's own redirect handler
   refuses `file://` hops before ours even runs.
@@ -253,10 +266,9 @@ primitive:
   upload it here", before anything is created.
 
 `POST /api/create` calls it before creating anything, so a bad link is a 400
-with no project directory and no throttle marker spent. Not covered: DNS
-rebinding (the name is resolved once for the check, again by the fetcher),
-and hops yt-dlp or gdown follow on their own — they only get links to
-YouTube's and Drive's own servers.
+with no project directory and no throttle marker spent. yt-dlp and gdown
+follow hops on their own; they only get links to YouTube's and Drive's own
+servers.
 
 The new-version form's "Also make the drum notation" checkbox is off by
 default, on the laptop and in the cloud. In the cloud web app

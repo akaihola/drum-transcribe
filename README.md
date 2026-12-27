@@ -89,6 +89,12 @@ cloud, or a rented graphics card). The drum notation is made only on
 request, on a rented cloud graphics card, which takes about 5–20 minutes
 more. Files uploaded to the cloud site can be at most 100 MB.
 
+The site keeps only the sound of what you send. A phone's recording also
+tells where, when and on which phone it was made, and a music file carries
+titles and a cover picture; all that is removed before the song appears on
+the site. The sound itself does not change. The name of the song on the page
+still comes from the file's name, unless you type another.
+
 You don't need to keep the page open while it processes. The cloud site
 sleeps when nobody uses it: it keeps working for about a quarter of an
 hour after the last visit, and if the work isn't finished by then, it

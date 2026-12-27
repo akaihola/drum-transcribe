@@ -843,7 +843,7 @@ const IC_CLOUD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curren
   A6 6 0 0 0 6.6 9.3 4.6 4.6 0 0 0 7 18.5z"/></svg>`;
 
 const INFO = {
-  original: "The recording this version was made from — your upload, or the audio fetched from the link, untouched. Local recording plays the downloaded audio. Where local recording is unavailable, a YouTube link uses YouTube's own player.",
+  original: "The recording this version was made from — the sound of your upload or link, unchanged. Titles, pictures, and the place and time of recording stored in the file are left out. Local recording plays the downloaded audio. Where local recording is unavailable, a YouTube link uses YouTube's own player.",
   drums: "Only the drums, pulled out of the full mix by Demucs, a neural network that separates instruments. All transcription starts from this.",
   drumless: "The rest of the band, with the drums removed by Demucs. Play along on your own kit. Some drum sound may remain. Download it to play along away from this page.",
   sonis: "The original recording with a synthetic blip added at every transcribed hit: low thump = kick, snappy noise = snare, high ticks = hi-hat and cymbals. A missing blip is a missed hit; a blip with nothing under it is a false detection. Each pipeline gets its own sonification so you can compare them by ear.",
