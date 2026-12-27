@@ -318,9 +318,9 @@ def _as_source(version_dir: Path, fetched: Path) -> Path:
             ).stdout.strip()
         if codec in KEPT_CODECS:
             source, how = version_dir / f"source{KEPT_CODECS[codec]}", ["-c:a", "copy"]
-        elif plain := re.fullmatch(r"pcm_(?:([fs]\d\d)[lb]e|[su]8)", codec):  # .wav, .aiff
-            source = version_dir / "source.wav"  # FLAC would cut wide samples, or channels
-            how = ["-c:a", f"pcm_{plain[1]}le" if plain[1] else "pcm_u8"]
+        elif codec.startswith("pcm_"):  # .wav, .aiff: FLAC would cut wide samples, or channels
+            wide = re.fullmatch(r"pcm_([fs]\d\d)[lb]e", codec)  # the rest fits in 24 bits
+            source, how = version_dir / "source.wav", ["-c:a", f"pcm_{wide[1] if wide else 's24'}le"]
         else:
             source, how = version_dir / "source.flac", [] if codec == "alac" else ["-ac", "2"]
         # the page plays source.* as soon as it is there, so it gets that name when whole

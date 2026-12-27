@@ -195,6 +195,7 @@ for name, how in [
     ("upload.wav", ["-f", "lavfi", "-i", f"aevalsrc={'|'.join(['sin(2*PI*50*t)'] * 12)}:d=2",
                     "-c:a", "pcm_s24le"]),
     ("upload.aiff", [*TONE, "-c:a", "pcm_s8", "-write_id3v2", "1"]),
+    ("upload.wav", [*TONE, "-ac", "6", "-c:a", "pcm_alaw"]),
     ("upload.m4a", [*TONE, "-c:a", "alac"]),
     ("upload.mov", ["-f", "lavfi", "-i", "testsrc=d=2:s=64x64", *TONE, "-c:a", "aac",
                     "-c:v", "mpeg4", "-movflags", "use_metadata_tags"]),

@@ -219,9 +219,9 @@ the lossy ones as FLAC made them 5–10× bigger, and the page loads the whole
 original before it plays). Copied out of a video, the same encoded sound can
 start or end about a hundredth of a second differently. `.wav` and `.aiff`
 become `source.wav` and ALAC `source.flac`, with every channel and sample as
-it was. Anything else becomes a stereo `source.flac`. A file without sound is
-refused. ffmpeg writes `part.<ext>`,
-which gets the name `source.<ext>` when it is whole, because the page plays
+it was (FLAC holds 24 bits, so a 32-bit ALAC file would lose its last eight).
+Anything else becomes a stereo `source.flac`. A file without sound is
+refused. ffmpeg writes `part.<ext>`, which gets the name `source.<ext>` when it is whole, because the page plays
 `source.*` as soon as it is there. A retry makes the same file byte for byte
 (`+bitexact`): a take recorded over it checks that. The download or upload is
 deleted from the version's directory whether this worked or not.
