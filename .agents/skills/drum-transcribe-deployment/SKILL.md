@@ -50,7 +50,7 @@ equal Home Screen/browser quotas. Equal quotas do not establish shared data.
 Antti's November 8 iPhone 15 loss remains unexplained. Test within the same
 entry point without clearing data; do not promise Safari/app memory sharing.
 
-`checks/phone-flow.py --persistence` runs the task 30 regression alone on
+`checks/phone-flow.py library_versions` runs the task 30 regression alone on
 generated local audio, at 390px and 1280px. It checks selecting versions,
 excluding unopened versions, newest-first ordering after navigation and
 independent restoration of position, loop, speed and drums. Run on atom.

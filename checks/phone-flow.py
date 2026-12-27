@@ -5,9 +5,12 @@ song; the practice player on generated test tracks (pitch kept when
 slowed down, the drums slider, count-in, loop), the wait while the drums
 are taken out, the ⋯ menu's downloads, and Your songs coming back with
 their place and settings. Needs ffmpeg. With --shots DIR
-it saves a screenshot of each screen there.
+it saves a screenshot of each screen there. Names of its functions limit it to
+those; to finish in a third of the time, run these groups at once:
+front_page invite_link youtube_link used_up failed_song / player wait your_songs /
+slow_network / recovery_and_opening / library_versions.
 
-    uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/phone-flow.py [--shots DIR]
+    uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/phone-flow.py [--shots DIR] [NAME...]
 """
 
 import base64
@@ -173,10 +176,11 @@ def song(name: str, drumless: bool = True, seconds: int = 30) -> Path:
     stems = vdir / "stems" / "htdemucs" / "source"
     stems.mkdir(parents=True)
     tone, blips = "0.5*sin(2*PI*440*t)", "0.5*sin(2*PI*2000*t)*lt(mod(t\\,0.5)\\,0.05)"
-    for path, expr in [(vdir / "source.ogg", f"{tone}+{blips}"),
-                       *([(stems / "no_drums.ogg", tone), (stems / "drums.ogg", blips)] if drumless else [])]:
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d={seconds}",
-                        "-c:a", "libopus", "-b:a", "96k", str(path)], check=True)
+    makers = [subprocess.Popen(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d={seconds}",
+                                "-c:a", "libopus", "-b:a", "96k", str(path)])
+              for path, expr in [(vdir / "source.ogg", f"{tone}+{blips}"),
+                                 *([(stems / "no_drums.ogg", tone), (stems / "drums.ogg", blips)] if drumless else [])]]
+    assert not any(m.wait() for m in makers)
     if drumless:
         (vdir / "beats.json").write_text(json.dumps({"times": [i / 2 for i in range(2 * seconds)],
                                                      "positions": [i % 4 + 1 for i in range(2 * seconds)]}))
@@ -413,11 +417,16 @@ def recovery_and_opening(browser):
     context.close()
 
 
-def wait(browser):
-    vdir = song("waiting-song", drumless=False)
+def separating(vdir: Path) -> None:
+    """A job that has just begun to take out the drums."""
     (vdir / "pipeline.log").write_text(f"{ingest.marker('running pipeline: stems')}\n"
                                        f"{ingest.marker('separating drums stem (Demucs htdemucs)')}\n")
     ingest.RUNNING.add(vdir)
+
+
+def wait(browser):
+    vdir = song("waiting-song", drumless=False)
+    separating(vdir)
     page = browser.new_context(**PHONE).new_page()
     page.goto(app + "/p/waiting-song")
     page.wait_for_selector(".pp-wait:not([hidden])")
@@ -452,10 +461,11 @@ def your_songs(browser):
     failed = song("live-take", drumless=False)
     (failed / "pipeline.log").write_text("ERROR: the file has no sound. Pick another.\n")
     waiting = root / "waiting-song" / "1"
-    ingest.RUNNING.add(waiting)
+    separating(waiting)
     for name in ("waiting-song", "live-take"):
         page.goto(f"{app}/p/{name}")
         page.wait_for_selector(".pp")
+    separating(waiting)  # again: its estimate of the time left is short
     page.goto(app + "/")
     page.wait_for_selector("#mine:not([hidden])")
     rows = page.eval_on_selector_all("#mine .song", "rows => rows.map(r => r.innerText.split('\\n'))")
@@ -525,7 +535,7 @@ def library_versions(browser):
         for version, speed, drums, loop, position in (
                 ("1", 0.95, 2, [1, 5], 5.5), ("3", 0.85, 0.5, [5, 9], 10.5)):
             page.goto(f"{app}/p/library-song/{version}")
-            page.wait_for_function(f"document.querySelector('#v--{version} section').practice.main.readyState >= 3")
+            page.wait_for_function(f"document.querySelector('#v--{version} section')?.practice?.main.readyState >= 3")
             page.wait_for_function(f"!document.querySelector('#v--{version} section').practice.main.seeking")
             saved = page.evaluate(f"""() => {{
               const p = document.querySelector('#v--{version} section').practice;
@@ -541,10 +551,9 @@ def library_versions(browser):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-        checks = (library_versions,) if "--persistence" in sys.argv else (
-            front_page, invite_link, youtube_link, used_up, failed_song, player, slow_network,
-            recovery_and_opening, wait, your_songs, library_versions)
-        for check in checks:
+        checks = (front_page, invite_link, youtube_link, used_up, failed_song, player, slow_network,
+                  recovery_and_opening, wait, your_songs, library_versions)
+        for check in [c for c in checks if c.__name__ in sys.argv] or checks:
             check(browser)
         browser.close()
-    print("all library persistence checks passed" if "--persistence" in sys.argv else "all phone-flow checks passed")
+    print("all of these phone-flow checks passed")
