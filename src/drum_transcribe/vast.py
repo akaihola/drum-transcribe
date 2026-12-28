@@ -91,16 +91,17 @@ def guard_target(guard: dict) -> int | None:
 
 
 def add_guard(instance_id: int, at: float) -> int:
-    """Have Vast's own servers DELETE the instance from the first full hour
-    after ``at`` on, hourly until it is gone, with or without the web app;
-    the guard's id.
+    """Have Vast's own servers DELETE the instance at the first full hour
+    from ``at`` on, then hourly until it is gone, with or without the web
+    app; the guard's id.
 
-    Vast runs an HOURLY job at minute 0 of every hour from the hour that
-    *contains* start_time (probes 2026-10-03: start 13:22 ran at 13:00),
-    so the start goes just past the next full hour. Setting
+    Vast looks at its hourly jobs a few seconds past every full hour, and
+    also runs those that start within the next hour: a job starting at
+    17:00:01 ran at 16:00:12 (gpu-resilience-handoff.md, "Guard timing").
+    So the start is one hour after the full hour meant to delete. Setting
     min_of_the_hour afterwards stopped a job from running at all.
     """
-    start = -(-int(at) // 3600) * 3600 + 1
+    start = -(-int(at) // 3600) * 3600 + 3600
     return int(call("POST", "/api/v0/commands/schedule_job/", {
         "start_time": start, "end_time": start + 24 * 3600,
         "api_endpoint": f"/api/v0/instances/{instance_id}/", "request_method": "DELETE",

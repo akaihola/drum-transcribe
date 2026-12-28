@@ -432,9 +432,30 @@ Choices made during implementation, beyond the design text:
   case (worker can't delete itself, site asleep) lasts until the hourly
   guard, ≤ ~28 ¢. Image pulls bill no bandwidth (all 2026-10-01 invoices
   show $0), so only our own ~0.2 GB counts as network cost.
-- **Guard timing**: the guard starts just past the first full hour after
-  the deadline (see Verification results: Vast runs hourly jobs from the
-  hour containing the start time).
+- **Guard timing** (changed 2026-12-28, [task 22]): the guard's start is
+  one hour after the full hour at which it should delete. Vast doesn't
+  document when it runs hourly jobs. All we know is when recorded guards
+  ran, a few seconds past a full hour:
+
+  | start asked for | ran at |
+  |---|---|
+  | 12:15, 12:35 and 13:22 (2026-10-03) | 13:00:29 |
+  | 17:00:01 (2026-10-15) | 16:00:12 |
+  | 18:00:01, three guards (2026-10-16) | 17:00:08–09 |
+
+  | rule that Vast might follow | fits the record | start 1 s past the hour (old) | 30 min past | 1 h past (now) |
+  |---|---|---|---|---|
+  | runs jobs from the hour containing the start | no: 17:00:01 ran at 16:00:12 | on time | on time | an hour late |
+  | runs jobs that start within an hour | yes | an hour early | on time | on time |
+  | runs jobs that start by the end of the next clock hour | yes | an hour early | an hour early | on time |
+  | ignores the start: runs at the first full hour | yes | early | early | early |
+
+  An hour late costs at most $0.18 more, and only when the worker and the
+  web app both failed to delete the rental. An hour early kills healthy
+  rentals. The last rule can't be ruled out offline: every recorded guard
+  ran at the first full hour after it was made. No start time would help
+  then. `checks/guard-rental.py` tells on one cheap rental whether the new
+  start works.
 - **Unknown creates**: a claim without an instance id is looked up by its
   label every pass; after 10 min (any request sent before a crash has
   landed by then) the account audit log decides: an `api.ask_PUT` after
@@ -588,10 +609,12 @@ Scheduler probes (cheapest GPUs, tiny image):
 | probe 2 B | 12:15 | 12:35 | 13:00:29 |
 | live rental (old code) | 12:52 | 13:22 (its deadline) | 13:00:29, too early: killed a healthy rental |
 
-So Vast runs an hourly job at minute 0 of every hour from the hour that
-contains `start_time`, from its own servers (audit log: a separate key
+We concluded that Vast runs an hourly job at minute 0 of every hour from
+the hour that contains `start_time`, and started guards just past the
+first full hour after the deadline. That was wrong: see "Guard timing"
+above. The jobs come from Vast's own servers (audit log: a separate key
 id, IP 13.216.37.47), and changing `min_of_the_hour` afterwards breaks
-it. Guards now start just past the first full hour after the deadline.
+them.
 
 Live, on the deployed web app (test project `gpu-resilience-test`,
 1.9-min song):
@@ -603,7 +626,7 @@ Live, on the deployed web app (test project `gpu-resilience-test`,
 | t1: replacement destroyed mid-pull | third rental on a host with the image cached, running in 65 s |
 | t1: meter changed after completion; changed again while busy | generation 2 on a GPU; the second change got 400. New `beats.json` = raw grid, all three variants rewritten with `done` = 2, bar counts match the grid |
 | t1 generation 2: two hosts outbid while loading (`intended_status=stopped`) | each ended at once and replaced |
-| t1 generation 2: guard started at the 13:22 deadline | fired at 13:00 and deleted that rental (the bug fixed above); the next try finished |
+| t1 generation 2: guard started at the 13:22 deadline | fired at 13:00 and deleted that rental (too early); the next try finished |
 | t2: link answering 404 | failed with "could not get the recording", its parallel rental destroyed, "Try again" shown once settled; a retry repeated it (generation 2), a second retry while busy got 400 |
 | t3: YouTube link, container redeployed 4 s after submitting | the new container fetched the recording again from the saved link; first offer refused (410, not counted); 4.6-min song done 8.5 min after submitting, one rental, 2.2 ¢ |
 | delete t1–t3 | records, results and `sources/<job>/` gone; no instances or guards left at Vast |

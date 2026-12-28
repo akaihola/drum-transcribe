@@ -250,11 +250,14 @@ Rules, each paid for by a real failure:
   the coordinator asks Vast's own servers to delete it from its deadline
   on (`POST /api/v0/commands/schedule_job/`, hourly until it is gone).
   That covers a stuck image pull, a dead worker and a sleeping web app
-  alike. Vast runs such hourly jobs at minute 0 of every hour from the
-  hour that *contains* the start time (2026-10-03: a guard starting at
-  13:22 deleted a healthy rental at 13:00), so the guard starts just
-  past the first full hour after the deadline and fires 0–60 min after
-  it. Don't touch `min_of_the_hour`: a job whose minute was changed
+  alike. Vast looks at such hourly jobs a few seconds past every full
+  hour and also runs those that start within the next hour (2026-10-15: a
+  guard starting at 17:00:01 deleted a healthy rental at 16:00:12). So we
+  ask for a start one hour later than the deletion we want: for a deadline
+  of 16:19 the guard starts at 18:00 and should delete at 17:00, 0–60 min
+  after the deadline. Not yet confirmed on a real rental:
+  `checks/guard-rental.py` does that (gpu-resilience-handoff.md, "Guard
+  timing"). Don't touch `min_of_the_hour`: a job whose minute was changed
   afterwards never ran. The guard is removed only once Vast no longer
   lists the instance.
 - **Read Vast's answers by the rule in research B §2**: no answer or an

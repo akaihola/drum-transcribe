@@ -56,6 +56,8 @@ The cloud GPU job logic has mocked checks:
 (the library path only inside the Claude Code sandbox, where numpy can't
 find libstdc++ otherwise). What only real rentals show runs on atom with
 `checks/gpu-rentals.py` (a few cents per song; how-to in its docstring).
+Whether Vast's scheduled DELETE waits for the deadline: `checks/guard-rental.py`
+(one cheap rental, at most about $0.15).
 
 The server runs as a systemd user service: `systemctl --user status drum-transcribe`.
 Restart it after editing `serve.py`/`ingest.py`: `systemctl --user restart drum-transcribe`
