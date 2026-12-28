@@ -101,8 +101,12 @@ viewed from anywhere without the laptop being on:
   Cloudflare `vempai.men` zone, **proxied**, pointing at the container's own
   Scaleway address). Browsers get Cloudflare's certificate; Cloudflare talks
   to Scaleway over HTTPS, where Scaleway's own certificate for the domain
-  still lives. That certificate is valid, so the zone's SSL mode should be
-  "Full (strict)", which makes Cloudflare check it; plain "Full" accepts any.
+  still lives. That certificate is valid and renews itself behind Cloudflare
+  (last on 2026-11-19), so Cloudflare should check it: SSL mode "Full
+  (strict)"; plain "Full" accepts any. The zone's own setting would also
+  concern its other sites, so set it for this one: dashboard, `vempai.men` →
+  Rules → Overview → Create rule → Configuration Rule, matching hostname
+  equals `plokkaus.vempai.men`, setting SSL: Strict, Deploy.
   The container's own address still answers, past Cloudflare's loading page and
   scanner block. It has the same passwords and rules, so it isn't a way
   around those. It isn't written here;

@@ -435,15 +435,25 @@ with the same bar selected, or select another bar to jump there while it
 plays. (The browser needs one manual press of play after each page reload
 before it lets the plugin start playback.)
 
-One-time setup: the plugin (`musescore/PlayFromBar.qml`, already copied to
-MuseScore's plugin folder on this laptop) must be enabled in MuseScore under
-Home → Plugins → "Play/pause from bar", and given a shortcut via its ⚙
-settings. If the web app ever runs on a different machine, change the
-server address inside MuseScore: run the plugin with nothing selected
-(click an empty spot first) and a small window opens where you can type
-the new address and press Save. The same window appears by itself if the
-plugin can't reach the server. (The address is stored in
-`drum-transcribe.ini` next to the plugin, editable by hand too.)
+One-time setup:
+
+1. Copy `musescore/PlayFromBar.qml` into MuseScore's plugin folder (on this
+   laptop `~/Asiakirjat/MuseScore4/Plugins/`) and restart MuseScore. Do this
+   again when the file changes: the copy made before December 2026 no longer
+   works with the public site.
+2. Enable it in MuseScore under Home → Plugins → "Play/pause from bar", and
+   give it a shortcut via its ⚙ settings.
+3. Run the plugin with nothing selected (click an empty spot first). A small
+   window opens. For the public site, paste your whole invite link there
+   (`https://…/#invite=…`); for the web app on this laptop, type
+   `http://localhost:8765`. Press Save.
+4. For the public site, open the same invite link once in the browser that
+   plays the music. The plugin moves only the pages in browsers where you
+   have done this, and nobody else's.
+
+The window also appears by itself if the plugin can't reach the server. (The
+plugin keeps the address, password included, as readable text in
+`drum-transcribe.ini` next to it.)
 
 ## Running a transcription from the command line
 
