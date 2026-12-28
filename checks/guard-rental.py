@@ -113,9 +113,7 @@ def main() -> None:
     wait = (40 * 60 - time.time()) % 3600
     say(f"renting in {wait / 60:.0f} minutes; keep this computer awake")
     time.sleep(wait)
-    offer = vast.offers(QUERY)[0]
-    if offer["dph_total"] > MAX_HOURLY:
-        raise SystemExit(f"nothing rented: the cheapest costs ${offer['dph_total']:.3f}/h")
+    offers = [o for o in vast.offers(QUERY) if o["dph_total"] <= MAX_HOURLY][:5]
     claimed = time.time()
     if not 40 <= claimed % 3600 / 60 < 45:
         raise SystemExit("nothing rented: woke up too late, start again")
@@ -123,10 +121,18 @@ def main() -> None:
     second_hour = (claimed // 3600 + 2) * 3600
     machine = None
     try:
-        machine = vast.create(offer["id"], {
-            "client_id": "me", "image": "python:3.12-slim", "disk": 10, "label": LABEL,
-            "env": {}, "onstart": "", "runtype": "ssh", "price": None,
-            "cancel_unavail": True})
+        for offer in offers:  # Vast refuses some; one refused was not rented
+            try:
+                machine = vast.create(offer["id"], {
+                    "client_id": "me", "image": "python:3.12-slim", "disk": 10,
+                    "label": LABEL, "env": {}, "onstart": "", "runtype": "ssh",
+                    "price": None, "cancel_unavail": True})
+                break
+            except vast.Rejected as e:
+                say(f"offer refused ({e})")
+        if machine is None:
+            say(f"nothing rented: no machine to be had for ${MAX_HOURLY:.2f}/h or less")
+            return
         say(f"rented machine {machine} at ${offer['dph_total']:.3f}/h")
         vast.add_guard(machine, deadline)
         say(f"guard set; deadline {clock(deadline)}")
