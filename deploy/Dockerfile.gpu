@@ -3,25 +3,42 @@
 # cache-hit host only pulls our dep/model/code layers.
 # torch 2.11 to match the newest existing torchaudio (torchaudio is frozen
 # upstream and lags torch; the -auto tags run torch 2.14 which no torchaudio fits)
-FROM docker.io/vastai/pytorch:2.11.0-cu128-cuda-12.9-mini-py311-2026-09-08
+# Runs as root, as Vast's start command needs: the machine is rented for one
+# song, gets only that song's links, and is thrown away afterwards.
+FROM docker.io/vastai/pytorch:2.11.0-cu128-cuda-12.9-mini-py311-2026-09-08@sha256:07262a6cd647064a278db8969dbea1d8f3ed5cc409f1c593fbc529f382a71783
 WORKDIR /app
-COPY pyproject.toml ./
-# adtof-pytorch is uv-git-sourced in pyproject ([tool.uv.sources]), which plain
-# resolvers ignore and PyPI doesn't have; rewrite to a PEP 508 direct reference.
-# Guard against the base image's torch being too old or getting shadowed.
-# Deps install from pyproject alone (-r reads [project.dependencies]) so this
-# multi-GB layer survives code changes; src arrives later and installs in
-# seconds with --no-deps.
-RUN sed -i 's|"adtof-pytorch"|"adtof-pytorch @ git+https://github.com/xavriley/ADTOF-pytorch"|' pyproject.toml \
-    # drop laptop-specific uv config (CPU-only torch index) so torchaudio
-    # resolves to the CUDA build matching the base image's torch
-    && sed -i '/^\[tool\.uv\]/,$d' pyproject.toml \
-    && printf '\n[tool.hatch.metadata]\nallow-direct-references = true\n' >> pyproject.toml \
-    && uv pip install --python /venv/main/bin/python --no-cache -r pyproject.toml onnxruntime-gpu \
-    && /venv/main/bin/python -c "import torch; v=tuple(map(int, torch.__version__.split('+')[0].split('.')[:2])); assert v >= (2, 6), torch.__version__; assert torch.version.cuda"
-# model checkpoints baked in; pipeline resolves .cache/ and .models/ relative to CWD
-COPY .cache ./.cache
-COPY .models ./.models
+COPY pyproject.toml uv.lock ./
+# The versions and checksums of uv.lock, except the base image's own CUDA
+# builds: torch, torchvision, torchaudio and the setuptools torch wants.
+# ADTOF comes from GitHub, at the lock's commit, which is its checksum.
+# Code arrives later, so this multi-GB layer survives code changes.
+RUN uv export -q --frozen --no-dev --no-emit-project --python /venv/main/bin/python \
+        --no-emit-package torch --no-emit-package torchvision --no-emit-package torchaudio \
+        --no-emit-package setuptools -o /tmp/all.txt > /dev/null \
+    && grep -v ^adtof-pytorch /tmp/all.txt > /tmp/pypi.txt && grep ^adtof-pytorch /tmp/all.txt > /tmp/git.txt \
+    && uv pip install --python /venv/main/bin/python --no-cache --no-deps --require-hashes -r /tmp/pypi.txt \
+    && uv pip install --python /venv/main/bin/python --no-cache --no-deps --no-build-isolation -r /tmp/git.txt \
+    && /venv/main/bin/python -c "import torch, demucs.separate, beat_this.inference, audio_separator.separator, adtof_pytorch, librosa, music21; assert torch.__version__.startswith('2.11.') and torch.version.cuda, torch.__version__"
+# The models, from fixed addresses. The software runs what a model file tells
+# it to, so only the exact files in models.sha256 may be loaded, and nothing is
+# looked up on the net later. The pipeline finds .cache/ and .models/ from CWD.
+ARG HTDEMUCS=.cache/hf/hub/models--adefossez--HTDemucs
+ARG REVISION=cbc8a9b1a87023b7fd74e7b3412e6321c0eab003
+ADD https://huggingface.co/adefossez/HTDemucs/resolve/$REVISION/htdemucs.yaml \
+    https://huggingface.co/adefossez/HTDemucs/resolve/$REVISION/955717e8.safetensors \
+    $HTDEMUCS/snapshots/$REVISION/
+ADD https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt \
+    .cache/torch/hub/checkpoints/beat_this-final0.ckpt
+ADD https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/MDX23C-DrumSep-aufr33-jarredou.ckpt \
+    https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/config_drumsep_mdx23c.yaml \
+    .models/
+# audio-separator's list of the models it knows
+ADD --checksum=sha256:4cea98897eb6784e7dbd5b03eb397f508a72b92ed4b3ec773fdea8b1587d7d29 \
+    https://raw.githubusercontent.com/TRvlvr/application_data/75e096d6b5883205696c5786fc971e6c40f7498b/filelists/download_checks.json \
+    .models/
+COPY deploy/models.sha256 ./deploy/models.sha256
+RUN sha256sum -c deploy/models.sha256 \
+    && mkdir $HTDEMUCS/refs && printf %s "$REVISION" > $HTDEMUCS/refs/main
 # MuseScore for the .mscz export: the official AppImage, unpacked (no FUSE
 # in containers); its fallback libs cover what the base image lacks.
 # Same version as atom's nixpkgs musescore.
@@ -31,7 +48,7 @@ RUN curl -fsSL -o /tmp/ms.AppImage https://github.com/musescore/MuseScore/releas
     && mv squashfs-root musescore && rm /tmp/ms.AppImage \
     && ln -s /opt/musescore/AppRun /usr/local/bin/musescore
 COPY src ./src
-RUN uv pip install --python /venv/main/bin/python --no-cache --no-deps .
 COPY deploy/vast-worker.sh ./deploy/vast-worker.sh
-ENV TORCH_HOME=/app/.cache/torch HF_HOME=/app/.cache/hf XDG_CACHE_HOME=/app/.cache
-ENTRYPOINT ["/venv/main/bin/drum-transcribe"]
+ENV PYTHONPATH=/app/src
+ENV TORCH_HOME=/app/.cache/torch HF_HOME=/app/.cache/hf HF_HUB_OFFLINE=1 XDG_CACHE_HOME=/app/.cache
+ENTRYPOINT ["/venv/main/bin/python", "-m", "drum_transcribe.cli"]

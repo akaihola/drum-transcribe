@@ -23,6 +23,8 @@
 set -uo pipefail
 cd /app   # .cache/ and .models/ resolve relative to CWD
 export TQDM_DISABLE=1  # progress bars would bury the log
+# Vast may start this script without the image's own settings.
+export PYTHONPATH=/app/src TORCH_HOME=/app/.cache/torch HF_HOME=/app/.cache/hf XDG_CACHE_HOME=/app/.cache HF_HUB_OFFLINE=1
 
 dest="output/$SONG/$VERSION"
 LOG=/tmp/worker.log
@@ -122,7 +124,7 @@ if [ "$RAW_BARS" = 1 ]; then touch "$dest/keep-raw-bars"; else rm -f "$dest/keep
 # while the version has none (only then are there links for them). The
 # variants need the drums stem anyway, so this costs no extra time.
 if [ -n "$(link PUT stems/htdemucs/source/drums.ogg)" ]; then
-    /venv/main/bin/drum-transcribe run "$src" --stems-only -o "$dest"
+    /venv/main/bin/python -m drum_transcribe.cli run "$src" --stems-only -o "$dest"
     stage "uploading the drums and drumless tracks"
     upload
 fi
@@ -132,7 +134,7 @@ for variant in $VARIANTS; do
         echo "   $variant: already done"
         continue
     fi
-    /venv/main/bin/drum-transcribe run "$src" --variant "$variant" -o "$dest"
+    /venv/main/bin/python -m drum_transcribe.cli run "$src" --variant "$variant" -o "$dest"
     stage "uploading $variant"
     upload  # the beat grids go with the first variant
     # last, so the marker means a complete upload of this generation

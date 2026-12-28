@@ -54,33 +54,35 @@ Design decisions, each of which broke something before it was made:
 - **Python env is `/venv/main`**, not system python — that's where the
   base keeps torch. Everything installs and runs via
   `/venv/main/bin/...`.
-- **Install is `uv pip install` with two pyproject rewrites** (container
-  copy only, repo file untouched): `adtof-pytorch` becomes a direct git
-  reference (it is not on PyPI; `[tool.uv.sources]` is invisible to
-  `uv pip`/pip), which in turn needs hatchling's
-  `allow-direct-references`; and the `[tool.uv]` section is stripped so
-  torchaudio resolves to the CUDA build, not the laptop's pinned CPU
-  index.
-- **All model checkpoints are baked in** (`/app/.cache`, `/app/.models`;
-  ~1.7 GB: htdemucs, beat_this, MDX23C; ADTOF ships inside its package).
-  No startup downloads, pinned bytes, one failure point. Workers must run
-  with **CWD `/app`** — `.models/` resolves relative to CWD.
+- **The libraries are exactly `uv.lock`'s**, at its versions and
+  checksums. The build turns the lock file into two lists: the PyPI
+  packages, each checked, and ADTOF, which comes from GitHub at the
+  lock's commit. Left out are torch, torchvision, torchaudio and
+  setuptools: the base image has its own builds of these for the graphics
+  card. The build then loads every library once, and stops if torch isn't
+  2.11 with CUDA.
+- **All models are baked in** (`/app/.cache`, `/app/.models`; ~600 MB:
+  htdemucs, beat_this, MDX23C; ADTOF ships inside its package). They come
+  from fixed addresses, and the build stops if one differs from
+  `deploy/models.sha256`: a model file can make the software run any
+  program, so a swapped file would be as bad as swapped code. Nothing is
+  downloaded at start-up. Workers must run with **CWD `/app`** —
+  `.models/` resolves relative to CWD.
+- **It runs as root**, unlike the two cloud containers, because Vast's
+  start command needs it. The rented machine works on one song, gets only
+  that song's links, and is deleted afterwards.
 
 Rebuild + push (layers ordered deps → models → code: the deps layer
-installs from `pyproject.toml` alone, so code-only changes rebuild and
+needs only `pyproject.toml` and `uv.lock`, so code-only changes rebuild and
 re-push only megabytes, because GHCR keeps the unchanged multi-GB
 layers):
 
 ```bash
-# stage a clean context — repo .cache also holds unrelated junk (uv,
-# nix, fontconfig…), so pick just the two model-cache dirs
-rm -rf .build-ctx-gpu
-mkdir -p .build-ctx-gpu/.cache .build-ctx-gpu/deploy
-cp -al .cache/torch .cache/hf .build-ctx-gpu/.cache/
-cp -al .models src .build-ctx-gpu/
-cp deploy/Dockerfile.gpu deploy/vast-worker.sh .build-ctx-gpu/deploy/
-cp pyproject.toml .build-ctx-gpu/
-TAG=2026-11-04b  # must match coordinator.IMAGE
+# only the files the image needs; the models are fetched by the build
+rm -rf .build-ctx-gpu && mkdir -p .build-ctx-gpu/deploy
+cp -a pyproject.toml uv.lock src .build-ctx-gpu/
+cp deploy/Dockerfile.gpu deploy/vast-worker.sh deploy/models.sha256 .build-ctx-gpu/deploy/
+TAG=YYYY-MM-DD  # a new one each time; then name it in coordinator.IMAGE
 podman build -f .build-ctx-gpu/deploy/Dockerfile.gpu \
   -t ghcr.io/akaihola/drum-transcribe-gpu:$TAG \
   -t ghcr.io/akaihola/drum-transcribe-gpu:latest .build-ctx-gpu
@@ -94,7 +96,7 @@ can contain your network's location. Before using the rebuilt image, check
 that this prints nothing:
 
 ```bash
-podman run --rm --entrypoint find ghcr.io/akaihola/drum-transcribe-gpu:2026-11-04b /app -name '.wrangler*'
+podman run --rm --entrypoint find ghcr.io/akaihola/drum-transcribe-gpu:$TAG /app -name '.wrangler*'
 ```
 
 Pushing needs `podman login ghcr.io -u akaihola` with a *classic* GitHub
@@ -105,12 +107,17 @@ The web app rents the dated tag named in `coordinator.IMAGE`, so a new
 image goes live with the web app version that expects it, and the worker
 (baked into the image) always matches its coordinator.
 
-Before building, confirm `.cache/torch/hub/checkpoints/` holds all ten
-files (9 htdemucs `*.th` + `beat_this-final0.ckpt`) — the htdemucs ones
-vanished from the repo cache once (2026-09-21; restored from
-`~/.cache/torch/hub/checkpoints/`, where torch hub actually downloads
-them). A context missing them would build an image that breaks the
-no-startup-downloads design without any build error.
+The recipe changed on 2026-12-28 (exact libraries, checked models). It was
+tested on tinni with a small stand-in for the base image: all three
+variants and the drums-only run worked on the processor with the network
+off. The real base image, the graphics card and MuseScore weren't part of
+that test, so after the next build try the image on one rented machine
+before `coordinator.IMAGE` names it.
+
+To check the laptop's own copies of the models against the same list, run
+`sha256sum -c deploy/models.sha256` in the repository. A file the laptop
+hasn't downloaded yet shows as missing, which is harmless; "FAILED" on a
+file that is there means it isn't the one we tested.
 
 Build and push the GPU image on atom. Check the upload speed before
 pushing the multi-GB layers.
