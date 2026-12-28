@@ -23,6 +23,10 @@ dependencies = [
 # ops tooling for renting GPU workers; not needed by the pipeline itself,
 # so it stays out of the GPU image (`uv pip install .` skips groups)
 dev = ["vastai"]
+# all that the two small cloud images install, at uv.lock's versions
+# (deploy/Dockerfile, deploy/Dockerfile.separator)
+web = ["boto3", "numpy"]
+separator = ["beat-this", "demucs", "soundfile", "torch", "torchaudio"]
 
 [project.scripts]
 drum-transcribe = "drum_transcribe.cli:main"

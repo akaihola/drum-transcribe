@@ -285,11 +285,17 @@ viewed from anywhere without the laptop being on:
   rebuild needed for data.
 - How it's built (code changes only): `deploy/Dockerfile` — a slim Python
   image with just the web app code. Built and pushed on atom (fast home
-  uplink since 2026-09-24; gogo is no longer needed). Stage a small
+  uplink since 2026-09-24; gogo is no longer needed). It installs the two
+  libraries the web app needs (the group `web` in `pyproject.toml`) at the
+  exact versions in `uv.lock` and refuses a download whose checksum
+  differs. The app runs as an ordinary user (`app`), who can write only its
+  own `output/` and key file, not the program. Stage a small
   context — the repo root has no ignore file, so `.` would send the
   caches and `output/` too:
   ```bash
-  rm -rf .build-ctx-web && mkdir .build-ctx-web && cp -a pyproject.toml src deploy .build-ctx-web/
+  rm -rf .build-ctx-web && mkdir -p .build-ctx-web/docs
+  cp -a pyproject.toml uv.lock src deploy .build-ctx-web/
+  cp docs/style-guide.html .build-ctx-web/docs/
   podman build -f .build-ctx-web/deploy/Dockerfile -t rg.fr-par.scw.cloud/drum-transcribe/webapp:test .build-ctx-web
   , scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
   podman push rg.fr-par.scw.cloud/drum-transcribe/webapp:test
@@ -354,10 +360,14 @@ processors (tinni: 70 s on 12 logical processors, 87 s on 6, 2026-11-04);
 it needs 1.7 GB of memory. The limits page allows 70–6000 mvCPU and
 128–12 228 MB per container; if Scaleway refuses the pair below, take the
 largest processor size its console offers with at least 4096 MB. The
-image is about 1.5 GB (torch, Demucs, beat_this, ffmpeg, their weights;
-size not measured since beat_this joined on 2026-11-04), over
-Scaleway's recommended 1 GB, so a cold start may take a while: measure
-it. One request per instance (`scaling-option.concurrent-requests-threshold=1`;
+image is 1.9 GB unpacked (torch, Demucs, beat_this, ffmpeg, their
+weights; measured on 2026-12-28), over Scaleway's recommended 1 GB, so a
+cold start may take a while: measure it. Its libraries come from the
+group `separator` in `pyproject.toml`, at `uv.lock`'s versions and
+checksums. The model files come from fixed addresses, and the build stops
+if one differs from `deploy/models.sha256`. A model file can make the
+software run any program, so a swapped file would be as bad as swapped
+code. The running service downloads nothing. One request per instance (`scaling-option.concurrent-requests-threshold=1`;
 the service also runs one separation at a time); `timeout=900s` covers a
 slow cold start plus the split (the default is 300 s). The container is
 private: Scaleway refuses a request without a valid `X-Auth-Token` (403)
@@ -374,7 +384,8 @@ the IAM application and policy needs a key allowed to manage IAM (the
 
 ```bash
 set -a; . ./.secrets.separator.env; set +a
-rm -rf .build-ctx-sep && mkdir .build-ctx-sep && cp deploy/separator.py deploy/progressive.py .build-ctx-sep/
+rm -rf .build-ctx-sep && mkdir .build-ctx-sep
+cp pyproject.toml uv.lock deploy/separator.py deploy/progressive.py deploy/models.sha256 .build-ctx-sep/
 podman build -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcribe/separator:latest .build-ctx-sep
 rm -rf .build-ctx-sep
 , scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
@@ -441,6 +452,8 @@ it, with a `/` at the end, as `SEPARATOR_URL`, the proxy token as
 put it as `REPLICATE_API_TOKEN` into `.secrets.separator.env`, then look
 up the version id:
 
+The cloud site doesn't use this one. Unlike the Scaleway image, its build
+doesn't check the model files; add that before using it again.
 ```bash
 set -a; . ./.secrets.separator.env; set +a
 curl -s -H "Authorization: Bearer $REPLICATE_API_TOKEN" \
