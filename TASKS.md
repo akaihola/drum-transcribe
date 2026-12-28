@@ -31,12 +31,12 @@ provide background; their historical plans do not set task status.
 - [22] Stop the deletion guard deleting rentals an hour early
   <!-- hai:{"id":"simple-fc10f727-9e53-42af-af3b-e84d77d2ef85","createdAt":"2026-10-15T20:35:43.177Z","updatedAt":"2026-10-15T20:35:43.177Z"} -->
 
-- [40] Delete the merged local branches Antti approved
-  <!-- hai:{"id":"simple-ed07405c-c850-48e2-9728-6e5689ad3e32","createdAt":"2026-12-04T05:33:31.800Z","updatedAt":"2026-12-04T05:33:31.800Z"} -->
-
 ## Scheduled
 
 ## In Progress
+
+- [~] [40] Delete the merged local branches Antti approved
+      <!-- hai:{"id":"simple-ed07405c-c850-48e2-9728-6e5689ad3e32","createdAt":"2026-12-04T05:33:31.800Z","updatedAt":"2026-12-28T04:17:31.985Z"} -->
 
 - [~] [25] Make the drumless track in about two minutes, notation on request
       <!-- hai:{"updatedAt":"2026-11-29T19:08:12.573Z"} -->
