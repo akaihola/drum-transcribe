@@ -35,9 +35,6 @@ provide background; their historical plans do not set task status.
 - [~] [22] Stop the deletion guard deleting rentals an hour early
       <!-- hai:{"id":"simple-fc10f727-9e53-42af-af3b-e84d77d2ef85","createdAt":"2026-10-15T20:35:43.177Z","updatedAt":"2026-12-28T04:19:57.918Z","labels":["needs-antti"]} -->
 
-- [~] [40] Delete the merged local branches Antti approved
-      <!-- hai:{"id":"simple-ed07405c-c850-48e2-9728-6e5689ad3e32","createdAt":"2026-12-04T05:33:31.800Z","updatedAt":"2026-12-28T04:17:31.985Z"} -->
-
 - [~] [25] Make the drumless track in about two minutes, notation on request
       <!-- hai:{"updatedAt":"2026-11-29T19:08:12.573Z"} -->
 
@@ -77,8 +74,6 @@ provide background; their historical plans do not set task status.
 [36]: docs/tasks/36-play-processed-tracks-on-older-macos-browsers.md
 
 [37]: docs/tasks/37-keep-ipad-practice-tracks-in-sync-and-restore-the-opening.md
-
-[40]: docs/tasks/40-delete-the-merged-local-branches-antti-approved.md
 
 [41]: docs/tasks/41-renew-the-drumless-keys-before-28-september-2027.md
 
