@@ -12,6 +12,7 @@ import http.client
 import importlib.util
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -294,15 +295,20 @@ def _save(r, fetched: Path) -> Path:
     """An HTTP response's body as ``fetched``, refused if it ends early or,
     on the public site, is too big; then nothing of it stays."""
     give_up = time.monotonic() + FETCH_LIMIT
+    limit = SIZE_LIMIT if gate.enabled() else math.inf
+    too_big = ValueError(f"the recording is over {SIZE_LIMIT >> 20} MB")
+    expected = r.headers.get("Content-Length")
+    if expected and int(expected) > limit:
+        raise too_big
     try:
         with open(fetched, "wb") as f:
             while chunk := r.read(1 << 20):  # cut short inside a chunk: IncompleteRead
                 f.write(chunk)
-                if gate.enabled() and f.tell() > SIZE_LIMIT:
-                    raise ValueError(f"the recording is over {SIZE_LIMIT >> 20} MB")
+                if f.tell() > limit:
+                    raise too_big
                 if time.monotonic() > give_up:
                     raise TimeoutError(f"download took over {FETCH_LIMIT // 60} min")
-            size, expected = f.tell(), r.headers.get("Content-Length")
+            size = f.tell()
         if expected and size != int(expected):  # http.client ends quietly then
             raise ConnectionError(f"the download broke off after {size} of {expected} bytes")
     except BaseException:

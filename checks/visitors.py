@@ -16,6 +16,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import urllib.request
 import wave
 from functools import partial
@@ -161,7 +162,10 @@ class Big(BaseHTTPRequestHandler):
         if self.path == "/told.mp3":
             self.send_header("Content-Length", "5000")
         self.end_headers()
-        self.wfile.write(b"x" * 5000)
+        if self.path == "/told.mp3" and ingest.SIZE_LIMIT < 5000 and gate.enabled():
+            select.select([self.connection], [], [], 10)  # refused without waiting for the rest
+        else:
+            self.wfile.write(b"x" * 5000)
 
     def log_message(self, *args):
         pass
@@ -185,6 +189,19 @@ for name in ("told", "untold"):
         for p in vdir.glob("*.bin"):
             p.unlink()
 print("ok  a linked recording over the size limit is refused, on the public site only")
+
+port, root = app()
+with (patch.object(ingest, "SIZE_LIMIT", 4999), patch.object(ingest, "check_url"),
+      patch.object(serve, "check_url", str), patch.object(ingest, "_PublicHTTP", http.client.HTTPConnection),
+      patch.object(serve, "start_version_job", ingest.start_version_job)):
+    assert create(port, f"http://127.0.0.1:{big}/told.mp3") == 200
+    until = time.monotonic() + 20
+    while ingest.RUNNING and time.monotonic() < until:
+        time.sleep(0.05)
+[version] = ask(port, "GET", "/api/index")[1]["projects"][0]["versions"]
+assert "the recording is over" in version["error"] and not version["source"], version
+assert {p.name for p in root.glob("*/*/*")} == {"created", "source-url.txt", "pipeline.log"}, [*root.glob("*/*/*")]
+print("ok  a song from such a link says so on its page, and counts as one of the day's songs")
 
 # --- which files the site gives out
 

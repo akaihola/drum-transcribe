@@ -45,7 +45,11 @@ that change with their content.
   go back to plain HTTP.
 - **Sizes are bounded.** A request may hold 64 KB, and on the public site a
   recording, uploaded or from a link, 100 MB (`BODY_LIMIT`,
-  `ingest.SIZE_LIMIT`).
+  `ingest.SIZE_LIMIT`). An upload that is too big is refused before it
+  counts as one of the day's songs. A link is only opened once the song has
+  been accepted, so one that leads to a too big recording counts, like any
+  other link that fails. Otherwise a stranger could make the site download
+  without end.
 
 `checks/files-sandbox.py` and `checks/visitors.py` test the file rules, and
 `checks/page-policy.py` the rest: it opens every page at computer and phone
