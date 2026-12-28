@@ -125,8 +125,9 @@ read there, but new songs are limited:
   limit.
 
 *Changing* anything — writing feedback, switching the meter, **Try
-again**, deleting a version — needs a password too. After typing it once,
-that browser is remembered and never asks again. The laptop site never
+again**, deleting a version — needs a password too, and so does seeing the
+comments others wrote and the technical log. After typing it once, that
+browser is remembered and never asks again. The laptop site never
 asks. To invite someone, Antti makes them a password on the laptop
 (`uv run drum-transcribe hash-password --daily 5`) and adds it to the
 cloud site ([operations.md](docs/operations.md), "Passwords"). The same
@@ -195,7 +196,9 @@ submitted, the new version's tab opens. Per version:
   panel automatically tries a WAV copy. Its first load may take longer;
   the song and your saved drum recording stay unchanged.
   Where local recording is unavailable, choosing a track plays it and reveals
-  its player below the diagram. A YouTube original uses YouTube's player.
+  its player below the diagram. A song from YouTube plays its downloaded
+  sound too; **Show YouTube's player** in the recording panel switches to
+  YouTube's own player, and only then does the page connect to YouTube.
   A progress bar appears until
   the audio is ready;
 - a **without drums** player above the score, with a **Download** link.

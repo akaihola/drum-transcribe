@@ -98,11 +98,16 @@ A read-only copy of the review web app runs in Scaleway's cloud so it can be
 viewed from anywhere without the laptop being on:
 
 - URL: https://plokkaus.vempai.men/ — a custom domain (CNAME `plokkaus` in the
-  Cloudflare `vempai.men` zone, **proxied**, pointing at the container endpoint
-  https://NAMESPACE-webapp.functions.fnc.fr-par.scw.cloud, which
-  also still works). Browsers get Cloudflare's certificate; Cloudflare talks
-  to Scaleway over HTTPS (zone SSL mode "Full"), where Scaleway's own
-  certificate for the domain still lives.
+  Cloudflare `vempai.men` zone, **proxied**, pointing at the container's own
+  Scaleway address). Browsers get Cloudflare's certificate; Cloudflare talks
+  to Scaleway over HTTPS, where Scaleway's own certificate for the domain
+  still lives. That certificate is valid, so the zone's SSL mode should be
+  "Full (strict)", which makes Cloudflare check it; plain "Full" accepts any.
+  The container's own address still answers, past Cloudflare's loading page and
+  scanner block. It has the same passwords and rules, so it isn't a way
+  around those. It isn't written here;
+  `, scw container container list region=fr-par --profile drum-transcribe`
+  shows it.
 - Loading page: the Cloudflare Worker `plokkaus-front`
   (`deploy/cloudflare/`, design in [loading-page-plan.md](loading-page-plan.md))
   answers page loads that the container doesn't answer within 2.5 s with a
@@ -119,7 +124,7 @@ viewed from anywhere without the laptop being on:
   **Off switch:** set the `plokkaus`
   DNS record back to "DNS only"; the site then works exactly as before,
   without the loading page. Proxying caps request bodies at 100 MB (free plan),
-  so bigger uploads fail with 413; Scaleway alone accepted 120 MB.
+  so bigger uploads fail with 413; the app has the same limit of its own.
 - Scanner block: the WAF custom rule "Block scanner probes" (dashboard:
   `vempai.men` → Security → WAF → Custom rules, action Block) answers
   probes for secret files, PHP and WordPress with a 403 from Cloudflare,
@@ -276,11 +281,12 @@ viewed from anywhere without the laptop being on:
   most of the 18.7 s is the throttled or cold serverless environment. Logs: Scaleway Cockpit,
   queried with the read-only token in `.secrets.cockpit-logs.json`
   (Loki API: `curl -G -H "Authorization: Bearer $SECRET_KEY"
-  https://COCKPIT-ID.logs.cockpit.fr-par.scw.cloud/loki/api/v1/query_range
+  "$LOGS_URL/loki/api/v1/query_range"
   --data-urlencode 'query={resource_type="serverless_container"}'`).
   That query also returns the project's other container: each line is
-  JSON, so keep those whose `resource_instance` starts with
-  `NAMESPACE-webapp`.
+  JSON, so keep those whose `resource_instance` contains `-webapp`.
+  `LOGS_URL` is the address of the logs data source, in Scaleway's console
+  under Cockpit → Data sources.
   New results appear after the next cold start (or a `redeploy`) — no image
   rebuild needed for data.
 - How it's built (code changes only): `deploy/Dockerfile` — a slim Python
@@ -414,9 +420,8 @@ grep -E '^SEPARATOR(_URL)?=' .secrets.separator.env
 ```
 
 Made on 2026-11-06: container `separator`
-13a1ffe4-e158-4c1d-9e38-39b9441e389a at
-https://NAMESPACE-separator.functions.fnc.fr-par.scw.cloud/,
-IAM application `drum-transcribe-separator-caller`
+13a1ffe4-e158-4c1d-9e38-39b9441e389a (its address is `SEPARATOR_URL` in
+`.secrets.separator.env`), IAM application `drum-transcribe-separator-caller`
 b8efa3e9-5e45-4673-b22c-2e99eb17fb1a with policy
 00b580eb-2485-45a1-bf9b-abe277e226bb; the cloud site has used
 `SEPARATOR=scaleway` since then. If the container's
@@ -447,13 +452,13 @@ it, with a `/` at the end, as `SEPARATOR_URL`, the proxy token as
 `SEPARATOR=modal` into `.secrets.separator.env`. Without the headers,
 `curl -s -o /dev/null -w '%{http_code}\n' -X POST "$SEPARATOR_URL"` prints
 401. Deploying again replaces the app.
+The cloud site doesn't use this one. Unlike the Scaleway image, its build
+doesn't check the model files; add that before using it again.
 
 **Replicate**: make a token at https://replicate.com/account/api-tokens,
 put it as `REPLICATE_API_TOKEN` into `.secrets.separator.env`, then look
 up the version id:
 
-The cloud site doesn't use this one. Unlike the Scaleway image, its build
-doesn't check the model files; add that before using it again.
 ```bash
 set -a; . ./.secrets.separator.env; set +a
 curl -s -H "Authorization: Bearer $REPLICATE_API_TOKEN" \

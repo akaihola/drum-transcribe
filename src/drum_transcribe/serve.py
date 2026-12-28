@@ -598,9 +598,9 @@ HELP_HTML = """
   orange barlines. Hover to read the comment, or use the commenting action
   again to edit or remove it. Commenting on the score's title takes general
   feedback about the whole transcription. Feedback is stored with
-  the other result files (feedback.json). On the public cloud site, saving
-  feedback, switching the meter or deleting a version asks for the site's
-  password once per browser.</p>
+  the other result files (feedback.json). On the public cloud site, reading
+  or saving feedback, opening the pipeline log, switching the meter and
+  deleting a version ask for the site's password once per browser.</p>
   <p>The source code is on <a href="https://github.com/akaihola/drum-transcribe">GitHub</a>.</p>
 </dialog>
 """

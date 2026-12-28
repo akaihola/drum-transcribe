@@ -47,6 +47,10 @@ from uploads, garbled logs): the same with `checks/visitors.py`.
 Names the app didn't make (project, version, variant, source, stem dirs)
 must stay off the pages, checked in Chromium:
 `uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/hostile-names.py`.
+Pages may load nothing from other sites unasked, and nothing their policy
+(`POLICY` in `serve.py`) refuses: the same with `checks/page-policy.py`. That
+policy also refuses Playwright's `wait_for_function`; use `until()` from
+`checks/until.py`.
 The cloud GPU job logic has mocked checks:
 `LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH uv run --with boto3 python checks/gpu-jobs.py`
 (the library path only inside the Claude Code sandbox, where numpy can't
