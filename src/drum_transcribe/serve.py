@@ -1459,6 +1459,10 @@ async function openFbMenu(sym, x, y) {
   // first: a comment there already must show, or saving would replace it
   if (locked && !await askPassword()) return;
   const { panel, version, variant } = fbContext(sym);
+  if (!fbMaps[panel.id]) await loadFeedback(sym.closest(".score"));
+  if (!fbMaps[panel.id])
+    return alert("The comments could not be loaded. Try again in a moment.");
+  document.getElementById("fbmenu")?.remove();
   const key = symbolKey(sym);
   const existing = (fbMaps[panel.id] || {})[key] || { labels: [], text: "" };
   const menu = document.createElement("div");
@@ -1690,9 +1694,17 @@ NAME = re.compile(r"[a-z0-9-]+")
 # comments. Not links, original uploads or work files.
 PUBLIC_FILE = re.compile(
     r"[a-z0-9-]+/[a-z0-9-]+/(source\.[A-Za-z0-9]+|beats\.json|"
-    r"(stems|stream|adtof|mdx23c|fused)/.+(?<!/feedback\.json))|_experiments/.+")
+    r"stems/htdemucs/source/(no_)?drums\.(ogg|flac)|"
+    r"stream/[a-z0-9]+/(no_)?drums\.\d+\.m4a|"
+    r"(adtof|mdx23c|fused)/(score\.(mscz|musicxml)|audition\.mid|(events|onsets)\.json|"
+    r"sonification\.ogg))|_experiments/.+")
 HOLDERS_FILE = re.compile(
     r"[a-z0-9-]+/[a-z0-9-]+/(pipeline\.log|(adtof|mdx23c|fused)/feedback\.json)")
+
+
+def may_have(path: str, holder: bool) -> bool:
+    """Whether a visitor, ``holder`` of a password or not, may have this file."""
+    return bool(PUBLIC_FILE.fullmatch(path) or holder and HOLDERS_FILE.fullmatch(path))
 
 
 def slugify(text: str) -> str:
@@ -1760,7 +1772,7 @@ def scan_output(root: Path, locked: bool = False) -> dict:
                     "name": variant_dir.name,
                     "files": {f.name: f"{rel}/{variant_dir.name}/{f.name}"
                               for f in variant_dir.iterdir() if f.is_file()
-                              and not (locked and f.name == "feedback.json")},
+                              and may_have(f.relative_to(root).as_posix(), not locked)},
                     "n_events": len(events),
                     "n_suspect": len(suspect),
                     "mscz_problems": problems.read_text()

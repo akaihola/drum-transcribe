@@ -14,12 +14,16 @@ that change with their content.
 
 - **Only the files the pages need are given out** (`PUBLIC_FILE`,
   `HOLDERS_FILE`). On the public site everyone gets the recording
-  (`source.*`), the separated tracks, the beat grid and the results.
-  The pipeline log and the comments on scores are for password holders:
-  without the password a page shows no comments, and asks for it before
-  opening one, so an unseen comment isn't replaced. Links, original uploads, allowance markers and
-  work files are never given out. On the laptop every file is. Folders are
-  never listed.
+  (`source.*`), the two tracks the page plays, the beat grid, and from each
+  pipeline its sonification and the files offered for download. A new kind
+  of download needs a place in `PUBLIC_FILE` too.
+  The pipeline log and the comments on scores are for password holders.
+  Without the password a page shows no comments. It asks for the password
+  before opening one, and opens none while the saved comments can't be
+  loaded, so an unseen comment isn't replaced. After unlocking, the
+  comments, their download and the logs appear without a reload. Links,
+  original uploads, allowance markers and work files are never given out. On
+  the laptop every file is. Folders are never listed.
 - **A file can't become a page of the site.** `/files/**` answers carry
   `Content-Security-Policy: sandbox; default-src 'none'`. A visitor's link
   or a rented GPU host can put any file under the output root; a `.html` or

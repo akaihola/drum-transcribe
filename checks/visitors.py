@@ -206,12 +206,15 @@ print("ok  a song from such a link says so on its page, and counts as one of the
 # --- which files the site gives out
 
 port, root = app()
-FOR_ALL = ["source.mp3", "source.wav", "beats.json", "stems/htdemucs/drums.mp3",
-           "stream/ab12/0.webm",
-           "adtof/score.mscz", "adtof/events.json", "mdx23c/events.json", "fused/events.json"]
+FOR_ALL = ["source.mp3", "source.wav", "beats.json", "stems/htdemucs/source/drums.ogg",
+           "stems/htdemucs/source/no_drums.flac", "stream/ab12/no_drums.0003.m4a",
+           *(f"adtof/{name}" for name, _ in serve.DOWNLOADS if name != "feedback.json"),
+           "adtof/sonification.ogg", "mdx23c/events.json", "fused/events.json"]
 FOR_HOLDERS = ["pipeline.log", "adtof/feedback.json", "mdx23c/feedback.json", "fused/feedback.json"]
 FOR_NOBODY = ["created", "source-url.txt", "upload.mp3", "fetched.bin", "part.wav", "keep-raw-bars",
-              "notation", "x.html", "workers/1/worker.log", "other/x.json", "source.mp3/x"]
+              "notation", "x.html", "workers/1/worker.log", "other/x.json", "adtof/done",
+              "adtof/mscz-problems.txt", "stems/htdemucs/source/done", "stems/mdx23c/kick.flac",
+              "stream/ab12/stream.json", "source.mp3/x"]
 for name in FOR_ALL + FOR_HOLDERS + FOR_NOBODY[:-1]:
     (root / "song/1" / name).parent.mkdir(parents=True, exist_ok=True)
     (root / "song/1" / name).write_text('{"events": []}')
@@ -232,10 +235,9 @@ for who, headers, served in [("a visitor", STRANGER, FOR_ALL),
     assert ask(port, "GET", "/files/_experiments/slow/a.json", headers=headers)[0] == 200
     index = ask(port, "GET", "/api/index", headers=headers)[1]
     [version] = index["projects"][0]["versions"]
-    listed = {v["name"]: "feedback.json" in v["files"] for v in version["variants"]}
-    holder = headers is OWNER
-    assert index["locked"] is not holder and bool(version["log"]) is holder, (who, index)
-    assert set(listed.values()) == {holder}, (who, listed)
+    listed = {f"{v['name']}/{name}" for v in version["variants"] for name in v["files"]}
+    assert index["locked"] is (headers is STRANGER) and bool(version["log"]) is (headers is OWNER), (who, index)
+    assert listed == {name for name in served if name.split("/")[0] in serve.VARIANTS}, (who, listed)
     print(f"ok  {who} gets {len(served)} of {len(FOR_ALL + FOR_HOLDERS + FOR_NOBODY)} files")
 with patch.dict(os.environ):
     del os.environ["CREATE_PASSWORDS"]
