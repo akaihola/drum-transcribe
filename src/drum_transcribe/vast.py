@@ -9,6 +9,7 @@ exits 0 even on HTTP errors and prints nothing on stdout then
 from __future__ import annotations
 
 import json
+import math
 import os
 import urllib.error
 import urllib.request
@@ -95,13 +96,15 @@ def add_guard(instance_id: int, at: float) -> int:
     from ``at`` on, then hourly until it is gone, with or without the web
     app; the guard's id.
 
-    Vast looks at its hourly jobs a few seconds past every full hour, and
-    also runs those that start within the next hour: a job starting at
-    17:00:01 ran at 16:00:12 (gpu-resilience-handoff.md, "Guard timing").
-    So the start is one hour after the full hour meant to delete. Setting
-    min_of_the_hour afterwards stopped a job from running at all.
+    Vast runs its hourly jobs a few seconds past a full hour, up to an hour
+    before their start: one starting at 17:00:01 ran at 16:00:12. So the
+    start is an hour and a second after the full hour meant to delete. Vast
+    documents no rule; this one fits what we saw (gpu-resilience-handoff.md,
+    "Guard timing"). Setting min_of_the_hour afterwards stopped a job from
+    running at all.
     """
-    start = -(-int(at) // 3600) * 3600 + 3600
+    full_hour = math.ceil(at / 3600) * 3600
+    start = full_hour + 3601
     return int(call("POST", "/api/v0/commands/schedule_job/", {
         "start_time": start, "end_time": start + 24 * 3600,
         "api_endpoint": f"/api/v0/instances/{instance_id}/", "request_method": "DELETE",

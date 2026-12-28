@@ -430,12 +430,12 @@ Choices made during implementation, beyond the design text:
   reach `running`, 30 min attempt deadline, 30 rentals a day. The
   3-cent worst case per rental is not reachable with RTX 3090s: the worst
   case (worker can't delete itself, site asleep) lasts until the hourly
-  guard, ≤ ~28 ¢. Image pulls bill no bandwidth (all 2026-10-01 invoices
+  guard, ~28 ¢ if that runs on time. Image pulls bill no bandwidth (all 2026-10-01 invoices
   show $0), so only our own ~0.2 GB counts as network cost.
 - **Guard timing** (changed 2026-12-28, [task 22]): the guard's start is
-  one hour after the full hour at which it should delete. Vast doesn't
-  document when it runs hourly jobs. All we know is when recorded guards
-  ran, a few seconds past a full hour:
+  an hour and a second after the full hour at which it should delete. Vast
+  doesn't document when it runs hourly jobs. All we know is when recorded
+  guards ran, a few seconds past a full hour:
 
   | start asked for | ran at |
   |---|---|
@@ -443,15 +443,23 @@ Choices made during implementation, beyond the design text:
   | 17:00:01 (2026-10-15) | 16:00:12 |
   | 18:00:01, three guards (2026-10-16) | 17:00:08–09 |
 
-  | rule that Vast might follow | fits the record | start 1 s past the hour (old) | 30 min past | 1 h past (now) |
-  |---|---|---|---|---|
-  | runs jobs from the hour containing the start | no: 17:00:01 ran at 16:00:12 | on time | on time | an hour late |
-  | runs jobs that start within an hour | yes | an hour early | on time | on time |
-  | runs jobs that start by the end of the next clock hour | yes | an hour early | an hour early | on time |
-  | ignores the start: runs at the first full hour | yes | early | early | early |
+  What each start would do under the rules Vast might follow. The starts
+  count from the full hour meant to delete:
 
-  An hour late costs at most $0.18 more, and only when the worker and the
-  web app both failed to delete the rental. An hour early kills healthy
+  | rule: a job runs if it starts | fits the record | 1 s after (old) | 30 min after | 1 h 1 s after (now) |
+  |---|---|---|---|---|
+  | in this clock hour or before | no: 17:00:01 ran at 16:00:12 | on time | on time | an hour late |
+  | within an hour from now | yes | an hour early | on time | on time |
+  | in the next clock hour or before | yes | an hour early | an hour early | on time |
+  | at any time (the start is ignored) | yes | early | early | early |
+
+  Exactly 1 h after would be early under the third rule if that rule
+  includes the full hour itself, hence the extra second. "On time" assumes
+  that Vast looks more than a second past the hour (8–29 s so far). These
+  are the rules we thought of, not all there could be.
+
+  An hour late costs about $0.18 more, and only when the worker and the web
+  app both failed to delete the rental. An hour early kills healthy
   rentals. The last rule can't be ruled out offline: every recorded guard
   ran at the first full hour after it was made. No start time would help
   then. `checks/guard-rental.py` tells on one cheap rental whether the new
@@ -678,8 +686,9 @@ Found on the way:
 - **The guard fires an hour early** ([task 22]). Vast deleted three of
   the rentals above at 17:00:08 UTC, from 13.216.37.47 under its own key
   id: their guards started 18:00:01, their deadlines were 17:22–17:25.
-  Same as the live site's rental 56118859 on 2026-10-15. Any rental
-  claimed in the second half of an hour is deleted at the next full hour.
+  Same as the live site's rental 56118859 on 2026-10-15. Every rental
+  whose 30 minutes crossed a full hour was at risk. The new start time is
+  under "Guard timing" above.
 - **Bids lose**: 10 of the 13 bid rentals of 2026-10-14…16 (live site
   and these checks) were outbid while loading; of the other three, the
   early guard deleted one, one ended with its job, one worked.

@@ -458,29 +458,31 @@ def check_guard_answers_lost():
 
 
 def check_guard_waits_for_the_deadline():
-    """The start add_guard asks for, under the two rules for Vast's hourly
+    """The start add_guard asks for, under three rules for Vast's hourly
     checks that fit every recorded deletion (gpu-resilience-handoff.md,
-    "Guard timing"). Vast documents neither; a real rental has to confirm."""
+    "Guard timing"). Vast documents none; a real rental has to confirm."""
     hour = 3600
     rules = {"starts within an hour": lambda start, now: start < now + hour,
-             "starts by the end of the next clock hour":
-                 lambda start, now: start // hour <= now // hour + 1}
+             "starts before the end of the next clock hour":
+                 lambda start, now: start < (now // hour + 2) * hour,
+             "starts at the end of the next clock hour, or before":
+                 lambda start, now: start <= (now // hour + 2) * hour}
     midnight = int(datetime(2026, 10, 16, tzinfo=UTC).timestamp())
     for rule, runs in rules.items():
         # as recorded: guards starting 17:00:01 and 18:00:01, and the check that ran them
         assert runs(midnight + 17 * hour + 1, midnight + 16 * hour + 12), rule
         assert runs(midnight + 18 * hour + 1, midnight + 17 * hour + 8), rule
-        for minute in range(60):  # every deadline in an hour that crosses midnight
-            deadline = midnight - 40 * 60 + minute * 60
+        # every deadline in an hour that crosses midnight, and just past a full hour
+        for deadline in (*range(midnight - 40 * 60, midnight + 20 * 60, 60), midnight + .5):
             claimed = deadline - coordinator.ATTEMPT
             with mock.patch.object(vast, "call", return_value={"scheduled_job_id": 7}) as call:
                 assert add_guard(1, deadline) == 7
             start = call.call_args.args[2]["start_time"]
-            for late in (1, 8, 29):  # seconds past the full hour; 8 to 29 seen
-                checks = range(claimed // hour * hour + late, deadline + 3 * hour, hour)
+            for late in (2, 8, 29):  # seconds past the full hour; 8 to 29 seen
+                checks = range(int(claimed // hour) * hour + late, int(deadline) + 3 * hour, hour)
                 deleted = next(t for t in checks if t > claimed and runs(start, t))
                 assert 0 <= deleted - deadline <= coordinator.GUARD_DELAY + late, (
-                    rule, minute, late, deleted - deadline)
+                    rule, deadline - midnight, late, deleted - deadline)
 
 
 def check_guard_refused_destroys():
