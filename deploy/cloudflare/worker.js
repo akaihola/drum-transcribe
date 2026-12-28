@@ -38,7 +38,11 @@ const loading = () => new Response(LOADING, {
   status: 503,
   headers: {"Content-Type": "text/html; charset=utf-8",
             "Cache-Control": "no-store", "Retry-After": "5",
-            "Strict-Transport-Security": "max-age=31536000"},
+            "Strict-Transport-Security": "max-age=31536000",
+            // only the script and style above, and asking the app if it is up
+            "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; " +
+              "style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; " +
+              "form-action 'none'; frame-ancestors 'none'"},
 });
 
 export default {

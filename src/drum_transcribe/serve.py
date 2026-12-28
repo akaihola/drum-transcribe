@@ -806,7 +806,7 @@ const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
   document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261225-failed">
-    <script type="module" src="/static/mobile.js?v=20261228-log"><\\/script>`);
+    <script type="module" src="/static/mobile.js?v=20261228-unlock"><\\/script>`);
 } else {
   document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261110-library"><\\/script>`);
 }
@@ -1089,7 +1089,10 @@ async function askPassword() {
   if (!password) return false;
   locked = !(await unlock(password)).ok;
   if (locked) alert("Wrong password.");
-  else await Promise.all([...document.querySelectorAll(".score[data-url]")].map(loadFeedback));
+  else {  // what only password holders see appears: comments, their download, the logs
+    await Promise.all(Object.keys(rendered).map(refreshVersion)).catch(() => {});  // offline
+    await Promise.all([...document.querySelectorAll(".score[data-url]")].map(loadFeedback));
+  }
   return !locked;
 }
 
@@ -1185,6 +1188,14 @@ function versionPieces(v) {
 
 const rendered = {};  // version name -> piece key -> html last put on the page
 
+function showLogs(versions) {
+  document.getElementById("gearmenu").innerHTML =
+    versions.filter(v => v.log).map(v =>
+      `<a href="${v.log}">pipeline log — ${v.name}</a>`).join("") ||
+    (locked ? `<button onclick="askPassword()">Show the pipeline logs (needs
+      a password)</button>` : "No pipeline logs yet.");
+}
+
 async function build() {
   const index = await fetch("/api/index").then(r => r.json());
   const project = index.projects.find(p => p.name === PROJECT);
@@ -1217,11 +1228,7 @@ async function build() {
   const addform = document.getElementById("addform");
   document.getElementById("v--__add").appendChild(addform);
   addform.hidden = false;
-  document.getElementById("gearmenu").innerHTML =
-    versions.filter(v => v.log).map(v =>
-      `<a href="${v.log}">pipeline log — ${v.name}</a>`).join("") ||
-    (locked ? `<button onclick="askPassword().then(ok => ok && location.reload())">Show
-      the pipeline logs (needs a password)</button>` : "No pipeline logs yet.");
+  showLogs(versions);
   setVolume(localStorage.volume ?? 1);
   renderScores(app);
   for (const v of versions) {
@@ -1315,10 +1322,11 @@ document.addEventListener("visibilitychange", pollProgress);
 // to be replaced by its result first runs to the end.
 async function refreshVersion(name) {
   const index = await fetch("/api/index").then(r => r.json());
-  const v = index.projects.find(p => p.name === PROJECT)
-    ?.versions.find(x => x.name === name);
+  const versions = index.projects.find(p => p.name === PROJECT)?.versions || [];
+  const v = versions.find(x => x.name === name);
   const panel = document.getElementById(`v--${name}`);
   if (!v || !panel) return;
+  showLogs(versions);
   for (const [key, html] of Object.entries(versionPieces(v))) {
     const el = panel.querySelector(`[data-piece="${key}"]`);
     if (!el || rendered[name][key] === html ||
@@ -1433,8 +1441,11 @@ function findSymbol(scoreEl, key) {
 async function loadFeedback(scoreEl) {
   if (locked) return;
   const { panel, version, variant } = fbContext(scoreEl);
-  const r = await fetch(`/files/${PROJECT}/${version}/${variant}/feedback.json`);
-  fbMaps[panel.id] = r.ok ? await r.json() : {};
+  try {
+    const r = await fetch(`/files/${PROJECT}/${version}/${variant}/feedback.json`);
+    if (!r.ok && r.status !== 404) return;  // unknown, not "none": openFbMenu asks again
+    fbMaps[panel.id] = r.ok ? await r.json() : {};
+  } catch { return; }
   annotate(scoreEl);
 }
 
@@ -1455,7 +1466,6 @@ function annotate(scoreEl) {
 }
 
 async function openFbMenu(sym, x, y) {
-  document.getElementById("fbmenu")?.remove();
   // first: a comment there already must show, or saving would replace it
   if (locked && !await askPassword()) return;
   const { panel, version, variant } = fbContext(sym);
@@ -1954,8 +1964,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         file = Path(self.translate_path(self.path))
         path = file.relative_to(self.directory).as_posix()
         if not file.is_file() or not (  # a directory would be listed
-                not gate.enabled() or PUBLIC_FILE.fullmatch(path)
-                or HOLDERS_FILE.fullmatch(path) and self._trusted()):
+                not gate.enabled() or may_have(path, self._trusted())):
             self.send_error(404)
             return
         name = parse_qs(urlparse(self.path).query).get("download", [""])[0]
@@ -2398,9 +2407,10 @@ def serve(root: Path, host: str = "0.0.0.0", port: int = 8765) -> None:
     if gate.enabled() and not os.environ.get("TOKEN_SECRET"):
         raise SystemExit("CREATE_PASSWORDS is set but TOKEN_SECRET is not")
     root.mkdir(parents=True, exist_ok=True)
-    if jobs.enabled():
+    if os.environ.get("S3_ACCESS_KEY"):  # the cloud container: sync_bucket.py left the audio there
         s3, bucket = gate.results_bucket()
         AppHandler.bucket = f" {s3.meta.endpoint_url}/{bucket}/"
+    if jobs.enabled():
         coordinator.start(root)
     handler = partial(AppHandler, root=root)
     httpd = ThreadingHTTPServer((host, port), handler)

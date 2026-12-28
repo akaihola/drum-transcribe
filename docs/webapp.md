@@ -37,7 +37,9 @@ that change with their content.
   Other sites can't show these pages inside theirs. The pages are built of
   scripts written straight into them, so the policy has to allow those: it
   doesn't stop a script that gets into a page through a name or a comment.
-  Escaping what visitors write (`checks/hostile-names.py`) does that.
+  Escaping what visitors write (`checks/hostile-names.py`) does that. The
+  "Starting up…" page has a stricter policy of its own
+  (`deploy/cloudflare/worker.js`).
 - **Nothing comes from other sites unasked.** The fonts (Alegreya and Alegreya
   Sans, SIL Open Font License) and [Verovio](https://www.verovio.org/),
   which draws the scores (version 6.5.0, LGPL), are in

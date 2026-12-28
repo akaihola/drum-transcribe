@@ -5,7 +5,8 @@ Every page: nothing refused by the page's own policy header, nothing asked
 from another host. Then the parts most likely to break under such a policy: a
 drawn score, its comments behind the password, a recording with its WAV
 export, audio that lives in the bucket, and YouTube's player, which is loaded
-only when asked for (a stand-in here).
+only when asked for (a stand-in here). And the page Cloudflare shows while the
+site wakes up, under its own stricter policy.
 
     uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/page-policy.py [--shots DIR] [NAME...]
 """
@@ -13,13 +14,16 @@ only when asked for (a stand-in here).
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
@@ -92,21 +96,19 @@ class Bucket(SimpleHTTPRequestHandler):
         pass
 
 
-class App(serve.AppHandler):
-    def log_message(self, *args):
-        pass
-
-
-def start(handler) -> str:
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return f"http://localhost:{httpd.server_port}"
-
-
-store = start(partial(Bucket, directory=str(bucket)))
-gate.presigned = lambda key, save_as=None: f"{store}/results/{key}"
-serve.AppHandler.bucket = f" {store}/results/"
-app = start(partial(App, root=root))
+httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(Bucket, directory=str(bucket)))
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+store = f"http://localhost:{httpd.server_port}"
+s3 = SimpleNamespace(meta=SimpleNamespace(endpoint_url=store), generate_presigned_url=lambda op, Params, ExpiresIn:
+                     f"{store}/{Params['Bucket']}/{Params['Key']}")
+gate.results_bucket = lambda: (s3, "results")
+# started as the cloud's container starts it, but with nothing that rents GPUs
+os.environ["S3_ACCESS_KEY"] = "key"
+serve.AppHandler.log_message = lambda *args: None
+with socket.create_server(("127.0.0.1", 0)) as free:
+    port = free.getsockname()[1]
+threading.Thread(target=serve.serve, args=(root, "127.0.0.1", port), daemon=True).start()
+app = f"http://localhost:{port}"
 
 
 def visit(browser, size: str, path: str, script: str | None = YOUTUBE):
@@ -172,16 +174,38 @@ def score(browser) -> None:
         assert "said before" in page.eval_on_selector("#fbmenu", "m => m.querySelector('textarea').value")
         assert asked == ["prompt"], asked
         shot(page, f"{size}-comment")
+        page.click('#fbmenu [data-act="cancel"]')
+        for link in ("feedback.json", "pipeline.log"):
+            assert page.locator(f'a[href$="/{link}"]').count(), link
         fine(page)
-        page.context.close()
         print(f"ok  {size}: the score is drawn; opening a comment asks for the password, then shows it")
+
+        page.route("**/feedback.json", lambda route: route.fulfill(status=503))
+        page.reload()
+        if size == "phone":
+            page.click('.mtabs button:has-text("Score")')
+        page.wait_for_selector(".score svg g.measure")
+        page.click(".tabpanel.active .comment-toggle")
+        with page.expect_event("dialog"):
+            page.locator(".score g.note .notehead").first.click(force=True)
+        assert asked == ["prompt", "alert"] and not page.query_selector("#fbmenu"), asked
+        page.unroute("**/feedback.json")
+        page.locator(".score g.note .notehead").first.click(force=True)
+        page.wait_for_selector("#fbmenu")
+        assert "said before" in page.eval_on_selector("#fbmenu", "m => m.querySelector('textarea').value")
+        page.context.close()
+        print(f"ok  {size}: comments that cannot be loaded are not opened as empty; the next try shows them")
     page = visit(browser, "computer", "/p/score/1")
     page.on("dialog", lambda d: d.accept(PASSWORD))
+    page.click('.rec-bar [data-action="play"]')
+    until(page, "document.querySelector('section[data-song]').recording.current() > .5")
     page.click("#gear-btn")
     page.click("#gearmenu button")
     until(page, "document.querySelector('#gearmenu a')?.href.endsWith('/pipeline.log')")
+    at = page.evaluate("document.querySelector('section[data-song]').recording.current()")
+    until(page, f"document.querySelector('section[data-song]').recording.current() > {at} + .5", 5000)
     page.context.close()
-    print("ok  the gear menu asks for the password, then links the log")
+    print("ok  the gear menu asks for the password, then links the log, and the music goes on")
 
     page = browser.new_context(**SIZES["computer"]).new_page()
     page.route("**/verovio-*", lambda route: route.abort())
@@ -268,12 +292,40 @@ def youtube(browser) -> None:
     print("ok  paused it waits at the same place; blocked it says what to do; broken it falls back")
 
 
+def waking(browser) -> None:
+    worker = (Path(__file__).parent.parent / "deploy/cloudflare/worker.js").read_text()
+    page = browser.new_context().new_page()
+    page.route("https://worker.example/", lambda route: route.fulfill(
+        body=worker, content_type="text/javascript", headers={"Access-Control-Allow-Origin": "*"}))
+    status, headers, body = page.evaluate("""async () => {  // a page load the app does not answer
+      const answer = await (await import("https://worker.example/")).default.fetch(
+        {headers: {get: () => "navigate"}}, {}, {waitUntil() {}});
+      return [answer.status, Object.fromEntries(answer.headers), await answer.text()]; }""")
+    assert status == 503 and headers["strict-transport-security"], (status, headers)
+    assert headers["content-security-policy"].startswith("default-src 'none'"), headers
+    page.add_init_script(WATCH)
+    page.route(app + "/", lambda route: route.fulfill(status=status, headers=headers, body=body))
+    page.route("**/api/seek", lambda route: route.abort())
+    page.goto(app)
+    until(page, "document.getElementById('t').textContent === '1 s'")
+    assert page.evaluate("getComputedStyle(document.body).display") == "grid"
+    assert not page.evaluate("window.refused"), page.evaluate("window.refused")
+    page.unroute("**/api/seek")
+    page.unroute(app + "/")
+    page.wait_for_selector("form")
+    page.context.close()
+    print("ok  the 'Starting up' page counts, asks for nothing else and gives way to the site")
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=[
             "--autoplay-policy=no-user-gesture-required", "--use-fake-device-for-media-stream",
             "--use-fake-ui-for-media-stream"])
-        checks = (every_page, score, record, youtube)
+        until_up = time.monotonic() + 20
+        while socket.socket().connect_ex(("127.0.0.1", port)) and time.monotonic() < until_up:
+            time.sleep(0.05)
+        checks = (every_page, score, record, youtube, waking)
         for check in [c for c in checks if c.__name__ in sys.argv] or checks:
             check(browser)
         browser.close()
