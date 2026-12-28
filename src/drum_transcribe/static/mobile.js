@@ -172,7 +172,9 @@ function filesHtml(section) {
   const log = $(`#gearmenu a[href$="/${v}/pipeline.log"]`);
   return out + group("Technical log", log &&
     row(log.getAttribute("href"), IC.log, "Pipeline log", "pipeline.log", 'target="_blank"'),
-    "No log for this version.");
+    // a page the browser kept from before December 2026 has no "locked"
+    typeof locked !== "undefined" && locked ? "Needs a password: open your invite link in this browser first."
+      : "No log for this version.");
 }
 
 // ---- score ----------------------------------------------------------------

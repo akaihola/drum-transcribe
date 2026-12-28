@@ -136,10 +136,12 @@ def _cpus() -> int:
 class Handler(BaseHTTPRequestHandler):
     timeout = 60  # s a client may take to send its request: none hogs a thread
 
-    def do_GET(self):  # a health check, or a wake-up call
+    def do_GET(self):  # a health check, or a wake-up call; answers which build runs
+        version = os.environ.get("VERSION", "").encode()
         self.send_response(200)
-        self.send_header("Content-Length", "0")
+        self.send_header("Content-Length", str(len(version)))
         self.end_headers()
+        self.wfile.write(version)
 
     def do_POST(self):
         auth, length = self.headers.get("Authorization", ""), int(self.headers.get("Content-Length", 0))

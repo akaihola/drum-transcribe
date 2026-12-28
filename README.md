@@ -125,8 +125,9 @@ read there, but new songs are limited:
   limit.
 
 *Changing* anything — writing feedback, switching the meter, **Try
-again**, deleting a version — needs a password too. After typing it once,
-that browser is remembered and never asks again. The laptop site never
+again**, deleting a version — needs a password too, and so does seeing the
+comments others wrote and the technical log. After typing it once, that
+browser is remembered and never asks again. The laptop site never
 asks. To invite someone, Antti makes them a password on the laptop
 (`uv run drum-transcribe hash-password --daily 5`) and adds it to the
 cloud site ([operations.md](docs/operations.md), "Passwords"). The same
@@ -195,7 +196,9 @@ submitted, the new version's tab opens. Per version:
   panel automatically tries a WAV copy. Its first load may take longer;
   the song and your saved drum recording stay unchanged.
   Where local recording is unavailable, choosing a track plays it and reveals
-  its player below the diagram. A YouTube original uses YouTube's player.
+  its player below the diagram. A song from YouTube plays its downloaded
+  sound too; **Show YouTube's player** in the recording panel switches to
+  YouTube's own player, and only then does the page connect to YouTube.
   A progress bar appears until
   the audio is ready;
 - a **without drums** player above the score, with a **Download** link.
@@ -432,15 +435,26 @@ with the same bar selected, or select another bar to jump there while it
 plays. (The browser needs one manual press of play after each page reload
 before it lets the plugin start playback.)
 
-One-time setup: the plugin (`musescore/PlayFromBar.qml`, already copied to
-MuseScore's plugin folder on this laptop) must be enabled in MuseScore under
-Home → Plugins → "Play/pause from bar", and given a shortcut via its ⚙
-settings. If the web app ever runs on a different machine, change the
-server address inside MuseScore: run the plugin with nothing selected
-(click an empty spot first) and a small window opens where you can type
-the new address and press Save. The same window appears by itself if the
-plugin can't reach the server. (The address is stored in
-`drum-transcribe.ini` next to the plugin, editable by hand too.)
+One-time setup:
+
+1. Copy `musescore/PlayFromBar.qml` into MuseScore's plugin folder (on this
+   laptop `~/Asiakirjat/MuseScore4/Plugins/`) and restart MuseScore. Do this
+   again when the file changes: the copy made before December 2026 no longer
+   works with the public site.
+2. Enable it in MuseScore under Home → Plugins → "Play/pause from bar", and
+   give it a shortcut via its ⚙ settings.
+3. Open any score, click an empty spot in it so that nothing is selected, and
+   run the plugin (MuseScore doesn't run it on the Home page). A small
+   window opens. For the public site, paste your whole invite link there
+   (`https://…/#invite=…`); for the web app on this laptop, type
+   `http://localhost:8765`. Press Save.
+4. For the public site, open the same invite link once in the browser that
+   plays the music. The plugin moves only the pages in browsers where you
+   have done this, and nobody else's.
+
+The window also appears by itself if the plugin can't reach the server. (The
+plugin keeps the address, password included, as readable text in
+`drum-transcribe.ini` next to it.)
 
 ## Running a transcription from the command line
 

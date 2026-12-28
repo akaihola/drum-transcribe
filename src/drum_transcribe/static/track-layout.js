@@ -2,7 +2,7 @@
 window.TrackLayout = (() => {
   const tracks = {src: 'Original', drumless: 'Without drums', drums: 'Drums stem',
     adtof: 'ADTOF', mdx23c: 'MDX23C', fused: 'Fused'};
-  const mediaSelector = 'audio, yt-audio, practice-audio';
+  const mediaSelector = 'audio, practice-audio';
   let markerId = 0;
 
   function draw(grid) {

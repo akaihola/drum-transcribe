@@ -8,6 +8,7 @@ import importlib
 
 import numpy as np
 from playwright.sync_api import sync_playwright
+from until import until
 
 phone = importlib.import_module("phone-flow")
 APPLE = """
@@ -23,12 +24,12 @@ def player(browser, apple=False):
         context.add_init_script(APPLE)
     page = context.new_page()
     page.goto(phone.app + "/p/timing-song")
-    page.wait_for_function("""() => {
+    until(page, """() => {
       window.p = document.querySelector('section[data-song]')?.practice;
       return p?.grid && p.main.readyState >= 3 && p.drums.readyState >= 3;
     }""")
     page.evaluate("p.set({drums: 1, click: false}); p.play(2)")
-    page.wait_for_function("p.main.currentTime > 2.5 && !p.syncing")
+    until(page, "p.main.currentTime > 2.5 && !p.syncing")
     return context, page
 
 
@@ -51,7 +52,7 @@ def coarse_positions(browser):
     for rewind in (False, True):
         if rewind:
             page.evaluate("p.move(2)")
-            page.wait_for_function("!p.main.seeking && !p.drums.seeking && !p.syncing && p.main.currentTime > 2.5")
+            until(page, "!p.main.seeking && !p.drums.seeking && !p.syncing && p.main.currentTime > 2.5")
         page.evaluate("window.recoveries = 0")
         rate, data = page.evaluate(phone.RECORD, 6)
         x = np.frombuffer(base64.b64decode(data), np.float32)[rate // 2:]
@@ -64,7 +65,7 @@ def coarse_positions(browser):
               f"no recovery pauses, minimum 10 ms audio RMS {rms.min():.3f}")
     # A real, persistent mismatch must still recover after ignoring short samples.
     page.evaluate("p.drums.currentTime = p.main.currentTime - .7")
-    page.wait_for_function("recoveries > 0 && !p.syncing && !p.main.paused && !p.drums.paused")
+    until(page, "recoveries > 0 && !p.syncing && !p.main.paused && !p.drums.paused")
     page.evaluate("delete p.main.currentTime; delete p.drums.currentTime")
     drift = page.evaluate("p.main.currentTime - p.drums.currentTime")
     assert abs(drift) < .06, drift

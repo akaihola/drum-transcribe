@@ -58,9 +58,20 @@ STATIC_ASSETS = {f"/static/{name}" for name in (
     "recording-wav.js", "recording-export.js", "recording-grid.js",
     "mobile.css", "mobile.js", "practice.js", "track-layout.css", "track-layout.js",
     "icon-192.png", "icon-512.png", "progressive.js", "progressive-desktop.js",
-    "audio-timing.js", "timing-pulses.m4a",
-)} | {f"/static/{f.relative_to(Path(__file__).parent / 'static')}"  # the phone guide's screenshots,
-      for f in (Path(__file__).parent / "static" / "ytdlnis-guide").rglob("*.png")}  # English and fi/
+    "audio-timing.js", "timing-pulses.m4a", "verovio-6.5.0.js", "fonts/fonts.css",
+)} | {f"/static/{f.relative_to(Path(__file__).parent / 'static')}"
+      for pattern in ("ytdlnis-guide/**/*.png",  # the phone guide's screenshots, English and fi/
+                      "fonts/*.woff2")
+      for f in (Path(__file__).parent / "static").glob(pattern)}
+# Big, and never changed under the same name: browsers keep them.
+KEPT_ASSET = re.compile(r"/static/(verovio-[\d.]+\.js|fonts/.+\.woff2)")
+# What the pages may load, and from where; {bucket} is where the public site's
+# audio is. Inline scripts stay allowed: the pages are made of them.
+POLICY = ("default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' "
+          "https://www.youtube.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
+          "img-src 'self' data:; media-src 'self' data: blob:{bucket}; connect-src 'self' blob:{bucket}; "
+          "frame-src 'self' https://www.youtube.com; object-src 'none'; base-uri 'none'; "
+          "form-action 'self'; frame-ancestors 'self'")
 # "Add to Home screen": the icon's name and picture, opening on the front
 # page; once added on Android, the site is in other apps' Share menus, and a
 # shared link arrives as /?url=…&text=…&title=… (the link is often in text).
@@ -79,8 +90,7 @@ MANIFEST = {
 FONTS = """
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/fonts/fonts.css">
 """
 
 STYLE = """
@@ -118,15 +128,6 @@ STYLE = """
   .vol { margin-left: auto; display: flex; align-items: center; gap: .4rem;
          color: var(--ink-quiet); font-size: .9rem; }
   .vol input { accent-color: var(--teal); width: 8rem; }
-  /* YouTube's own player, cropped to its compact-layout control strip
-     (progress bar on top, play/pause in the middle). */
-  yt-audio { display: block; position: relative; overflow: hidden;
-             height: 2.6rem; border-radius: 6px; background: #000; }
-  yt-audio iframe { position: absolute; top: -.6rem; left: 0; width: 100%;
-                    height: 4.4rem; border: 0; }
-  /* Before the first play YouTube covers its own play button with a
-     share/"watch on YouTube" row at this size; this catches the click. */
-  yt-audio button { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .player audio::-webkit-media-controls-enclosure { background: var(--paper);
                                                     border-radius: 999px; }
   .ic { width: 1.25em; height: 1.25em; vertical-align: -.3em; margin-right: .25em; }
@@ -597,9 +598,9 @@ HELP_HTML = """
   orange barlines. Hover to read the comment, or use the commenting action
   again to edit or remove it. Commenting on the score's title takes general
   feedback about the whole transcription. Feedback is stored with
-  the other result files (feedback.json). On the public cloud site, saving
-  feedback, switching the meter or deleting a version asks for the site's
-  password once per browser.</p>
+  the other result files (feedback.json). On the public cloud site, reading
+  or saving feedback, opening the pipeline log, switching the meter and
+  deleting a version ask for the site's password once per browser.</p>
   <p>The source code is on <a href="https://github.com/akaihola/drum-transcribe">GitHub</a>.</p>
 </dialog>
 """
@@ -685,6 +686,8 @@ async function submitCreate(form) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...names, url, notation }) });
     }
+    if (resp.status === 413)  // from us or, without JSON, from Cloudflare
+      throw new Error("the file is too big. The site takes files of up to 100 MB.");
     const d = await resp.json();
     if (resp.status === 429) {  // the note says why, and when
       status.textContent = "";
@@ -793,9 +796,8 @@ PROJECT_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>drum-transcribe</title>__FONTS__<style>__STYLE__</style>
-<link rel="stylesheet" href="/static/track-layout.css">
-<script src="/static/track-layout.js"></script>
-<script src="https://www.verovio.org/javascript/latest/verovio-toolkit-wasm.js" defer></script>
+<link rel="stylesheet" href="/static/track-layout.css?v=20261228-video">
+<script src="/static/track-layout.js?v=20261228-video"></script>
 <script>
 // Phones get their own layout (static/mobile.css + .js, the practice player;
 // bump ?v= when changing them or practice.js: the CDN keeps old copies); the
@@ -804,7 +806,7 @@ const NARROW = matchMedia("(max-width: 40rem)").matches;
 if (NARROW) {
   document.documentElement.classList.add("mobile");
   document.write(`<link rel="stylesheet" href="/static/mobile.css?v=20261225-failed">
-    <script type="module" src="/static/mobile.js?v=20261110-library"><\\/script>`);
+    <script type="module" src="/static/mobile.js?v=20261228-unlock"><\\/script>`);
 } else {
   document.write(`<script type="module" src="/static/progressive-desktop.js?v=20261110-library"><\\/script>`);
 }
@@ -824,7 +826,7 @@ __HELP__
 <div id="addform" hidden>
 __CREATE_FORM__
 </div>
-<script type="module" src="/static/local-recording.js?v=20261108-ready-part"></script>
+<script type="module" src="/static/local-recording.js?v=20261228-video"></script>
 <script>
 // Each version has its own address, /p/<project>/<version>.
 const [PROJECT, VERSION] = location.pathname.split("/").slice(2).map(decodeURIComponent);
@@ -843,7 +845,7 @@ const IC_CLOUD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curren
   A6 6 0 0 0 6.6 9.3 4.6 4.6 0 0 0 7 18.5z"/></svg>`;
 
 const INFO = {
-  original: "The recording this version was made from — the sound of your upload or link. In songs added since the end of 2026, titles, pictures, and the place and time of recording stored in the file are left out. Local recording plays the downloaded audio. Where local recording is unavailable, a YouTube link uses YouTube's own player.",
+  original: "The recording this version was made from — the sound of your upload or link. In songs added since the end of 2026, titles, pictures, and the place and time of recording stored in the file are left out. For a song from a YouTube link, Show YouTube's player plays it from YouTube instead: only then does this page connect to YouTube.",
   drums: "Only the drums, pulled out of the full mix by Demucs, a neural network that separates instruments. All transcription starts from this.",
   drumless: "The rest of the band, with the drums removed by Demucs. Play along on your own kit. Some drum sound may remain. Download it to play along away from this page.",
   sonis: "The original recording with a synthetic blip added at every transcribed hit: low thump = kick, snappy noise = snare, high ticks = hi-hat and cymbals. A missing blip is a missed hit; a blip with nothing under it is a false detection. Each pipeline gets its own sonification so you can compare them by ear.",
@@ -896,13 +898,11 @@ function node(task, cls, icon, label, info, player, download = "") {
   </figure>`;
 }
 
-// A version made from a YouTube link plays its original in YouTube's own
-// embedded player. This element gives it the <audio> interface the page
-// relies on (paused, currentTime, volume, play(), pause(), "play" and
-// "timeupdate" events), so bar highlighting, click-a-bar and the MuseScore
-// plugin drive it like any other player.
+// YouTube's own embedded player, for the recorder's Backing lane (Show
+// YouTube's player) with the parts of the <audio> interface it relies on
+// (paused, currentTime, volume, play(), pause() and the events).
 let ytApi;
-class YtAudio extends HTMLElement {
+customElements.define("backing-video", class extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
     ytApi ??= new Promise((resolve, reject) => {
@@ -911,10 +911,6 @@ class YtAudio extends HTMLElement {
         { src: "https://www.youtube.com/iframe_api", onerror: reject }));
     });
     this.innerHTML = `<div></div>`;
-    if (this.tagName === "YT-AUDIO") {
-      this.insertAdjacentHTML("beforeend", `<button title="play"></button>`);
-      this.lastChild.onclick = () => this.play();
-    }
     this.playing = false;
     ytApi.then(() => { if (!this.isConnected) return; this.yt = new YT.Player(this.firstChild, {
       videoId: this.getAttribute("video"),
@@ -923,14 +919,14 @@ class YtAudio extends HTMLElement {
         onReady: () => {
           this.ready = true;
           this.volume = this.vol ?? 1;
-          if (this.start != null) this.yt.seekTo(this.start, true);
-          if (this.playing) this.yt.playVideo();
+          // seekTo starts a video that has not played yet, so only when wanted
+          if (this.playing) { this.yt.seekTo(this.start ?? 0, true); this.yt.playVideo(); }
+          else this.yt.cueVideoById(this.getAttribute("video"), this.start ?? 0);
         },
         onStateChange: e => {
           clearInterval(this.timer);
           if (e.data === YT.PlayerState.PLAYING) {
             this.playing = true;
-            this.querySelector("button")?.remove();
             this.dispatchEvent(new Event("play"));
             this.timer = setInterval(() => this.dispatchEvent(new Event("timeupdate")), 250);
           } else if (e.data !== YT.PlayerState.BUFFERING) {
@@ -953,10 +949,8 @@ class YtAudio extends HTMLElement {
   set volume(v) { this.vol = +v; if (this.ready) this.yt.setVolume(this.vol * 100); }
   play() { this.playing = true; if (this.ready) this.yt.playVideo(); }
   pause() { this.playing = false; if (this.ready) this.yt.pauseVideo(); }
-}
-customElements.define("yt-audio", YtAudio);
-customElements.define("backing-video", class extends YtAudio {});
-const MEDIA = "audio, yt-audio, practice-audio";
+});
+const MEDIA = "audio, practice-audio";
 
 function dragFile(e, name, url) {
   e.dataTransfer.setData("DownloadURL",
@@ -1076,26 +1070,38 @@ function showPanel(panel) {
 window.addEventListener("resize", () =>
   document.querySelectorAll(".vtabs > .tabpanel.active").forEach(drawArrows));
 
-let vrvReady;
+// Verovio, which draws the scores: 8 MB, so only for a page that has one.
+let verovioReady, drawn = 0;
+const loadVerovio = () => verovioReady ??= new Promise((resolve, reject) =>
+  document.head.append(Object.assign(document.createElement("script"), {
+    src: "/static/verovio-6.5.0.js",
+    onload: () => verovio.module.onRuntimeInitialized = resolve,
+    onerror: () => { verovioReady = null; reject(); } })));
 let SCORE_SCALE = +(localStorage.scoreScale || 45);  // phones; % of Verovio size
 
-// Changing existing results needs the unlock password where the server is
-// throttled (the public site). Ask for it when refused, then retry — the
+// Changing existing results, and seeing the logs and comments, needs the
+// unlock password where the server is throttled (the public site). The
 // cookie /api/unlock sets lasts a year, so this happens once per browser.
+let locked = false;  // the server's word (/api/index): no password given yet
+async function askPassword() {
+  const password = prompt("This needs a password — ask the site " +
+                          "owner for one. It is remembered on this browser.");
+  if (!password) return false;
+  locked = !(await unlock(password)).ok;
+  if (locked) alert("Wrong password.");
+  else {  // what only password holders see appears: comments, their download, the logs
+    await Promise.all(Object.keys(rendered).map(refreshVersion)).catch(() => {});  // offline
+    await Promise.all([...document.querySelectorAll(".score[data-url]")].map(loadFeedback));
+  }
+  return !locked;
+}
+
 async function postGated(url, body) {
   const send = () => fetch(url, { method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body) });
   const r = await send();
-  if (r.status !== 403) return r;
-  const password = prompt("Changing this needs a password — ask the site " +
-                          "owner for one. It is remembered on this browser.");
-  if (!password) return r;
-  const u = await fetch("/api/unlock", { method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password }) });
-  if (!u.ok) { alert("Wrong password."); return r; }
-  return send();
+  return r.status === 403 && await askPassword() ? send() : r;
 }
 
 async function deleteVersion(version) {
@@ -1141,8 +1147,7 @@ function versionPieces(v) {
       “+ add a version” tab, for example by uploading its audio file. The
       pipeline log (gear button, top right) has the details.</p>`,
     src: node("src", "node-src", IC_WAVE, "original", infoBtn(v.name, "original"),
-              v.youtube && v.source && !(isSecureContext && window.AudioWorkletNode) ? `<yt-audio video="${v.youtube}"></yt-audio>`
-                                    : audioTag(v.source)),
+              audioTag(v.source)),
     drums: node("drums", "node-drums", IC_DRUM, "drums stem", infoBtn(v.name, "drums"),
                 audioTag(v.drums)),
     drumless: node("drumless", "drumless", IC_WAVE, "without drums",
@@ -1183,9 +1188,18 @@ function versionPieces(v) {
 
 const rendered = {};  // version name -> piece key -> html last put on the page
 
+function showLogs(versions) {
+  document.getElementById("gearmenu").innerHTML =
+    versions.filter(v => v.log).map(v =>
+      `<a href="${v.log}">pipeline log — ${v.name}</a>`).join("") ||
+    (locked ? `<button onclick="askPassword()">Show the pipeline logs (needs
+      a password)</button>` : "No pipeline logs yet.");
+}
+
 async function build() {
   const index = await fetch("/api/index").then(r => r.json());
   const project = index.projects.find(p => p.name === PROJECT);
+  locked = index.locked;
   const app = document.getElementById("app");
   const versions = project ? project.versions : [];
   const shown = versions.find(v => v.name === VERSION) || versions[0];
@@ -1214,10 +1228,7 @@ async function build() {
   const addform = document.getElementById("addform");
   document.getElementById("v--__add").appendChild(addform);
   addform.hidden = false;
-  document.getElementById("gearmenu").innerHTML =
-    versions.filter(v => v.log).map(v =>
-      `<a href="${v.log}">pipeline log — ${v.name}</a>`).join("") ||
-    "No pipeline logs yet.";
+  showLogs(versions);
   setVolume(localStorage.volume ?? 1);
   renderScores(app);
   for (const v of versions) {
@@ -1311,17 +1322,22 @@ document.addEventListener("visibilitychange", pollProgress);
 // to be replaced by its result first runs to the end.
 async function refreshVersion(name) {
   const index = await fetch("/api/index").then(r => r.json());
-  const v = index.projects.find(p => p.name === PROJECT)
-    ?.versions.find(x => x.name === name);
+  const versions = index.projects.find(p => p.name === PROJECT)?.versions || [];
+  const v = versions.find(x => x.name === name);
   const panel = document.getElementById(`v--${name}`);
   if (!v || !panel) return;
+  showLogs(versions);
   for (const [key, html] of Object.entries(versionPieces(v))) {
     const el = panel.querySelector(`[data-piece="${key}"]`);
-    if (!el || rendered[name][key] === html ||
-        [...el.querySelectorAll(MEDIA)].some(a => !a.paused)) continue;
+    if (!el || rendered[name][key] === html) continue;
     const tpl = document.createElement("template");
     tpl.innerHTML = html.trim();
     const fresh = tpl.content.firstElementChild;
+    if ([...el.querySelectorAll(MEDIA)].some(a => !a.paused)) {  // the player stays, its files change
+      const files = fresh.querySelector(".docs");
+      if (files) el.querySelector(".docs")?.replaceWith(files);
+      continue;
+    }
     const bars = el.querySelectorAll(".prog");
     if (bars.length && !fresh.querySelector(".prog")) {
       bars.forEach(b => b.classList.add("finishing"));
@@ -1359,7 +1375,15 @@ async function renderScores(root) {
   // Keep mode state out of the cached HTML used to detect changed results.
   root.querySelectorAll(".comment-toggle").forEach(btn =>
     btn.setAttribute("aria-pressed", String(commentMode)));
-  await vrvReady;
+  const scores = [...root.querySelectorAll(".score[data-url]")], turn = ++drawn;
+  if (!scores.length) return;
+  for (const el of scores) el.turn = turn;
+  try { await loadVerovio(); }
+  catch {
+    for (const el of scores)
+      el.textContent = "The score could not be drawn. Reload the page to try again.";
+    return;
+  }
   const tk = new verovio.toolkit();
   // Phones: engrave for the actual width at a readable size (SCORE_SCALE,
   // adjustable), instead of shrinking a desktop-wide page.
@@ -1372,8 +1396,9 @@ async function renderScores(root) {
                   ...(NARROW && { pageHeight: 60000, pageMarginLeft: 20, pageMarginRight: 20,
                                   pageMarginTop: 20, pageMarginBottom: 20 }),
                   svgAdditionalAttribute: ["measure@n"] });
-  for (const el of root.querySelectorAll(".score[data-url]")) {
+  for (const el of scores) {
     let xml = await fetch(el.dataset.url).then(r => r.text());
+    if (el.turn !== turn) continue;  // drawn anew meanwhile, say in another size
     // Phones: the "Percussion"/"Perc" staff labels would eat a quarter of the width.
     if (NARROW) xml = xml.replace(/<part-name>[^<]*<\\/part-name>/g, "<part-name></part-name>")
       .replace(/<(part|instrument)-abbreviation>[^<]*<\\/\\1-abbreviation>/g, "");
@@ -1418,9 +1443,14 @@ function findSymbol(scoreEl, key) {
 }
 
 async function loadFeedback(scoreEl) {
+  if (locked) return;
   const { panel, version, variant } = fbContext(scoreEl);
-  const r = await fetch(`/files/${PROJECT}/${version}/${variant}/feedback.json`);
-  fbMaps[panel.id] = r.ok ? await r.json() : {};
+  delete fbMaps[panel.id];  // unknown until loaded, not "none": openFbMenu asks again
+  try {
+    const r = await fetch(`/files/${PROJECT}/${version}/${variant}/feedback.json`);
+    if (!r.ok && r.status !== 404) return;
+    fbMaps[panel.id] = r.ok ? await r.json() : {};
+  } catch { return; }
   annotate(scoreEl);
 }
 
@@ -1440,9 +1470,14 @@ function annotate(scoreEl) {
   }
 }
 
-function openFbMenu(sym, x, y) {
-  document.getElementById("fbmenu")?.remove();
+async function openFbMenu(sym, x, y) {
+  // first: a comment there already must show, or saving would replace it
+  if (locked && !await askPassword()) return;
   const { panel, version, variant } = fbContext(sym);
+  if (!fbMaps[panel.id]) await loadFeedback(sym.closest(".score"));
+  if (!fbMaps[panel.id])
+    return alert("The comments could not be loaded. Try again in a moment.");
+  document.getElementById("fbmenu")?.remove();
   const key = symbolKey(sym);
   const existing = (fbMaps[panel.id] || {})[key] || { labels: [], text: "" };
   const menu = document.createElement("div");
@@ -1626,7 +1661,7 @@ async function pollSeek() {
       if (seekSeq !== null && s.seq !== seekSeq) {
         if (!s.playing)
           { document.querySelectorAll(MEDIA).forEach(a => a.pause());
-            document.querySelectorAll("section[data-song]").forEach(s => { if (s.recording) s.recording.deactivate(); }); }
+            document.querySelectorAll("section[data-song]").forEach(s => { s.practice?.pause(); s.recording?.deactivate(); }); }
         else {
           const section =
             document.querySelector('.tabpanel.active[id^="v--"] section[data-song]');
@@ -1660,13 +1695,7 @@ document.addEventListener("click", e => {
   showPanel(tabs.querySelector(":scope > .tabpanel.active"));
 });
 
-document.addEventListener("DOMContentLoaded", () => {
-  vrvReady = new Promise(resolve => {
-    if (verovio.module.calledRun) resolve();
-    else verovio.module.onRuntimeInitialized = resolve;
-  });
-  build();
-});
+document.addEventListener("DOMContentLoaded", build);
 </script>
 </body></html>
 """
@@ -1675,6 +1704,22 @@ document.addEventListener("DOMContentLoaded", () => {
 # a name slugify makes; the pages put names into HTML as they are, so no
 # other name under the output root may reach them
 NAME = re.compile(r"[a-z0-9-]+")
+# What the public site serves from the output root: to everyone what its pages
+# play, draw and offer for download, to password holders also the log and the
+# comments. Not links, original uploads or work files.
+PUBLIC_FILE = re.compile(
+    r"[a-z0-9-]+/[a-z0-9-]+/(source\.[A-Za-z0-9]+|beats\.json|"
+    r"stems/htdemucs/source/(no_)?drums\.(ogg|flac)|"
+    r"stream/[a-z0-9]+/(no_)?drums\.\d+\.m4a|"
+    r"(adtof|mdx23c|fused)/(score\.(mscz|musicxml)|audition\.mid|(events|onsets)\.json|"
+    r"sonification\.(ogg|wav)))|_experiments/.+")
+HOLDERS_FILE = re.compile(
+    r"[a-z0-9-]+/[a-z0-9-]+/(pipeline\.log|(adtof|mdx23c|fused)/feedback\.json)")
+
+
+def may_have(path: str, holder: bool) -> bool:
+    """Whether a visitor, ``holder`` of a password or not, may have this file."""
+    return bool(PUBLIC_FILE.fullmatch(path) or holder and HOLDERS_FILE.fullmatch(path))
 
 
 def slugify(text: str) -> str:
@@ -1713,8 +1758,9 @@ def _last_error(log: Path) -> str:
     return ([""] + re.findall(r"^ERROR: (.*)", tail, re.MULTILINE))[-1]
 
 
-def scan_output(root: Path) -> dict:
-    """Index of projects -> versions -> pipeline variants, from the file tree."""
+def scan_output(root: Path, locked: bool = False) -> dict:
+    """Index of projects -> versions -> pipeline variants, from the file tree;
+    ``locked``: for someone who may not open the HOLDERS_FILEs."""
     projects = []
     for project_dir in sorted(p for p in root.iterdir()
                               if p.is_dir() and NAME.fullmatch(p.name)):
@@ -1740,7 +1786,8 @@ def scan_output(root: Path) -> dict:
                 variants.append({
                     "name": variant_dir.name,
                     "files": {f.name: f"{rel}/{variant_dir.name}/{f.name}"
-                              for f in variant_dir.iterdir() if f.is_file()},
+                              for f in variant_dir.iterdir() if f.is_file()
+                              and may_have(f.relative_to(root).as_posix(), not locked)},
                     "n_events": len(events),
                     "n_suspect": len(suspect),
                     "mscz_problems": problems.read_text()
@@ -1773,7 +1820,7 @@ def scan_output(root: Path) -> dict:
                 "drums": f"{rel}/{drums.relative_to(vdir)}" if drums else None,
                 "drumless": f"{rel}/{drumless.relative_to(vdir)}"
                 if drumless else None,
-                "log": f"{rel}/pipeline.log" if log.exists() else None,
+                "log": f"{rel}/pipeline.log" if log.exists() and not locked else None,
                 "error": (rec["status"] if rec["state"] == "failed" else "") if rec
                 else _last_error(log),
                 # a failed cloud GPU job can start over once its rentals are settled
@@ -1785,25 +1832,33 @@ def scan_output(root: Path) -> dict:
             })
         if versions:
             projects.append({"name": project_dir.name, "versions": versions})
-    return {"projects": projects}
+    return {"projects": projects, "locked": locked}
 
 
 # Latest play-from-bar request (from the MuseScore plugin); pages poll it.
-# Play/pause-from-bar state. The server decides the toggle: repeating the
-# same bar flips `playing`, a new bar always means play. Pages just apply
-# the state — if each open page decided from its own local audio instead,
-# two open pages with different states would hand playback back and forth
-# on every "pause" press (observed 2026-09-20).
-SEEK = {"seq": 0, "bar": 0, "playing": False}
+# The server decides the toggle: repeating the same bar flips `playing`, a
+# new bar always means play. Pages just apply the state — if each open page
+# decided from its own local audio instead, two open pages with different
+# states would hand playback back and forth on every "pause" press (observed
+# 2026-09-20). On the public site each password holder has a state of their
+# own (key: the entry's salt), so nobody moves another's player.
+SEEKS: dict[str | None, dict] = {}
 CLAIMING = threading.Lock()  # AppHandler._claim
+BODY_LIMIT = 64 << 10  # bytes of a request other than an upload
 
-# Sent alongside SEEK, new on every process start: the cloud container scales
-# to zero, so a page can outlive the server it polls and must not read the
-# restarted server's seq 0 as a fresh seek back to bar 0.
-BOOT = os.urandom(8).hex()
+
+def seek_state(who: str | None) -> dict:
+    """``who``'s play-from-bar state. ``boot`` is new for every person and
+    server start: the cloud container scales to zero, so a page can outlive
+    the server it polls, and must not take another state for a new request."""
+    return SEEKS.setdefault(who, {"boot": os.urandom(8).hex(), "seq": 0,
+                                  "bar": 0, "playing": False})
 
 
 class AppHandler(SimpleHTTPRequestHandler):
+    bucket = ""  # POLICY's, from serve()
+    extensions_map = SimpleHTTPRequestHandler.extensions_map | {".woff2": "font/woff2"}
+
     def __init__(self, *args, root: Path, **kwargs):
         self.root = root
         super().__init__(*args, directory=str(root), **kwargs)
@@ -1812,18 +1867,23 @@ class AppHandler(SimpleHTTPRequestHandler):
         # Pipeline re-runs replace result files in place; force the browser to
         # revalidate (cheap 304s via Last-Modified) so a reload never renders
         # stale artifacts from the heuristic cache.
-        self.send_header("Cache-Control", "no-cache")
         try:  # do_GET's own test
-            files = urlparse(self.path).path.startswith("/files/")
+            path = urlparse(self.path).path
         except (AttributeError, ValueError):  # answering a garbled request
-            files = True
-        if files:
+            path = "/files/"
+        self.send_header("Cache-Control", "max-age=31536000"
+                         if KEPT_ASSET.fullmatch(path) and path in STATIC_ASSETS else "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if gate.enabled():  # the public site: never without encryption again
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+        if path.startswith("/files/"):
             # A visitor's link or a rented GPU host can put any file here:
             # never let the browser run one as a page of this site.
-            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
             if getattr(self, "save_as", None):
                 self.send_header("Content-Disposition", f'attachment; filename="{self.save_as}"')
+        else:
+            self.send_header("Content-Security-Policy", POLICY.format(bucket=self.bucket))
         super().end_headers()
 
     def translate_path(self, path: str) -> str:
@@ -1872,7 +1932,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             guide = Path(__file__).parents[2] / "docs" / "style-guide.html"
             self._send(guide.read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/index":
-            self._send(json.dumps(scan_output(self.root)).encode(), "application/json")
+            self._send_json(200, scan_output(self.root, locked=not self._trusted()))
         elif path == "/api/progress":
             project = parse_qs(urlparse(self.path).query).get("project", [""])[0]
             pdir = self.root / project
@@ -1888,12 +1948,15 @@ class AppHandler(SimpleHTTPRequestHandler):
         elif path == "/api/allowance":
             self._send(json.dumps(self._allowance()).encode(), "application/json")
         elif path == "/api/seek":
-            self._send(json.dumps(SEEK | {"boot": BOOT}).encode(),
-                       "application/json")
+            entry = gate.enabled() and gate.holder(self._token())
+            self._send_json(200, seek_state(entry[0] if entry else None))
         elif path.startswith("/files/"):
             self._send_file()
         else:
             self.send_error(404)
+
+    def do_HEAD(self):
+        self.send_error(405)  # the inherited one looks at any file under the root
 
     def _send_file(self) -> None:
         """Static file with byte-range support. Chromium sends `Range: bytes=0-`
@@ -1904,6 +1967,11 @@ class AppHandler(SimpleHTTPRequestHandler):
         links otherwise)."""
         rng = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         file = Path(self.translate_path(self.path))
+        path = file.relative_to(self.directory).as_posix()
+        if not file.is_file() or not (  # a directory would be listed
+                not gate.enabled() or may_have(path, self._trusted())):
+            self.send_error(404)
+            return
         name = parse_qs(urlparse(self.path).query).get("download", [""])[0]
         self.save_as = name if re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+", name) else None
         kind = parse_qs(urlparse(self.path).query).get("playback", [""])[0]
@@ -1940,15 +2008,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
             return
-        if file.is_file() and file.suffix in AUDIO_EXTS and not file.stat().st_size:
+        if file.suffix in AUDIO_EXTS and not file.stat().st_size:
             # empty stand-in left by the cloud container's startup sync: the
             # audio stays in the bucket and the browser fetches it from there
             self.send_response(302)
-            self.send_header("Location", gate.presigned(
-                file.relative_to(self.directory).as_posix(), self.save_as))
+            self.send_header("Location", gate.presigned(path, self.save_as))
             self.end_headers()
             return
-        if not (rng and file.is_file()):
+        if not rng:
             super().do_GET()
             return
         size = file.stat().st_size
@@ -1975,7 +2042,9 @@ class AppHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        length = int(self.headers.get("Content-Length", 0))
+        if (length := self._length(BODY_LIMIT)) is None:
+            return
+        self.connection.settimeout(60)  # a stalled request must not hold its thread
         try:
             data = json.loads(self.rfile.read(length))
             if path == "/api/create":
@@ -1997,11 +2066,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._send_json(200, {"project": version_dir.parent.name,
                                       "version": version_dir.name})
             elif path == "/api/unlock":
-                salt = gate.verify_password(str(data.get("password", "")))
-                if salt is None:
-                    time.sleep(1)  # with ~72-bit passphrases this is plenty
-                    self._send_json(403, {"error": "wrong password"})
-                else:
+                if (salt := self._password_holder(data)) is not None:
                     self._send_json(200, {"ok": True}, headers={
                         "Set-Cookie": f"{gate.COOKIE}={gate.token_for(salt)}; "
                                       "Path=/; Max-Age=31536000; HttpOnly; "
@@ -2031,15 +2096,26 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._make_notation(data)
                 self._send_json(200, {"ok": True})
             elif path == "/api/seek":
-                bar = int(data["bar"])
-                SEEK.update(seq=SEEK["seq"] + 1, bar=bar,
-                            playing=not SEEK["playing"] if bar == SEEK["bar"]
-                            else True)
-                self._send_json(200, SEEK)
+                bar, who = int(data["bar"]), None
+                if gate.enabled() and (who := self._password_holder(data)) is None:
+                    return
+                state = seek_state(who)
+                state.update(seq=state["seq"] + 1, bar=bar,
+                             playing=not state["playing"] if bar == state["bar"]
+                             else True)
+                self._send_json(200, state)
             else:
                 self.send_error(404)
         except (ValueError, KeyError) as e:
             self._send_json(400, {"error": str(e)})
+
+    def _password_holder(self, data: dict) -> str | None:
+        """The salt of the entry that ``data["password"]`` opens; None after 403."""
+        salt = gate.verify_password(str(data.get("password", "")))
+        if salt is None:
+            time.sleep(1)  # with ~72-bit passphrases this is plenty
+            self._send_json(403, {"error": "wrong password"})
+        return salt
 
     def _existing_dir(self, *parts: str) -> Path:
         """output/<project>/<version>[/<variant>], refusing anything else."""
@@ -2183,11 +2259,13 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+        remaining = self._length(ingest.SIZE_LIMIT if gate.enabled() else None)
+        if remaining is None:
+            return
         try:
             suffix = Path(q.get("filename", "")).suffix.lower()
             if suffix not in UPLOAD_EXTS:
                 raise ValueError(f"unsupported file type: {suffix or 'none'}")
-            remaining = int(self.headers.get("Content-Length", 0))
             version_dir = self._claim(q.get("project") or Path(q["filename"]).stem,
                                       q.get("version", ""))
         except (ValueError, KeyError) as e:
@@ -2229,9 +2307,25 @@ class AppHandler(SimpleHTTPRequestHandler):
         self._send_json(200, {"project": version_dir.parent.name,
                               "version": version_dir.name})
 
+    def _length(self, limit: int | None) -> int | None:
+        """How long the request's body says it is; None after refusing it."""
+        length = self.headers.get("Content-Length", "")
+        if not re.fullmatch(r"[0-9]{1,18}", length):
+            self._send_json(400, {"error": "the request does not tell its length"})
+        elif limit and int(length) > limit:
+            self._send_json(413, {"error": "too big"})
+        else:
+            return int(length)
+        self.close_connection = True  # the body is left unread
+        return None
+
     def _token(self) -> str | None:
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
         return cookie[gate.COOKIE].value if gate.COOKIE in cookie else None
+
+    def _trusted(self) -> bool:
+        """Whether this is a password holder's browser; on the laptop everyone's."""
+        return not gate.enabled() or gate.holder(self._token()) is not None
 
     def _may_edit(self) -> bool:
         """May this request change existing results? 403 (and False) if not.
@@ -2240,7 +2334,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         a re-run costs compute), so where creation is throttled they need the
         unlock password — the anonymous creation budget does not cover them.
         """
-        if not gate.enabled() or gate.holder(self._token()):
+        if self._trusted():
             return True
         self._send_json(403, {"error": "password needed"})
         return False
@@ -2318,6 +2412,10 @@ def serve(root: Path, host: str = "0.0.0.0", port: int = 8765) -> None:
     if gate.enabled() and not os.environ.get("TOKEN_SECRET"):
         raise SystemExit("CREATE_PASSWORDS is set but TOKEN_SECRET is not")
     root.mkdir(parents=True, exist_ok=True)
+    # in the cloud container (its key) sync_bucket.py leaves the audio in the bucket
+    if os.environ.get("S3_ACCESS_KEY") or jobs.enabled():
+        s3, bucket = gate.results_bucket()
+        AppHandler.bucket = f" {s3.meta.endpoint_url}/{bucket}/"
     if jobs.enabled():
         coordinator.start(root)
     handler = partial(AppHandler, root=root)

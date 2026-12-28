@@ -19,6 +19,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from playwright.sync_api import sync_playwright
+from until import until
 
 from drum_transcribe import playback, serve
 
@@ -130,7 +131,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     return decode.call(this, bytes, ...args);
                   };""")
             page.goto(app + "/p/song/test")
-            page.wait_for_function("document.querySelector('section[data-song=test]')?.recording")
+            until(page, "document.querySelector('section[data-song=test]')?.recording")
             result = page.evaluate("""async () => {
               const r = document.querySelector('section[data-song=test]').recording;
               const results = [];

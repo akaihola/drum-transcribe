@@ -12,6 +12,7 @@ import http.client
 import importlib.util
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -38,6 +39,7 @@ VARIANTS = ("adtof", "mdx23c", "fused")
 RUNNING: set[Path] = set()  # version dirs with a job thread going (progress.py)
 NOTATION = "notation"  # flag file in a version dir: make the notation too
 FETCH_LIMIT = 15 * 60  # s for a recording's download, and again for its conversion
+SIZE_LIMIT = 100 << 20  # bytes of a recording on the public site; Cloudflare's for uploads
 
 
 def marker(what: str) -> str:
@@ -290,16 +292,28 @@ def _download(version_dir: Path, url: str) -> Path:
 
 
 def _save(r, fetched: Path) -> Path:
-    """An HTTP response's body as ``fetched``, refused if it ends early."""
+    """An HTTP response's body as ``fetched``, refused if it ends early or,
+    on the public site, is too big; then nothing of it stays."""
     give_up = time.monotonic() + FETCH_LIMIT
-    with open(fetched, "wb") as f:
-        while chunk := r.read(1 << 20):  # cut short inside a chunk: IncompleteRead
-            f.write(chunk)
-            if time.monotonic() > give_up:
-                raise TimeoutError(f"download took over {FETCH_LIMIT // 60} min")
-        size, expected = f.tell(), r.headers.get("Content-Length")
-    if expected and size != int(expected):  # http.client ends quietly then
-        raise ConnectionError(f"the download broke off after {size} of {expected} bytes")
+    limit = SIZE_LIMIT if gate.enabled() else math.inf
+    too_big = ValueError(f"the recording is over {SIZE_LIMIT >> 20} MB")
+    expected = r.headers.get("Content-Length")
+    if expected and int(expected) > limit:
+        raise too_big
+    try:
+        with open(fetched, "wb") as f:
+            while chunk := r.read(1 << 20):  # cut short inside a chunk: IncompleteRead
+                f.write(chunk)
+                if f.tell() > limit:
+                    raise too_big
+                if time.monotonic() > give_up:
+                    raise TimeoutError(f"download took over {FETCH_LIMIT // 60} min")
+            size = f.tell()
+        if expected and size != int(expected):  # http.client ends quietly then
+            raise ConnectionError(f"the download broke off after {size} of {expected} bytes")
+    except BaseException:
+        fetched.unlink(missing_ok=True)
+        raise
     return fetched
 
 

@@ -5,9 +5,12 @@ song; the practice player on generated test tracks (pitch kept when
 slowed down, the drums slider, count-in, loop), the wait while the drums
 are taken out, the ⋯ menu's downloads, and Your songs coming back with
 their place and settings. Needs ffmpeg. With --shots DIR
-it saves a screenshot of each screen there.
+it saves a screenshot of each screen there. Names of its functions limit it to
+those; to finish in a third of the time, run these groups at once:
+front_page invite_link youtube_link used_up failed_song / player wait your_songs /
+slow_network / recovery_and_opening / library_versions.
 
-    uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/phone-flow.py [--shots DIR]
+    uv run --with "$(grep -E '^playwright[=<>~!]' "$UV_CONSTRAINT")" python checks/phone-flow.py [--shots DIR] [NAME...]
 """
 
 import base64
@@ -25,6 +28,7 @@ from pathlib import Path
 
 import numpy as np
 from playwright.sync_api import sync_playwright
+from until import until
 
 from drum_transcribe import gate, ingest, serve
 
@@ -92,7 +96,7 @@ def invite_link(browser):
     shot(page, "6-invite-link")
     print("ok  an invite link unlocks this browser and leaves the address")
     page.goto(app + "/#invite=wrong-password-here")  # the server takes a second to refuse
-    page.wait_for_function("document.querySelector('form.create .allowance')"
+    until(page, "document.querySelector('form.create .allowance')"
                            ".textContent.startsWith('This invite link did not work')")
     assert page.url == app + "/", page.url
     print("ok  a wrong invite link says so")
@@ -131,7 +135,7 @@ def used_up(browser):
     shot(page, "6-used-up")
     page.fill("input[name=url]", "https://example.org/song.mp3")
     page.get_by_role("button", name="Make drumless track").click()
-    page.wait_for_function("document.querySelector('form.create .allowance').textContent"
+    until(page, "document.querySelector('form.create .allowance').textContent"
                            ".includes('used up')")
     assert page.url == app + "/", page.url
     print("ok  when the shared songs are used up, the page says so and asks for a password")
@@ -173,10 +177,11 @@ def song(name: str, drumless: bool = True, seconds: int = 30) -> Path:
     stems = vdir / "stems" / "htdemucs" / "source"
     stems.mkdir(parents=True)
     tone, blips = "0.5*sin(2*PI*440*t)", "0.5*sin(2*PI*2000*t)*lt(mod(t\\,0.5)\\,0.05)"
-    for path, expr in [(vdir / "source.ogg", f"{tone}+{blips}"),
-                       *([(stems / "no_drums.ogg", tone), (stems / "drums.ogg", blips)] if drumless else [])]:
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d={seconds}",
-                        "-c:a", "libopus", "-b:a", "96k", str(path)], check=True)
+    makers = [subprocess.Popen(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d={seconds}",
+                                "-c:a", "libopus", "-b:a", "96k", str(path)])
+              for path, expr in [(vdir / "source.ogg", f"{tone}+{blips}"),
+                                 *([(stems / "no_drums.ogg", tone), (stems / "drums.ogg", blips)] if drumless else [])]]
+    assert not any(m.wait() for m in makers)
     if drumless:
         (vdir / "beats.json").write_text(json.dumps({"times": [i / 2 for i in range(2 * seconds)],
                                                      "positions": [i % 4 + 1 for i in range(2 * seconds)]}))
@@ -335,8 +340,7 @@ def slow_network(browser):
     page.goto(app + "/p/long-song")
     page.wait_for_selector(".pp-where b", timeout=60_000)
     page.click(".pp-play")
-    page.wait_for_function("document.querySelector('section[data-song]').practice.main.currentTime > 0.5",
-                           timeout=30_000)
+    until(page, "document.querySelector('section[data-song]').practice.main.currentTime > 0.5", timeout=30_000)
     drums.clear()
     page.evaluate("document.querySelector('section[data-song]').practice.move(250)")
     page.wait_for_timeout(10_000)
@@ -362,9 +366,9 @@ def recovery_and_opening(browser):
     """)
     page = context.new_page()
     page.goto(app + "/p/recovery-song")
-    page.wait_for_function("document.querySelector('section[data-song]')?.practice?.grid")
+    until(page, "document.querySelector('section[data-song]')?.practice?.grid")
     page.click(".pp-play")
-    page.wait_for_function("document.querySelector('section[data-song]').practice.main.currentTime > 1")
+    until(page, "document.querySelector('section[data-song]').practice.main.currentTime > 1")
     page.evaluate("""() => {
       window.p = document.querySelector('section[data-song]').practice;
       p.set({drums: 1, speed: 1});
@@ -389,35 +393,40 @@ def recovery_and_opening(browser):
       Object.defineProperty(p.drums, 'readyState', {get() {return stalled ? 2 : ready.get.call(this)}});
       p.drums.pause();
     }""")
-    page.wait_for_function("p.main.paused && p.drums.paused", timeout=3000)
+    until(page, "p.main.paused && p.drums.paused", timeout=3000)
     held = page.evaluate("p.main.currentTime")
     page.wait_for_timeout(1800)
     assert abs(page.evaluate("p.main.currentTime") - held) < .02
     page.evaluate("p.drums.currentTime = Math.max(0, p.main.currentTime - .6); window.stalled = false")
-    page.wait_for_function("!p.main.paused && !p.drums.paused && !p.drums.seeking && Math.abs(p.main.currentTime - p.drums.currentTime) < .04")
+    until(page, "!p.main.paused && !p.drums.paused && !p.drums.seeking && Math.abs(p.main.currentTime - p.drums.currentTime) < .04")
     hz, drums = heard(page, 4)
     assert abs(hz - 440) < 5 and drums > .01, (hz, drums)
     print(f"ok  AAC pair holds during a drum stall, resumes together, and sounds at 85 % ({hz:.0f} Hz)")
     page.click(".pp-play")
     page.evaluate("p.move(10)")
-    page.wait_for_function("!p.main.seeking && !p.drums.seeking")
+    until(page, "!p.main.seeking && !p.drums.seeking")
     box = page.locator('.pp-ruler').bounding_box()
     page.mouse.click(box['x'] + .01, box['y'] + box['height'] / 2)
-    page.wait_for_function("!p.main.seeking && p.main.currentTime < .01")
+    until(page, "!p.main.seeking && p.main.currentTime < .01")
     assert page.evaluate("p.resumeAt") == 0
     page.evaluate("p.move(p.grid.barStart(1))")
-    page.wait_for_function("!p.main.seeking && p.main.currentTime > 1")
+    until(page, "!p.main.seeking && p.main.currentTime > 1")
     page.click('[data-act="back"]')
-    page.wait_for_function("!p.main.seeking && p.main.currentTime < .01")
+    until(page, "!p.main.seeking && p.main.currentTime < .01")
     print("ok  far-left drag and back from bar 1 reach 0:00 despite a later detected downbeat")
     context.close()
 
 
-def wait(browser):
-    vdir = song("waiting-song", drumless=False)
+def separating(vdir: Path) -> None:
+    """A job that has just begun to take out the drums."""
     (vdir / "pipeline.log").write_text(f"{ingest.marker('running pipeline: stems')}\n"
                                        f"{ingest.marker('separating drums stem (Demucs htdemucs)')}\n")
     ingest.RUNNING.add(vdir)
+
+
+def wait(browser):
+    vdir = song("waiting-song", drumless=False)
+    separating(vdir)
     page = browser.new_context(**PHONE).new_page()
     page.goto(app + "/p/waiting-song")
     page.wait_for_selector(".pp-wait:not([hidden])")
@@ -428,8 +437,7 @@ def wait(browser):
     assert page.eval_on_selector(".pp-wait i", "i => i.style.width") == "10%"  # fetched: its tenth
     bar = page.eval_on_selector(".pp-wait i + i", "i => i.style.width")
     try:  # the estimate moves with time; the page polls every 2 s
-        page.wait_for_function(f"document.querySelector('.pp-wait i + i').style.width !== {bar!r}",
-                               timeout=8000)
+        until(page, f"document.querySelector('.pp-wait i + i').style.width !== {bar!r}", timeout=8000)
     except Exception as e:
         raise AssertionError(f"the wait card's bar stayed at {bar}") from e
     print("ok  the wait card's bar: fetching its first tenth, then taking out the drums moves on")
@@ -452,10 +460,11 @@ def your_songs(browser):
     failed = song("live-take", drumless=False)
     (failed / "pipeline.log").write_text("ERROR: the file has no sound. Pick another.\n")
     waiting = root / "waiting-song" / "1"
-    ingest.RUNNING.add(waiting)
+    separating(waiting)
     for name in ("waiting-song", "live-take"):
         page.goto(f"{app}/p/{name}")
         page.wait_for_selector(".pp")
+    separating(waiting)  # again: its estimate of the time left is short
     page.goto(app + "/")
     page.wait_for_selector("#mine:not([hidden])")
     rows = page.eval_on_selector_all("#mine .song", "rows => rows.map(r => r.innerText.split('\\n'))")
@@ -496,7 +505,7 @@ def library_versions(browser):
         page.on("pageerror", lambda error, errors=errors: errors.append(str(error)))
         page.goto(app + "/p/library-song/3")
         page.wait_for_selector("#v--3 .pp-where b")
-        page.wait_for_function("document.querySelector('#v--3 section').practice.main.readyState >= 3")
+        until(page, "document.querySelector('#v--3 section').practice.main.readyState >= 3")
         page.evaluate("""() => {
           const p = document.querySelector('#v--3 section').practice;
           p.set({speed: 0.85, drums: 0.5, loop: [5, 9]}); p.move(10.5);
@@ -505,12 +514,12 @@ def library_versions(browser):
             page.select_option(".vpick select", "v--1")
         else:
             page.click('.vtabs > .tabbar [data-target="v--1"]')
-        page.wait_for_function("document.querySelector('#v--1 section').practice.main.readyState >= 3")
+        until(page, "document.querySelector('#v--1 section').practice.main.readyState >= 3")
         # Switching versions is enough to add the selected version, without pressing Play.
         keys = page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('practice:')).sort()")
         assert keys == ["practice:library-song/1", "practice:library-song/3"], keys
         page.click("#v--1 .pp-play")
-        page.wait_for_function("!document.querySelector('#v--1 section').practice.main.paused")
+        until(page, "!document.querySelector('#v--1 section').practice.main.paused")
         page.click("#v--1 .pp-play")
         page.evaluate("""() => {
           const p = document.querySelector('#v--1 section').practice;
@@ -525,8 +534,8 @@ def library_versions(browser):
         for version, speed, drums, loop, position in (
                 ("1", 0.95, 2, [1, 5], 5.5), ("3", 0.85, 0.5, [5, 9], 10.5)):
             page.goto(f"{app}/p/library-song/{version}")
-            page.wait_for_function(f"document.querySelector('#v--{version} section').practice.main.readyState >= 3")
-            page.wait_for_function(f"!document.querySelector('#v--{version} section').practice.main.seeking")
+            until(page, f"document.querySelector('#v--{version} section')?.practice?.main.readyState >= 3")
+            until(page, f"!document.querySelector('#v--{version} section').practice.main.seeking")
             saved = page.evaluate(f"""() => {{
               const p = document.querySelector('#v--{version} section').practice;
               return {{s: p.s, t: p.main.currentTime}};
@@ -541,10 +550,9 @@ def library_versions(browser):
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-        checks = (library_versions,) if "--persistence" in sys.argv else (
-            front_page, invite_link, youtube_link, used_up, failed_song, player, slow_network,
-            recovery_and_opening, wait, your_songs, library_versions)
-        for check in checks:
+        checks = (front_page, invite_link, youtube_link, used_up, failed_song, player, slow_network,
+                  recovery_and_opening, wait, your_songs, library_versions)
+        for check in [c for c in checks if c.__name__ in sys.argv] or checks:
             check(browser)
         browser.close()
-    print("all library persistence checks passed" if "--persistence" in sys.argv else "all phone-flow checks passed")
+    print("all of these phone-flow checks passed")

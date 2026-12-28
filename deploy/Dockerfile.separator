@@ -1,18 +1,32 @@
 # The separation service (deploy/separator.py) as a Scaleway serverless
-# container: CPU-only torch, Demucs, beat_this and ffmpeg, the htdemucs and
-# beat_this weights baked in, nothing of the notation software. Build
-# steps: docs/operations.md.
+# container: CPU-only torch, Demucs, beat_this and ffmpeg at the versions and
+# checksums in uv.lock, the htdemucs and beat_this weights baked in, nothing
+# of the notation software. Build steps: docs/operations.md.
 FROM docker.io/python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff /uv /usr/local/bin/
+WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-# the versions of the speed test on tinni (drumless-first-study.md, Finding 3)
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.14.0 \
-    torchaudio==2.11.1 \
-    && pip install --no-cache-dir demucs==4.1.0 beat-this==1.1.0 soundfile==0.14.0
-ENV TORCH_HOME=/app/torch
-RUN python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --only-group separator --no-install-project --no-cache --no-python-downloads
+# The models, from fixed addresses. The software runs what a model file tells
+# it to, so only the exact files in models.sha256 may be loaded, and nothing is
+# downloaded once the service runs (Demucs would ask Hugging Face every time).
+ARG HTDEMUCS=.cache/hf/hub/models--adefossez--HTDemucs
+ARG REVISION=cbc8a9b1a87023b7fd74e7b3412e6321c0eab003
+ADD https://huggingface.co/adefossez/HTDemucs/resolve/$REVISION/htdemucs.yaml \
+    https://huggingface.co/adefossez/HTDemucs/resolve/$REVISION/955717e8.safetensors \
+    $HTDEMUCS/snapshots/$REVISION/
+ADD https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt \
+    .cache/torch/hub/checkpoints/beat_this-final0.ckpt
+COPY models.sha256 ./
+ENV PATH=/app/.venv/bin:$PATH TORCH_HOME=/app/.cache/torch HF_HOME=/app/.cache/hf HF_HUB_OFFLINE=1
+RUN grep -F .cache/ models.sha256 | sha256sum -c \
+    && mkdir $HTDEMUCS/refs && printf %s "$REVISION" > $HTDEMUCS/refs/main && chmod -R a+rX .cache \
+    && python -c "from demucs.hf import get_hf_model; get_hf_model('htdemucs')" \
     && python -c "from beat_this.inference import File2Beats; File2Beats('final0', device='cpu')"
-WORKDIR /app
 COPY separator.py progressive.py ./
+RUN useradd -m app
+USER app
 ENV PORT=8080
 CMD ["python", "separator.py"]

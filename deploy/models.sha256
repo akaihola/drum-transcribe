@@ -1,0 +1,5 @@
+d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd  .cache/hf/hub/models--adefossez--HTDemucs/snapshots/cbc8a9b1a87023b7fd74e7b3412e6321c0eab003/955717e8.safetensors
+239c445d0b14454d541ad8bd9bb271c9e536d267e8a4625208744cbb2e7bb66c  .cache/hf/hub/models--adefossez--HTDemucs/snapshots/cbc8a9b1a87023b7fd74e7b3412e6321c0eab003/htdemucs.yaml
+8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331  .cache/torch/hub/checkpoints/beat_this-final0.ckpt
+d2a4aa53eb584d21eead358a4e66d1882ad182911be018f052b5da73be9096d0  .models/MDX23C-DrumSep-aufr33-jarredou.ckpt
+17d1649a227f841165bdb4c11a42082898192a1ea3ceab7e7e0b9293d6589dd6  .models/config_drumsep_mdx23c.yaml

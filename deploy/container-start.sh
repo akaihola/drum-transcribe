@@ -24,4 +24,4 @@ json.dump({
 PY
 
 python sync_bucket.py /app/output
-exec drum-transcribe serve /app/output --host 0.0.0.0 --port "${PORT:-8080}"
+exec python -m drum_transcribe.cli serve /app/output --host 0.0.0.0 --port "${PORT:-8080}"

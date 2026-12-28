@@ -81,7 +81,7 @@ assert left(vdir) == ["fetched.bin", "pipeline.log"], left(vdir)
 print("ok  Drive's x.html is saved as fetched.bin")
 
 vdir = root / "song" / "v0"
-for name, body in [("planted.html", PAGE), ("planted.svg", SVG)]:
+for name, body in [("planted.html", PAGE), ("planted.svg", SVG), ("index.html", PAGE)]:
     (vdir / name).write_text(body)
 app = serve(partial(AppHandler, root=root))
 
@@ -99,20 +99,32 @@ for path, extra, status in [
     ("/files/song/v0/planted.html", {}, 200),
     ("/files/song/v0/planted.svg", {}, 200),
     ("/files/song/v0/source.wav", {"Range": "bytes=0-"}, 206),
-    ("/files/song/v0/", {}, 200),  # directory listing
+    ("/files/song/v0/", {}, 404),  # no list of the files, nor the index.html there
+    ("/files/song/v0", {}, 404),
+    ("/files//song/v0", {}, 404),
+    ("/files/", {}, 404),
     ("/files/song/v0/missing.html", {}, 404),
 ]:
     h = headers(path, **extra)
     assert h["status"] == status, (path, h)
     assert h["X-Content-Type-Options"] == "nosniff", (path, h)
     assert h["Content-Security-Policy"] == "sandbox; default-src 'none'", (path, h)
+    assert "Location" not in h, (path, h)
     print(f"ok  {path} {status} is sandboxed")
 h = headers("/")
-assert h["status"] == 200 and "Content-Security-Policy" not in h, h
-print("ok  / (the app itself) is not sandboxed")
+policy = h["Content-Security-Policy"]
+assert h["status"] == 200 and policy.startswith("default-src 'self';") and "sandbox" not in policy, h
+assert "Strict-Transport-Security" not in h, h  # only where the site is public, over HTTPS
+print("ok  / (the app itself) has the pages' own policy instead")
 
 conn = http.client.HTTPConnection(app.removeprefix("http://"))
 conn.putrequest("OPTIONS", "http://[x/", skip_host=True)  # urlparse rejects it
 conn.endheaders()
 assert conn.getresponse().status == 501
 print("ok  a garbled request still gets its error reply")
+
+for path in ("/", "/files/song/v0/planted.html", "/files/song/v0/"):
+    conn = http.client.HTTPConnection(app.removeprefix("http://"))
+    conn.request("HEAD", path)
+    assert conn.getresponse().status == 405, path
+print("ok  HEAD tells nothing about the files")

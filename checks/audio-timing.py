@@ -3,6 +3,7 @@ import importlib
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from until import until
 
 phone = importlib.import_module('phone-flow')
 with sync_playwright() as pw:
@@ -23,7 +24,7 @@ with sync_playwright() as pw:
               p.beep = function(at, ...args) { return beep.call(this, at + .25, ...args); };
             }''')
         page.click('#run')
-        page.wait_for_function('window.timingReport', timeout=30000)
+        until(page, 'window.timingReport', timeout=30000)
         report = page.evaluate('timingReport')
         assert not report.get('error') and not report['hiddenDuringCheck'], report
         assert len(report['phases']) == 2

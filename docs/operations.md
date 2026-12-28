@@ -98,11 +98,20 @@ A read-only copy of the review web app runs in Scaleway's cloud so it can be
 viewed from anywhere without the laptop being on:
 
 - URL: https://plokkaus.vempai.men/ — a custom domain (CNAME `plokkaus` in the
-  Cloudflare `vempai.men` zone, **proxied**, pointing at the container endpoint
-  https://NAMESPACE-webapp.functions.fnc.fr-par.scw.cloud, which
-  also still works). Browsers get Cloudflare's certificate; Cloudflare talks
-  to Scaleway over HTTPS (zone SSL mode "Full"), where Scaleway's own
-  certificate for the domain still lives.
+  Cloudflare `vempai.men` zone, **proxied**, pointing at the container's own
+  Scaleway address). Browsers get Cloudflare's certificate; Cloudflare talks
+  to Scaleway over HTTPS, where Scaleway's own certificate for the domain
+  still lives. That certificate is valid and renews itself behind Cloudflare
+  (last on 2026-11-19), so Cloudflare should check it: SSL mode "Full
+  (strict)"; plain "Full" accepts any. The zone's own setting would also
+  concern its other sites, so set it for this one: dashboard, `vempai.men` →
+  Rules → Overview → Create rule → Configuration Rule, matching hostname
+  equals `plokkaus.vempai.men`, setting SSL: Strict, Deploy.
+  The container's own address still answers, past Cloudflare's loading page and
+  scanner block. It has the same passwords and rules, so it isn't a way
+  around those. It isn't written here;
+  `, scw container container list region=fr-par --profile drum-transcribe`
+  shows it.
 - Loading page: the Cloudflare Worker `plokkaus-front`
   (`deploy/cloudflare/`, design in [loading-page-plan.md](loading-page-plan.md))
   answers page loads that the container doesn't answer within 2.5 s with a
@@ -119,7 +128,7 @@ viewed from anywhere without the laptop being on:
   **Off switch:** set the `plokkaus`
   DNS record back to "DNS only"; the site then works exactly as before,
   without the loading page. Proxying caps request bodies at 100 MB (free plan),
-  so bigger uploads fail with 413; Scaleway alone accepted 120 MB.
+  so bigger uploads fail with 413; the app has the same limit of its own.
 - Scanner block: the WAF custom rule "Block scanner probes" (dashboard:
   `vempai.men` → Security → WAF → Custom rules, action Block) answers
   probes for secret files, PHP and WordPress with a 403 from Cloudflare,
@@ -276,26 +285,36 @@ viewed from anywhere without the laptop being on:
   most of the 18.7 s is the throttled or cold serverless environment. Logs: Scaleway Cockpit,
   queried with the read-only token in `.secrets.cockpit-logs.json`
   (Loki API: `curl -G -H "Authorization: Bearer $SECRET_KEY"
-  https://COCKPIT-ID.logs.cockpit.fr-par.scw.cloud/loki/api/v1/query_range
+  "$LOGS_URL/loki/api/v1/query_range"
   --data-urlencode 'query={resource_type="serverless_container"}'`).
   That query also returns the project's other container: each line is
-  JSON, so keep those whose `resource_instance` starts with
-  `NAMESPACE-webapp`.
+  JSON, so keep those whose `resource_instance` contains `-webapp`.
+  `LOGS_URL` is the address of the logs data source, in Scaleway's console
+  under Cockpit → Data sources.
   New results appear after the next cold start (or a `redeploy`) — no image
   rebuild needed for data.
 - How it's built (code changes only): `deploy/Dockerfile` — a slim Python
   image with just the web app code. Built and pushed on atom (fast home
-  uplink since 2026-09-24; gogo is no longer needed). Stage a small
+  uplink since 2026-09-24; gogo is no longer needed). It installs the two
+  libraries the web app needs (the group `web` in `pyproject.toml`) at the
+  exact versions in `uv.lock` and refuses a download whose checksum
+  differs. The app runs as an ordinary user (`app`), who can write only its
+  own `output/` and key file, not the program. Stage a small
   context — the repo root has no ignore file, so `.` would send the
   caches and `output/` too:
   ```bash
-  rm -rf .build-ctx-web && mkdir .build-ctx-web && cp -a pyproject.toml src deploy .build-ctx-web/
+  rm -rf .build-ctx-web && mkdir -p .build-ctx-web/docs
+  cp -a pyproject.toml uv.lock src deploy .build-ctx-web/
+  cp docs/style-guide.html .build-ctx-web/docs/
   podman build -f .build-ctx-web/deploy/Dockerfile -t rg.fr-par.scw.cloud/drum-transcribe/webapp:test .build-ctx-web
   , scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
   podman push rg.fr-par.scw.cloud/drum-transcribe/webapp:test
   rm -rf .build-ctx-web
   , scw container container redeploy <container-id> --profile drum-transcribe
   ```
+  Afterwards `checks/live-site.py` (how-to in its docstring) opens the live
+  site in Chromium at computer and phone size and plays every kind of sound
+  there. It changes nothing.
 - Scaleway resources (profile `drum-transcribe`, region fr-par): registry
   namespace `drum-transcribe`, containers namespace `drum-transcribe`,
   container `webapp` (id 9a37c1c8-6bf7-4a65-bee0-44db504fd1d3, 1 GB RAM,
@@ -354,10 +373,14 @@ processors (tinni: 70 s on 12 logical processors, 87 s on 6, 2026-11-04);
 it needs 1.7 GB of memory. The limits page allows 70–6000 mvCPU and
 128–12 228 MB per container; if Scaleway refuses the pair below, take the
 largest processor size its console offers with at least 4096 MB. The
-image is about 1.5 GB (torch, Demucs, beat_this, ffmpeg, their weights;
-size not measured since beat_this joined on 2026-11-04), over
-Scaleway's recommended 1 GB, so a cold start may take a while: measure
-it. One request per instance (`scaling-option.concurrent-requests-threshold=1`;
+image is 1.9 GB unpacked (torch, Demucs, beat_this, ffmpeg, their
+weights; measured on 2026-12-28), over Scaleway's recommended 1 GB, so a
+cold start may take a while: measure it. Its libraries come from the
+group `separator` in `pyproject.toml`, at `uv.lock`'s versions and
+checksums. The model files come from fixed addresses, and the build stops
+if one differs from `deploy/models.sha256`. A model file can make the
+software run any program, so a swapped file would be as bad as swapped
+code. The running service downloads nothing. One request per instance (`scaling-option.concurrent-requests-threshold=1`;
 the service also runs one separation at a time); `timeout=900s` covers a
 slow cold start plus the split (the default is 300 s). The container is
 private: Scaleway refuses a request without a valid `X-Auth-Token` (403)
@@ -374,8 +397,9 @@ the IAM application and policy needs a key allowed to manage IAM (the
 
 ```bash
 set -a; . ./.secrets.separator.env; set +a
-rm -rf .build-ctx-sep && mkdir .build-ctx-sep && cp deploy/separator.py deploy/progressive.py .build-ctx-sep/
-podman build -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcribe/separator:latest .build-ctx-sep
+rm -rf .build-ctx-sep && mkdir .build-ctx-sep
+cp pyproject.toml uv.lock deploy/separator.py deploy/progressive.py deploy/models.sha256 .build-ctx-sep/
+podman build --env VERSION="$(git rev-parse HEAD)" -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcribe/separator:latest .build-ctx-sep
 rm -rf .build-ctx-sep
 , scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
 podman push rg.fr-par.scw.cloud/drum-transcribe/separator:latest
@@ -403,9 +427,8 @@ grep -E '^SEPARATOR(_URL)?=' .secrets.separator.env
 ```
 
 Made on 2026-11-06: container `separator`
-13a1ffe4-e158-4c1d-9e38-39b9441e389a at
-https://NAMESPACE-separator.functions.fnc.fr-par.scw.cloud/,
-IAM application `drum-transcribe-separator-caller`
+13a1ffe4-e158-4c1d-9e38-39b9441e389a (its address is `SEPARATOR_URL` in
+`.secrets.separator.env`), IAM application `drum-transcribe-separator-caller`
 b8efa3e9-5e45-4673-b22c-2e99eb17fb1a with policy
 00b580eb-2485-45a1-bf9b-abe277e226bb; the cloud site has used
 `SEPARATOR=scaleway` since then. If the container's
@@ -413,7 +436,9 @@ status stays `created`, run `, scw container container redeploy <id> "${P[@]}"`.
 Once it is ready, `curl -s -o /dev/null -w '%{http_code}\n' -H "X-Auth-Token: $KEY" "$SEPARATOR_URL"`
 prints 200 (the first request wakes it; 0.25 s just after it became
 ready on 2026-11-06), and without the header 403.
-After a change to `separator.py`, build and push again, then redeploy.
+After a change to `separator.py`, build and push again, then redeploy. The
+same request then answers the commit it was built from (`VERSION`), so without
+`-o /dev/null` it tells whether the new version runs.
 
 **Modal** (app `drum-transcribe-separator`, its token in the Modal secret
 of the same name). The endpoint requires Modal's proxy auth: Modal refuses
@@ -436,6 +461,8 @@ it, with a `/` at the end, as `SEPARATOR_URL`, the proxy token as
 `SEPARATOR=modal` into `.secrets.separator.env`. Without the headers,
 `curl -s -o /dev/null -w '%{http_code}\n' -X POST "$SEPARATOR_URL"` prints
 401. Deploying again replaces the app.
+The cloud site doesn't use this one. Unlike the Scaleway image, its build
+doesn't check the model files; add that before using it again.
 
 **Replicate**: make a token at https://replicate.com/account/api-tokens,
 put it as `REPLICATE_API_TOKEN` into `.secrets.separator.env`, then look

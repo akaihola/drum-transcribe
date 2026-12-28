@@ -32,7 +32,7 @@ transcribed hits and errors.
 | signal red | `#C40000` | transcribed hits, errors |
 | hairline | `#E2DDD2` | borders |
 
-Fonts (Google Fonts CDN, like Verovio already is): **Alegreya** serif for
+Fonts (in `src/drum_transcribe/static/fonts/`): **Alegreya** serif for
 song titles and headings — it echoes an engraved score's title page —
 and **Alegreya Sans** for everything else. Body 17px, line-height 1.55,
 text columns under 65 characters.

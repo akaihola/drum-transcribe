@@ -3,20 +3,63 @@
 Stdlib-only `ThreadingHTTPServer`; HTML/JS lives in template strings inside
 `serve.py`. Server state stays in the `output/` tree — every page render rescans
 the filesystem (plus, for live progress, `ingest.RUNNING`: the version
-dirs whose job thread is alive in this process). All
-responses carry `Cache-Control: no-cache` (re-runs replace files in place;
-without it browsers heuristically cache and render stale scores), and
+dirs whose job thread is alive in this process). Responses
+carry `Cache-Control: no-cache` (re-runs replace files in place;
+without it browsers heuristically cache and render stale scores), except the
+fonts and the score engraver, which browsers keep for a year under names
+that change with their content.
 `/files/**` supports byte ranges (Chromium won't seek audio otherwise).
 
-`/files/**` responses also carry `X-Content-Type-Options: nosniff` and
-`Content-Security-Policy: sandbox; default-src 'none'`. A visitor's link or
-a rented GPU host can put any file under the output root; a `.html` or
-`.svg` there would otherwise open as a page of this site, its script acting
-with the viewer's unlock cookie (delete versions, start paid GPU jobs).
-The sandbox has one visible cost: Chrome won't play an audio file opened
-directly in its own tab. The app never does that — its players embed the
-audio, and its file links are downloads. `checks/files-sandbox.py`
-covers both halves of this fix (names and headers).
+## What protects the site and its visitors
+
+- **Only the files the pages need are given out** (`PUBLIC_FILE`,
+  `HOLDERS_FILE`). On the public site everyone gets the recording
+  (`source.*`), the two tracks the page plays, the beat grid, and from each
+  pipeline its sonification and the files offered for download. A new kind
+  of download needs a place in `PUBLIC_FILE` too.
+  The pipeline log and the comments on scores are for password holders.
+  Without the password a page shows no comments. It asks for the password
+  before opening one, and opens none while the saved comments can't be
+  loaded, so an unseen comment isn't replaced. After unlocking, the
+  comments, their download and the logs appear without a reload. Links,
+  original uploads, allowance markers and work files are never given out. On
+  the laptop every file is. Folders are never listed.
+- **A file can't become a page of the site.** `/files/**` answers carry
+  `Content-Security-Policy: sandbox; default-src 'none'`. A visitor's link
+  or a rented GPU host can put any file under the output root; a `.html` or
+  `.svg` there would otherwise open as a page of this site, its script
+  acting with the viewer's unlock cookie (delete versions, start paid GPU
+  jobs). The sandbox has one visible cost: Chrome won't play an audio file
+  opened directly in its own tab. The app never does that: its players
+  embed the audio, and its file links are downloads.
+- **Pages load only what they are meant to** (`POLICY`): the site's own
+  files, its audio in the bucket, and YouTube's player when asked for.
+  Other sites can't show these pages inside theirs. The pages are built of
+  scripts written straight into them, so the policy has to allow those: it
+  doesn't stop a script that gets into a page through a name or a comment.
+  Escaping what visitors write (`checks/hostile-names.py`) does that. The
+  "Starting up…" page has a stricter policy of its own
+  (`deploy/cloudflare/worker.js`).
+- **Nothing comes from other sites unasked.** The fonts (Alegreya and Alegreya
+  Sans, SIL Open Font License) and [Verovio](https://www.verovio.org/),
+  which draws the scores (version 6.5.0, LGPL), are in
+  `src/drum_transcribe/static/`. A new version of either gets a new file
+  name. Only a page with a score fetches Verovio (8 MB); if that fails, the
+  score says so and the players still work.
+- **Always encrypted.** The public site tells browsers to use only HTTPS
+  with it for a year after each visit. Once it has said so, the site can't
+  go back to plain HTTP.
+- **Sizes are bounded.** A request may hold 64 KB, and on the public site a
+  recording, uploaded or from a link, 100 MB (`BODY_LIMIT`,
+  `ingest.SIZE_LIMIT`). An upload that is too big is refused before it
+  counts as one of the day's songs. A link is only opened once the song has
+  been accepted, so one that leads to a too big recording counts, like any
+  other link that fails. Otherwise a stranger could make the site download
+  without end.
+
+`checks/files-sandbox.py` and `checks/visitors.py` test the file rules, and
+`checks/page-policy.py` the rest: it opens every page at computer and phone
+size and fails on anything the policy refuses or any other site that is asked.
 
 Browser-local drum recordings use IndexedDB and never enter server storage.
 Their transport, capture and export code is in explicitly served JavaScript
@@ -32,7 +75,7 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `GET /guide/youtube-android` | phone guide in English and Finnish (a button switches the text and the screenshots; Finnish ones in `static/ytdlnis-guide/fi/`): saving a YouTube song's sound with the YTDLnis app, then giving the file to Drumless (`static/ytdlnis-guide.html`, screenshots in `static/ytdlnis-guide/`) |
 | `GET /p/<project>[/<version>]` | project page: version tabs, players, scores, feedback; opens `<version>`'s tab (else the first), and switching tabs rewrites the address (`history.replaceState`) |
 | `GET /manifest.webmanifest` | the home-screen manifest (`MANIFEST`): name, the two icons, and a GET `share_target` to `/` with `title`, `text`, `url`; the front page puts the shared link (often inside `text`) in the field and waits for one tap, so a link from another site can't start a song |
-| `GET /api/index` | JSON of projects → versions → variants (from `scan_output`) |
+| `GET /api/index` | JSON of projects → versions → variants (from `scan_output`); `locked` tells a page that this browser has no password yet, and then no logs or comments are listed |
 | `POST /api/create` | `{project?, version?, url, notation?}` → names (below) → slugify, start a background job (in the cloud always a cloud job: save the job record first, 503 if that fails); answers the slugs `{project, version}` so the form can open the new tab |
 | `PUT /api/upload?project?&version?&filename&notation=1?` | raw file body (no multipart) → job; a body shorter than its Content-Length is refused (400); in the cloud the original is stored in the bucket before the job is accepted; same answer |
 | `POST /api/unlock` | `{password}` → scrypt check → bypass cookie (see Throttling) |
@@ -42,11 +85,11 @@ below and [implementation results](local-recording-handoff.md#implementation-res
 | `POST /api/delete` | `{project, version}` → remove the version dir, and in the cloud its bucket objects, inputs and job record (`gate.forget`, else the next cold start re-syncs them); refused while it has work or an unsettled rental (gated) |
 | `POST /api/retry` | `{project, version}` → a failed cloud job starts over (new generation: three more separation calls, five more rentals) once its rentals are settled (gated) |
 | `POST /api/notation` | `{project, version}` → notation for a version made without it: in the cloud sets the record's `notation` (reopening a finished job, starting a new round for a failed one once its rentals are settled; the coordinator rents for it, also while the drumless track is still being made); on the laptop writes the `notation` flag and starts the variants, refused while a job runs. Nothing new if notation was already asked for (gated) |
-| `POST /api/seek` | `{bar}` from the MuseScore plugin → bump seq; same bar twice flips `playing` |
-| `GET /api/seek` | current `{seq, bar, playing}`; pages poll it every 1 s |
+| `POST /api/seek` | `{bar}` from the MuseScore plugin → bump seq; same bar twice flips `playing`. On the public site it also needs a `password`, and moves only the pages where that password was given |
+| `GET /api/seek` | this visitor's current `{seq, bar, playing}`; pages poll it every 1 s |
 | `GET /api/progress?project=` | per version: `progress.version_progress` (see Live progress); polled every 2 s while a job runs |
 | `GET /static/<asset>` | explicit image and recording-module allowlist, with their content types |
-| `GET /files/**` | static from the output root, sandboxed (see above); `?download=<name>` (`[a-z0-9-]+.ext`) saves it under that name instead of playing it, also through the cloud's bucket redirect |
+| `GET /files/**` | a file from the output root, if the visitor may have it (404 otherwise), sandboxed (see above); `?download=<name>` (`[a-z0-9-]+.ext`) saves it under that name instead of playing it, also through the cloud's bucket redirect |
 
 **Your songs.** The practice player (phones and computers) keeps each version's place
 and settings in `localStorage["practice:<song>/<version>"]` as `{s:
@@ -149,8 +192,7 @@ it):
   window; one without (`salt:hex`, the owner's) has no limit. Creations
   are counted from `created` marker files in the version dirs, holding
   `<unix time> <who>`: `anon`, or the first 12 hex digits of the SHA-256
-  of the entry's salt (markers are public under `/files/`, so the salt
-  stays out of them). Markers written before personal allowances say
+  of the entry's salt (the salt itself stays out of the bucket). Markers written before personal allowances say
   `auth` and count for nobody. The timestamp is in the file *content* —
   mtimes lie after every bucket re-sync. The marker is written with the
   version dir, before any slow work and one request at a time
@@ -406,24 +448,9 @@ notation's progress bars.
   element a `display` (e.g. `form.create label { display: block }`) beats
   the bare attribute, which kept the create form's password field on show
   for everyone until 2026-09-28.
-- YouTube originals on pages without recording support: when `v.youtube` is set and the recording has been
-  downloaded (a progress bar until then), the original node holds a
-  `<yt-audio video=ID>` custom element instead of `<audio>`. It wraps the
-  IFrame API player behind the `<audio>` surface the page uses (`paused`,
-  `currentTime`, `volume`, `play()`, `pause()`, dispatched `play` and a
-  250 ms `timeupdate`), and every media lookup uses the `MEDIA` selector
-  (`"audio, yt-audio"`), so seekToBar, bar follow, the shared volume and the
-  plugin treat it like any player. Seeks and plays before the API is ready
-  are queued. Cropping: the iframe is 4.4rem tall — YouTube's compact layout
-  at that height puts the progress bar at the top and play/pause in the
-  middle — shown through a 2.6rem window offset by .6rem. Before the first
-  play (the "cued" state) YouTube's share/"watch on YouTube" row covers its
-  own play button at every height under ~140px, so a transparent `<button>`
-  over the strip calls `play()` and is removed on the first PLAYING; after
-  that YouTube's own controls take clicks (verified in Chromium and Firefox,
-  default autoplay policy, sound unmuted). YouTube autohides
-  its controls ~3 s after the mouse leaves; no player parameter prevents
-  that any more (verified 2026-09-25).
+- A song from a YouTube link plays its downloaded sound, like any other.
+  YouTube's own player appears only in the recorder, on request (see
+  Browser-local drum recording).
 - Live refresh: the panel is built from `versionPieces(v)`, each piece's
   root carrying `data-piece`. `pollProgress` fetches `/api/progress`
   every 2 s while a job runs and the page is visible; `showProgress`
@@ -585,23 +612,25 @@ Routine saved/restored notifications are omitted; storage failures remain visibl
 On the laptop use `http://localhost:8765`. Plain HTTP at `http://atom:8765`
 allows backing playback but disables browser microphone/recording support.
 
-For a YouTube original, the Backing lane shows the cropped YouTube timeline/control strip while
+For a YouTube original, the Backing lane has the button "Show YouTube's
+player". Until it is pressed the page plays the downloaded sound and asks
+YouTube for nothing. After it, YouTube's timeline and controls take the
+waveform's place, from the same point in the song, while
 listening to the backing alone. With an audible saved local track, local Solo,
-or Record armed, it shows the waveform and uses decoded audio instead. Muting
+or Record armed, the lane shows the waveform and uses decoded audio instead. Muting
 the local track or setting its gain to silence brings the video back. Playback
 position is transferred when switching. While a newly selected backing loads,
 the previous video or waveform is hidden and its replacement shows loading
 status. Failed or cancelled loads restore the current backing display. Video time drives the shared counter
 while YouTube plays, so buffering does not advance the recording timeline.
 An embed error falls back to downloaded audio with a status message. The
-`backing-video` element shares the IFrame API wrapper with `yt-audio`, but is
-owned by `Recording`; `practice-audio` still represents the shared transport.
-
+`backing-video` element wraps YouTube's IFrame API behind the parts of
+`<audio>` that the recorder uses, and is owned by `Recording`.
 
 `local-recording.js` adds one `Recording` per version once its source is ready,
 including when live progress supplies that source. On secure pages with
-AudioWorklet support, `practice-audio` replaces the native players and YouTube
-iframe with a "Use as backing" button; it keeps the media-element interface
+AudioWorklet support, `practice-audio` replaces the native players with a
+"Use as backing" button; it keeps the media-element interface
 (`paused`, `currentTime`, `play()`, `volume`, events) that score highlighting,
 click-a-bar and MuseScore polling use. The one transport lives in the arrange
 view below the track grid: a toolbar (transport, bar.beat counter, Undo,
