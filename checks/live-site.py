@@ -28,13 +28,17 @@ with sync_playwright() as pw:
         page.add_init_script("""document.addEventListener("securitypolicyviolation", e =>
           setTimeout(() => { throw Error(`refused: ${e.violatedDirective} ${e.blockedURI}`); }));""")
         page.goto(SITE, timeout=120000)  # it may have to wake up
-        page.goto(SITE + page.evaluate(SONG))
+        song = page.evaluate(SONG)
+        page.goto(SITE + song)
+        panel = f"[id='v--{song.split('/')[-1]}']"  # the page holds the song's other versions too
         for piece in ("src", "drums", "drumless", "adtof"):
-            page.wait_for_selector(f"[data-piece={piece}] practice-audio", state="attached")
-            page.evaluate(f"(window.a = document.querySelector('[data-piece={piece}] practice-audio')).play()")
-            until(page, "a.currentTime > .5")
+            player = f"{panel} [data-piece={piece}] practice-audio"
+            page.wait_for_selector(player, state="attached")
+            page.evaluate("p => { window.a = document.querySelector(p); return a.play(); }", player)
+            at = page.evaluate("a.currentTime")  # all of them go on from the same place
+            until(page, f"!a.paused && a.currentTime > {at} + .5")
             page.evaluate("a.pause()")
-        page.locator(".pp-play").locator("visible=true").click()
+        page.click(f"{panel} .pp-play")
         until(page, "[...document.querySelectorAll('audio')].some(a => !a.paused && a.currentTime > .5)")
         page.goto(SITE + "/experiments/drum-slowdown")
         until(page, "document.getElementById('player').src")
