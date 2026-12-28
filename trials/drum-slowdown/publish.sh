@@ -31,7 +31,9 @@ print(f'Uploaded and checked sizes of {len(files)} experiment files.', flush=Tru
 PY
 context=$(mktemp -d .build-ctx-slowdown.XXXXXX)
 trap 'rm -rf -- "$context"' EXIT
-cp -a "$experiment_checkout/pyproject.toml" "$experiment_checkout/src" "$experiment_checkout/deploy" "$context/"
+cp -a "$experiment_checkout"/{pyproject.toml,uv.lock,src,deploy} "$context/"
+mkdir "$context/docs"
+cp "$experiment_checkout/docs/style-guide.html" "$context/docs/"
 podman build -q -f "$context/deploy/Dockerfile" -t rg.fr-par.scw.cloud/drum-transcribe/webapp:test "$context"
 , scw registry login program=podman --profile drum-transcribe > /dev/null
 podman push -q rg.fr-par.scw.cloud/drum-transcribe/webapp:test
