@@ -180,32 +180,38 @@ def score(browser) -> None:
         fine(page)
         print(f"ok  {size}: the score is drawn; opening a comment asks for the password, then shows it")
 
-        page.route("**/feedback.json", lambda route: route.fulfill(status=503))
-        page.reload()
-        if size == "phone":
-            page.click('.mtabs button:has-text("Score")')
-        page.wait_for_selector(".score svg g.measure")
-        page.click(".tabpanel.active .comment-toggle")
-        with page.expect_event("dialog"):
+        for redraw in ("location.reload()", "renderScores(document.getElementById('app'))"):  # as zooming does
+            page.route("**/feedback.json", lambda route: route.fulfill(status=503))
+            with page.expect_response("**/feedback.json"):
+                page.evaluate(redraw)
+            if "reload" in redraw:
+                if size == "phone":
+                    page.click('.mtabs button:has-text("Score")')
+                page.wait_for_selector(".score svg g.measure")
+                page.click(".tabpanel.active .comment-toggle")
+            with page.expect_event("dialog"):
+                page.locator(".score g.note .notehead").first.click(force=True)
+            assert asked.pop() == "alert" and asked == ["prompt"] and not page.query_selector("#fbmenu"), asked
+            page.unroute("**/feedback.json")
             page.locator(".score g.note .notehead").first.click(force=True)
-        assert asked == ["prompt", "alert"] and not page.query_selector("#fbmenu"), asked
-        page.unroute("**/feedback.json")
-        page.locator(".score g.note .notehead").first.click(force=True)
-        page.wait_for_selector("#fbmenu")
-        assert "said before" in page.eval_on_selector("#fbmenu", "m => m.querySelector('textarea').value")
+            page.wait_for_selector("#fbmenu")
+            assert "said before" in page.eval_on_selector("#fbmenu", "m => m.querySelector('textarea').value")
+            page.click('#fbmenu [data-act="cancel"]')
         page.context.close()
         print(f"ok  {size}: comments that cannot be loaded are not opened as empty; the next try shows them")
     page = visit(browser, "computer", "/p/score/1")
     page.on("dialog", lambda d: d.accept(PASSWORD))
-    page.click('.rec-bar [data-action="play"]')
-    until(page, "document.querySelector('section[data-song]').recording.current() > .5")
+    page.wait_for_selector("[data-piece=adtof] practice-audio", state="attached")
+    page.evaluate("(window.row = document.querySelector('[data-piece=adtof] practice-audio')).play()")
+    until(page, "row.currentTime > .5")
     page.click("#gear-btn")
     page.click("#gearmenu button")
     until(page, "document.querySelector('#gearmenu a')?.href.endsWith('/pipeline.log')")
-    at = page.evaluate("document.querySelector('section[data-song]').recording.current()")
-    until(page, f"document.querySelector('section[data-song]').recording.current() > {at} + .5", 5000)
+    until(page, "document.querySelector('[data-piece=adtof] a[href$=\"/feedback.json\"]')")
+    at = page.evaluate("row.currentTime")
+    until(page, f"row.isConnected && row.currentTime > {at} + .5", 5000)
     page.context.close()
-    print("ok  the gear menu asks for the password, then links the log, and the music goes on")
+    print("ok  the gear menu asks for the password, then links the log and the comments, and the music goes on")
 
     page = browser.new_context(**SIZES["computer"]).new_page()
     page.route("**/verovio-*", lambda route: route.abort())

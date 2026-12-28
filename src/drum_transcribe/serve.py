@@ -1329,11 +1329,15 @@ async function refreshVersion(name) {
   showLogs(versions);
   for (const [key, html] of Object.entries(versionPieces(v))) {
     const el = panel.querySelector(`[data-piece="${key}"]`);
-    if (!el || rendered[name][key] === html ||
-        [...el.querySelectorAll(MEDIA)].some(a => !a.paused)) continue;
+    if (!el || rendered[name][key] === html) continue;
     const tpl = document.createElement("template");
     tpl.innerHTML = html.trim();
     const fresh = tpl.content.firstElementChild;
+    if ([...el.querySelectorAll(MEDIA)].some(a => !a.paused)) {  // the player stays, its files change
+      const files = fresh.querySelector(".docs");
+      if (files) el.querySelector(".docs")?.replaceWith(files);
+      continue;
+    }
     const bars = el.querySelectorAll(".prog");
     if (bars.length && !fresh.querySelector(".prog")) {
       bars.forEach(b => b.classList.add("finishing"));
@@ -1441,9 +1445,10 @@ function findSymbol(scoreEl, key) {
 async function loadFeedback(scoreEl) {
   if (locked) return;
   const { panel, version, variant } = fbContext(scoreEl);
+  delete fbMaps[panel.id];  // unknown until loaded, not "none": openFbMenu asks again
   try {
     const r = await fetch(`/files/${PROJECT}/${version}/${variant}/feedback.json`);
-    if (!r.ok && r.status !== 404) return;  // unknown, not "none": openFbMenu asks again
+    if (!r.ok && r.status !== 404) return;
     fbMaps[panel.id] = r.ok ? await r.json() : {};
   } catch { return; }
   annotate(scoreEl);
@@ -1707,7 +1712,7 @@ PUBLIC_FILE = re.compile(
     r"stems/htdemucs/source/(no_)?drums\.(ogg|flac)|"
     r"stream/[a-z0-9]+/(no_)?drums\.\d+\.m4a|"
     r"(adtof|mdx23c|fused)/(score\.(mscz|musicxml)|audition\.mid|(events|onsets)\.json|"
-    r"sonification\.ogg))|_experiments/.+")
+    r"sonification\.(ogg|wav)))|_experiments/.+")
 HOLDERS_FILE = re.compile(
     r"[a-z0-9-]+/[a-z0-9-]+/(pipeline\.log|(adtof|mdx23c|fused)/feedback\.json)")
 
@@ -2407,7 +2412,8 @@ def serve(root: Path, host: str = "0.0.0.0", port: int = 8765) -> None:
     if gate.enabled() and not os.environ.get("TOKEN_SECRET"):
         raise SystemExit("CREATE_PASSWORDS is set but TOKEN_SECRET is not")
     root.mkdir(parents=True, exist_ok=True)
-    if os.environ.get("S3_ACCESS_KEY"):  # the cloud container: sync_bucket.py left the audio there
+    # in the cloud container (its key) sync_bucket.py leaves the audio in the bucket
+    if os.environ.get("S3_ACCESS_KEY") or jobs.enabled():
         s3, bucket = gate.results_bucket()
         AppHandler.bucket = f" {s3.meta.endpoint_url}/{bucket}/"
     if jobs.enabled():

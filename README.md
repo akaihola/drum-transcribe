@@ -443,7 +443,8 @@ One-time setup:
    works with the public site.
 2. Enable it in MuseScore under Home → Plugins → "Play/pause from bar", and
    give it a shortcut via its ⚙ settings.
-3. Run the plugin with nothing selected (click an empty spot first). A small
+3. Open any score, click an empty spot in it so that nothing is selected, and
+   run the plugin (MuseScore doesn't run it on the Home page). A small
    window opens. For the public site, paste your whole invite link there
    (`https://…/#invite=…`); for the web app on this laptop, type
    `http://localhost:8765`. Press Save.

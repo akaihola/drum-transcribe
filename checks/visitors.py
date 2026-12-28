@@ -209,7 +209,7 @@ port, root = app()
 FOR_ALL = ["source.mp3", "source.wav", "beats.json", "stems/htdemucs/source/drums.ogg",
            "stems/htdemucs/source/no_drums.flac", "stream/ab12/no_drums.0003.m4a",
            *(f"adtof/{name}" for name, _ in serve.DOWNLOADS if name != "feedback.json"),
-           "adtof/sonification.ogg", "mdx23c/events.json", "fused/events.json"]
+           "adtof/sonification.ogg", "adtof/sonification.wav", "mdx23c/events.json", "fused/events.json"]
 FOR_HOLDERS = ["pipeline.log", "adtof/feedback.json", "mdx23c/feedback.json", "fused/feedback.json"]
 FOR_NOBODY = ["created", "source-url.txt", "upload.mp3", "fetched.bin", "part.wav", "keep-raw-bars",
               "notation", "x.html", "workers/1/worker.log", "other/x.json", "adtof/done",
