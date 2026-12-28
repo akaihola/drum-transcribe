@@ -312,6 +312,9 @@ viewed from anywhere without the laptop being on:
   rm -rf .build-ctx-web
   , scw container container redeploy <container-id> --profile drum-transcribe
   ```
+  Afterwards `checks/live-site.py` (how-to in its docstring) opens the live
+  site in Chromium at computer and phone size and plays every kind of sound
+  there. It changes nothing.
 - Scaleway resources (profile `drum-transcribe`, region fr-par): registry
   namespace `drum-transcribe`, containers namespace `drum-transcribe`,
   container `webapp` (id 9a37c1c8-6bf7-4a65-bee0-44db504fd1d3, 1 GB RAM,
@@ -396,7 +399,7 @@ the IAM application and policy needs a key allowed to manage IAM (the
 set -a; . ./.secrets.separator.env; set +a
 rm -rf .build-ctx-sep && mkdir .build-ctx-sep
 cp pyproject.toml uv.lock deploy/separator.py deploy/progressive.py deploy/models.sha256 .build-ctx-sep/
-podman build -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcribe/separator:latest .build-ctx-sep
+podman build --env VERSION="$(git rev-parse HEAD)" -f deploy/Dockerfile.separator -t rg.fr-par.scw.cloud/drum-transcribe/separator:latest .build-ctx-sep
 rm -rf .build-ctx-sep
 , scw registry login program=podman --profile drum-transcribe  # login is lost on reboot
 podman push rg.fr-par.scw.cloud/drum-transcribe/separator:latest
@@ -433,7 +436,9 @@ status stays `created`, run `, scw container container redeploy <id> "${P[@]}"`.
 Once it is ready, `curl -s -o /dev/null -w '%{http_code}\n' -H "X-Auth-Token: $KEY" "$SEPARATOR_URL"`
 prints 200 (the first request wakes it; 0.25 s just after it became
 ready on 2026-11-06), and without the header 403.
-After a change to `separator.py`, build and push again, then redeploy.
+After a change to `separator.py`, build and push again, then redeploy. The
+same request then answers the commit it was built from (`VERSION`), so without
+`-o /dev/null` it tells whether the new version runs.
 
 **Modal** (app `drum-transcribe-separator`, its token in the Modal secret
 of the same name). The endpoint requires Modal's proxy auth: Modal refuses
