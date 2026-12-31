@@ -247,17 +247,15 @@ Rules, each paid for by a real failure:
   pulling the image). A healthy rental (2026-09-25) spent its whole
   8.5 min pull as `loading`.
 - **A scheduled DELETE guards every rental**: right after creating it,
-  the coordinator asks Vast's own servers to delete it from its deadline
-  on (`POST /api/v0/commands/schedule_job/`, hourly for a day).
-  That covers a stuck image pull, a dead worker and a sleeping web app
-  alike. Vast ran such hourly jobs a few seconds past a full hour, up to an
-  hour before their start (2026-10-15: a guard starting at 17:00:01
-  deleted a healthy rental at 16:00:12). So we ask for a start an hour and
-  a second after the deletion we want: for a deadline of 16:19 the guard
-  starts at 18:00:01 and should delete just past 17:00, so within about an
-  hour of the deadline. Vast documents no rule, and this is not yet
-  confirmed on a real rental:
-  `checks/guard-rental.py` does that (gpu-resilience-handoff.md, "Guard
+  the coordinator asks Vast's own servers to delete it at the first full
+  hour after its deadline (`POST /api/v0/commands/schedule_job/`, a daily
+  job at that hour): for a deadline of 16:19 just past 17:00, and once more
+  a day later. That covers a stuck image pull, a dead worker and a sleeping
+  web app alike. An hourly job won't do: Vast ran those at the first full
+  hour after they were made, also before their start, and so deleted healthy
+  rentals. That daily jobs wait is what Vast's guide says, not yet confirmed
+  on a real rental: `checks/guard-rental.py` does that
+  (gpu-resilience-handoff.md, "Guard
   timing"). Don't touch `min_of_the_hour`: a job whose minute was changed
   afterwards never ran. The guard is removed only once Vast no longer
   lists the instance.
@@ -387,8 +385,9 @@ What one rental can cost at $0.18/h: a normal song 2–4 ¢; a host that
 never finishes loading the image < 1 ¢ (disk only); a host that hangs
 while running ~7 ¢ (its worker deletes it at the deadline). In the rare
 worst case the worker can't delete it while the site sleeps, and it runs
-until Vast's scheduled DELETE, about an hour past the deadline: ~28 ¢,
-and ~18 ¢ more for each hour that DELETE is late or fails.
+until Vast's scheduled DELETE, at most about an hour past the deadline:
+~28 ¢. If that DELETE fails too, the next comes a day later: up to $4.32
+more.
 A day of nothing but such failures could reach 30 × 28 ¢ ≈ $8 in
 theory; realistic failure days stay around a dollar. Measured on
 2026-10-03: 2.2 ¢ for a 4.6-min song on one host, 3.3 ¢ for a song whose

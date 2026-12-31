@@ -19,38 +19,34 @@ starting 18:00:01) were deleted by Vast's scheduler at 17:00:08–09 UTC
 (IP 13.216.37.47), one of them while its worker ran. Rentals claimed
 before half past were never hit.
 
-## Fix (2026-12-28, on branch `task/22-rental-guard`, not merged)
+## First fix, which did not work (2026-12-28)
 
-The guard now starts an hour and a second after the full hour at which it
-should delete (+3601 s, not +1 s). For a deadline of 16:19 UTC it starts at
-18:00:01 and should delete just past 17:00.
+Still an hourly job, but starting an hour later. The paid check on
+2026-12-29 rented machine 68835480 at 21:40 UTC with a deadline of 22:10
+and a guard starting at 00:00:01. Vast stopped listing the machine between
+21:59:53 and about 22:00:25. So Vast ignores the start of an hourly job and
+runs it at the next full hour. No start time helps.
 
-The first plan was half past (+1800 s). A tested candidate did that, but
-the record speaks against it. The four early deletions rule out one of
-the two scheduler rules it was built for (jobs run from the hour
-*containing* their start). A third rule, jobs run if they start in the next
-clock hour or before, fits the record as well, and under it half past still
-deletes an hour early. The new start is on time under both rules left. The
-table is in
-[gpu-resilience-handoff.md](../gpu-resilience-handoff.md), "Guard timing".
+Vast's log would show who deleted the machine, but its address had changed
+(`/api/v0/audit_logs/` answers 410, use `/api/v1/audit_logs/`), so that is
+inferred from the timing. The rental cost about 2 cents.
 
-What the candidate's work found, still true:
+## Second fix (2026-12-31, on branch `task/22-rental-guard`, not merged)
 
-- Vast documents none of this, so no offline check can prove the timing.
-- If the scheduler or our reading is off the other way, a guard deletes an
-  hour late. That costs about $0.18 more, and only when the worker
-  and the web app both failed to delete the machine.
-- Each missed scheduler check, or DELETE that fails, also adds an hour.
-  The guard gives up after a day.
-- The IP address of Vast's scheduler (13.216.37.47) is what October's logs
-  showed; it may have changed.
+The guard is now a daily job at the hour at which it should delete. For a
+deadline of 16:19 UTC it runs just past 17:00. Vast's guide to scheduled
+backups describes daily jobs this way.
+[gpu-resilience-handoff.md](../gpu-resilience-handoff.md), "Guard timing",
+has the record and the price: if Vast's first DELETE fails too, the next
+comes a day later (up to $4.32).
 
-Also open: every recorded guard ran at the first full hour after it was
-made, so Vast may ignore the start time altogether. Then no start time
-helps, and the guard has to be set differently.
+The branch also reads the log at its new address. The live site needs that
+as well: when Vast gives no clear answer to a rental request, the log
+decides whether there is a machine. Until this is deployed such a song
+stays at "Checking what became of the previous rental".
 
-Checked offline: `checks/gpu-jobs.py` tries deadlines through a whole hour
-under the rules that fit, and fails with +1 s, +1800 s and +3600 s.
+Checked offline: `checks/gpu-jobs.py` tries deadlines around midnight, and
+guards made late.
 
 ## The real check (costs money: ask Antti first)
 
@@ -67,7 +63,6 @@ deletes whatever is left. Afterwards `uv run vastai show instances` and
 `uv run vastai show scheduled-jobs` must list nothing of it.
 
 - `RESULT: GOOD`: merge the branch, then deploy.
-- `TOO EARLY`: don't merge. Vast ignores the start, or looks further
-  ahead.
-- `TOO LATE`: don't merge before looking at the cost again.
+- `TOO EARLY` or `TOO LATE`: don't merge. Vast's daily jobs don't keep to
+  their hour either.
 - `UNCLEAR`, or an error: nothing is proved; read the output first.

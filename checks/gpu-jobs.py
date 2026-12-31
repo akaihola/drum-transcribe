@@ -458,31 +458,29 @@ def check_guard_answers_lost():
 
 
 def check_guard_waits_for_the_deadline():
-    """The start add_guard asks for, under three rules for Vast's hourly
-    checks that fit every recorded deletion (gpu-resilience-handoff.md,
-    "Guard timing"). Vast documents none; a real rental has to confirm."""
+    """The daily job add_guard asks for, run as Vast documents daily jobs: at
+    its hour (UTC), a few seconds past. checks/guard-rental.py asks Vast."""
     hour = 3600
-    rules = {"starts within an hour": lambda start, now: start < now + hour,
-             "starts before the end of the next clock hour":
-                 lambda start, now: start < (now // hour + 2) * hour,
-             "starts at the end of the next clock hour, or before":
-                 lambda start, now: start <= (now // hour + 2) * hour}
     midnight = int(datetime(2026, 10, 16, tzinfo=UTC).timestamp())
-    for rule, runs in rules.items():
-        # as recorded: guards starting 17:00:01 and 18:00:01, and the check that ran them
-        assert runs(midnight + 17 * hour + 1, midnight + 16 * hour + 12), rule
-        assert runs(midnight + 18 * hour + 1, midnight + 17 * hour + 8), rule
-        # every deadline in an hour that crosses midnight, and just past a full hour
-        for deadline in (*range(midnight - 40 * 60, midnight + 20 * 60, 60), midnight + .5):
-            claimed = deadline - coordinator.ATTEMPT
-            with mock.patch.object(vast, "call", return_value={"scheduled_job_id": 7}) as call:
+    # every deadline in two hours around midnight; guards made right after renting,
+    # after a lost answer, just before the deadline and after it
+    for deadline in (*range(midnight - hour, midnight + hour + 1, 60), midnight + .5):
+        for made in (coordinator.ATTEMPT, 1200, 30, -90, -hour):
+            made = deadline - made
+            clock = types.SimpleNamespace(time=lambda made=made: made)
+            with (mock.patch.object(vast, "time", clock),
+                  mock.patch.object(vast, "call", return_value={"scheduled_job_id": 7}) as call):
                 assert add_guard(1, deadline) == 7
-            start = call.call_args.args[2]["start_time"]
+            job = call.call_args.args[2]
+            assert job["frequency"] == "DAILY" and job["day_of_the_week"] is None
             for late in (2, 8, 29):  # seconds past the full hour; 8 to 29 seen
-                checks = range(int(claimed // hour) * hour + late, int(deadline) + 3 * hour, hour)
-                deleted = next(t for t in checks if t > claimed and runs(start, t))
-                assert 0 <= deleted - deadline <= coordinator.GUARD_DELAY + late, (
-                    rule, deadline - midnight, late, deleted - deadline)
+                runs = [t for t in range(int(made // hour) * hour + late, int(made) + 72 * hour, hour)
+                        if t > made and job["start_time"] <= t <= job["end_time"]
+                        and time.gmtime(t).tm_hour == job["hour_of_the_day"]]
+                assert len(runs) == 2, (deadline - midnight, made - deadline, runs)
+                wait = runs[0] - max(deadline, made)
+                assert 0 <= wait <= coordinator.GUARD_DELAY + 60 + late, (
+                    deadline - midnight, made - deadline, wait)
 
 
 def check_guard_refused_destroys():

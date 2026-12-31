@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote_plus
@@ -93,23 +94,21 @@ def guard_target(guard: dict) -> int | None:
 
 def add_guard(instance_id: int, at: float) -> int:
     """Have Vast's own servers DELETE the instance at the first full hour
-    from ``at`` on, then hourly until it is gone, with or without the web
-    app; the guard's id.
+    from ``at`` on, and once more a day later, with or without the web app;
+    the guard's id.
 
-    Vast runs its hourly jobs a few seconds past a full hour, up to an hour
-    before their start: one starting at 17:00:01 ran at 16:00:12. So the
-    start is an hour and a second after the full hour meant to delete. Vast
-    documents no rule; this one fits what we saw (gpu-resilience-handoff.md,
-    "Guard timing"). Setting min_of_the_hour afterwards stopped a job from
-    running at all.
+    A DAILY job names its hour (UTC). An HOURLY one can't wait: Vast ran each
+    of ours at the first full hour after it was made, whatever its start
+    (gpu-resilience-handoff.md, "Guard timing"). Setting min_of_the_hour
+    afterwards stopped a job from running at all.
     """
-    full_hour = math.ceil(at / 3600) * 3600
-    start = full_hour + 3601
+    now = time.time()
+    full_hour = math.ceil(max(at, now + 60) / 3600) * 3600  # an hour gone by is a day away
     return int(call("POST", "/api/v0/commands/schedule_job/", {
-        "start_time": start, "end_time": start + 24 * 3600,
+        "start_time": now, "end_time": full_hour + 25 * 3600,
         "api_endpoint": f"/api/v0/instances/{instance_id}/", "request_method": "DELETE",
-        "request_body": {}, "day_of_the_week": None, "hour_of_the_day": None,
-        "frequency": "HOURLY", "instance_id": instance_id})["scheduled_job_id"])
+        "request_body": {}, "day_of_the_week": None, "hour_of_the_day": full_hour // 3600 % 24,
+        "frequency": "DAILY", "instance_id": instance_id})["scheduled_job_id"])
 
 
 def remove_guard(guard_id: int) -> None:
