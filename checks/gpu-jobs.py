@@ -49,6 +49,7 @@ from drum_transcribe import (
 )
 
 add_guard = vast.add_guard  # the real one; the checks' fake Vast replaces it
+audit_log = vast.audit_log
 SONG = "song"
 T0 = 1_800_000_000.0
 
@@ -184,7 +185,7 @@ class Vast:
     def remove_guard(self, gid):
         self.guard_jobs.pop(gid, None)
 
-    def audit_log(self):
+    def audit_log(self, since):
         return list(self.log)
 
     def fire_guards(self):
@@ -443,6 +444,27 @@ def check_claim_without_create_waits_for_audit_log():
     assert rec["attempts"][0]["outcome"].startswith("no rental was created")
     assert len(w.vast.created) == 1
     assert rec["attempts"][1]["try"] == 2  # the unresolved claim counted
+
+
+def check_audit_log_is_read_back_to_the_claim():
+    """A claim closed on half a log would leave its rental unknown."""
+    def page(*times, **more):
+        return {"audit_logs": [{"created_at": t} for t in times], **more}
+
+    for pages, since, found in (
+            ([page(9, 8, next_token="a"), page(7, 6, next_token="b"), page(5)], 7, 4),
+            ([page(9, 8, next_token="a"), page(7)], 1, 3),  # the whole log is newer
+            ([page()], 1, 0)):
+        with mock.patch.object(vast, "call", side_effect=pages) as call:
+            assert len(audit_log(since)) == found, (pages, since)
+        assert "after_token" in call.call_args.kwargs["query"] or len(pages) == 1
+    for odd in ({}, {"audit_logs": None}):
+        with mock.patch.object(vast, "call", side_effect=[page(9, next_token="a"), odd]):
+            try:
+                audit_log(1)
+            except vast.Uncertain:
+                continue
+            raise AssertionError(f"took {odd} for a log")
 
 
 def check_guard_answers_lost():

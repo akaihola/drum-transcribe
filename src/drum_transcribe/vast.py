@@ -97,8 +97,8 @@ def add_guard(instance_id: int, at: float) -> int:
     from ``at`` on, and once more a day later, with or without the web app;
     the guard's id.
 
-    A DAILY job names its hour (UTC). An HOURLY one can't wait: Vast ran each
-    of ours at the first full hour after it was made, whatever its start
+    A DAILY job names its hour (UTC). An HOURLY one seems unable to wait: ours
+    ran at the first full hour after they were made, whatever their start
     (gpu-resilience-handoff.md, "Guard timing"). Setting min_of_the_hour
     afterwards stopped a job from running at all.
     """
@@ -115,13 +115,19 @@ def remove_guard(guard_id: int) -> None:
     call("DELETE", f"/api/v0/commands/schedule_job/{guard_id}/")
 
 
-def audit_log() -> list[dict]:
-    """The account's newest 1000 logged calls, newest first."""
-    page = call("GET", "/api/v1/audit_logs/", query={
-        "order_by": [{"col": "id", "dir": "desc"}], "limit": 1000})
-    if "audit_logs" not in page:
-        raise Uncertain(f"odd audit log: {str(page)[:200]}")
-    return page["audit_logs"] or []
+def audit_log(since: float) -> list[dict]:
+    """The account's logged calls from ``since`` on (and some older ones),
+    newest first. Raises rather than return a partial list: a missing
+    call is read as "never made"."""
+    log, query = [], {"order_by": [{"col": "id", "dir": "desc"}], "limit": 1000}
+    while True:
+        page = call("GET", "/api/v1/audit_logs/", query=query)
+        if not isinstance(page.get("audit_logs"), list):
+            raise Uncertain(f"odd audit log: {str(page)[:200]}")
+        log += page["audit_logs"]
+        if not page.get("next_token") or log and log[-1]["created_at"] < since:
+            return log
+        query["after_token"] = page["next_token"]
 
 
 def failure(row: dict) -> str | None:

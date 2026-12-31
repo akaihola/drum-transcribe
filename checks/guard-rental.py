@@ -1,7 +1,9 @@
 """Does Vast's scheduled DELETE wait for the deadline? Rents one real, cheap
 machine to find out (gpu-resilience-handoff.md, "Guard timing"). COSTS MONEY:
-about 1.5 hours at no more than $0.10/h, so roughly $0.15 at most. It could
-cost more only if this script is killed or atom goes to sleep meanwhile.
+about 1.5 hours at no more than $0.10/h, so roughly $0.15 if all goes well.
+It costs more if this script can't delete the machine: killed, atom asleep, or
+Vast not answering. Then only the guard is left, and if its first DELETE fails
+its last one comes a day later ($2.40). It keeps trying until Vast answers.
 
 Run it on atom, which holds the key (~/.config/vastai/vast_api_key):
 
@@ -48,8 +50,9 @@ def listed(machine: int | None) -> list[int] | None:
         return None
 
 
-def watch(machine: int, until: float) -> float:
-    """Wait for the machine to go; when Vast last listed it."""
+def watch(machine: int, until: float) -> tuple[float, bool]:
+    """Wait for the machine to go; when Vast last listed it, and whether
+    Vast then answered without it."""
     seen = time.time()
     while time.time() < until:
         time.sleep(30)
@@ -57,14 +60,14 @@ def watch(machine: int, until: float) -> float:
         if ids:
             seen = time.time()
         elif ids == [] and time.time() > seen + 120:
-            break
-    return seen
+            return seen, True
+    return seen, False
 
 
 def result(machine: int, claimed: float, deadline: float, second_hour: float,
-           seen: float) -> str:
+           seen: float, gone: bool) -> str:
     """What Vast's own log says about who deleted the machine, and when."""
-    deletes = [e for e in vast.audit_log()
+    deletes = [e for e in vast.audit_log(claimed)
                if e.get("api_route") == "api.instance_DELETE" and e["created_at"] >= claimed
                and re.search(rf"\b{machine}\b", json.dumps(e.get("args")))]
     for e in deletes:
@@ -75,6 +78,8 @@ def result(machine: int, claimed: float, deadline: float, second_hour: float,
         return "TOO EARLY, Vast's scheduler deleted it before the deadline"
     if len(ours) < len(deletes):
         return f"UNCLEAR, a DELETE came from elsewhere than {SCHEDULER}"
+    if ours and not gone:
+        return "UNCLEAR, Vast's scheduler tried, but the machine was not seen to go"
     if ours and min(ours) < second_hour + 300 and seen > second_hour - 300:
         return "GOOD, Vast's scheduler deleted it at the second full hour"
     if not ours and seen > second_hour + 200:
@@ -113,7 +118,7 @@ def main() -> None:
     wait = (40 * 60 - time.time()) % 3600
     say(f"renting in {wait / 60:.0f} minutes; keep this computer awake")
     time.sleep(wait)
-    vast.audit_log()  # without it there would be no result: fail before renting
+    vast.audit_log(time.time())  # without it there would be no result: fail before renting
     offers = [o for o in vast.offers(QUERY) if o["dph_total"] <= MAX_HOURLY][:5]
     claimed = time.time()
     if not 40 <= claimed % 3600 / 60 < 45:
@@ -137,9 +142,9 @@ def main() -> None:
         say(f"rented machine {machine} at ${offer['dph_total']:.3f}/h")
         vast.add_guard(machine, deadline)
         say(f"guard set; deadline {clock(deadline)}")
-        seen = watch(machine, second_hour + 300)
+        seen, gone = watch(machine, second_hour + 300)
         say(f"Vast last listed it at {clock(seen)}")
-        say("RESULT: " + result(machine, claimed, deadline, second_hour, seen))
+        say("RESULT: " + result(machine, claimed, deadline, second_hour, seen, gone))
     finally:
         clean_up(machine)
 
