@@ -30,7 +30,7 @@ job and ran it at the next full hour. The rental cost about 2 cents.
 The log's address had changed (`/api/v0/audit_logs/` answers 410, use
 `/api/v1/audit_logs/`), so this was only confirmed on 2026-12-31.
 
-## Second fix (2026-12-31, on branch `task/22-rental-guard`, not merged)
+## Second fix (2026-12-31)
 
 The guard is now a daily job at the hour at which it should delete. For a
 deadline of 16:19 UTC it runs just past 17:00. Vast's guide to scheduled
@@ -39,7 +39,7 @@ backups describes daily jobs this way.
 has the record and the price: if Vast's first DELETE fails too, the next
 comes a day later (up to $4.32).
 
-The branch also reads the log at its new address. The live site needs that
+The fix also reads the log at its new address. The live site needs that
 as well: when Vast gives no clear answer to a rental request, the log
 decides whether there is a machine. Until this is deployed such a song
 stays at "Checking what became of the previous rental".
@@ -64,4 +64,5 @@ deadline of 22:10. Its daily guard let 22:00 pass and deleted the machine at
 23:00:08, as Vast's log shows. The check then found no machine and no guard
 left. The 80 minutes cost about 6 cents.
 
-Left to do: merge the branch, then deploy it (ask Antti first).
+Antti approved the merge and the deployment on 2027-01-01. Left to do: deploy the
+website (Antti starts it), then check it.
