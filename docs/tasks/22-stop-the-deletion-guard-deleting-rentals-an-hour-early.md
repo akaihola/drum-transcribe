@@ -24,12 +24,13 @@ before half past were never hit.
 Still an hourly job, but starting an hour later. The paid check on
 2026-12-29 rented machine 68835480 at 21:40 UTC with a deadline of 22:10
 and a guard starting at 00:00:01. Vast stopped listing the machine between
-21:59:53 and about 22:00:25. So Vast ignores the start of an hourly job and
-runs it at the next full hour. No start time helps.
+21:59:53 and about 22:00:25. That fits October's cases: Vast seems to ignore
+the start of an hourly job and run it at the next full hour.
 
-Vast's log would show who deleted the machine, but its address had changed
-(`/api/v0/audit_logs/` answers 410, use `/api/v1/audit_logs/`), so that is
-inferred from the timing. The rental cost about 2 cents.
+Not confirmed: who deleted the machine. Vast's log would show it, but its
+address had changed (`/api/v0/audit_logs/` answers 410, use
+`/api/v1/audit_logs/`). The next check reads it first. The rental cost about
+2 cents.
 
 ## Second fix (2026-12-31, on branch `task/22-rental-guard`, not merged)
 
@@ -51,8 +52,10 @@ guards made late.
 ## The real check (costs money: ask Antti first)
 
 One cheap rental for about 1.5 hours at no more than $0.10/h: roughly
-$0.15 at most. It costs more only if the script is killed or atom goes to
-sleep, so keep atom awake. The whole run takes 1.5 to 2.6 hours. On atom, in a checkout of this branch:
+$0.15 if all goes well. It costs more if the script can't delete the machine
+(killed, atom asleep, Vast not answering): up to $2.40 a day until the guard
+or someone does. So keep atom awake. The whole run takes 1.5 to 2.6 hours. On
+atom, in a checkout of this branch:
 
 ```bash
 PYTHONPATH=src python3 checks/guard-rental.py
@@ -62,7 +65,8 @@ It rents at 40 minutes past the hour, sets the guard, only watches, and
 deletes whatever is left. Afterwards `uv run vastai show instances` and
 `uv run vastai show scheduled-jobs` must list nothing of it.
 
-- `RESULT: GOOD`: merge the branch, then deploy.
+- `RESULT: GOOD`, and `nor is its guard` after it: merge the branch, then
+  deploy.
 - `TOO EARLY` or `TOO LATE`: don't merge. Vast's daily jobs don't keep to
   their hour either.
 - `UNCLEAR`, or an error: nothing is proved; read the output first.

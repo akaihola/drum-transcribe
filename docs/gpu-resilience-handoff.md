@@ -429,14 +429,14 @@ Choices made during implementation, beyond the design text:
   scheduler probes below): offers up to $0.18/h with disk, 15 min to
   reach `running`, 30 min attempt deadline, 30 rentals a day. The
   3-cent worst case per rental is not reachable with RTX 3090s: the worst
-  case (worker can't delete itself, site asleep) lasts until the hourly
+  case (worker can't delete itself, site asleep) lasts until Vast's
   guard, ~28 ¢ if that runs on time. Image pulls bill no bandwidth (all 2026-10-01 invoices
   show $0), so only our own ~0.2 GB counts as network cost.
 - **Guard timing** (changed 2026-12-31, [task 22]): the guard is a daily
   job at the hour (UTC) of the first full hour after the deadline. It runs
   at most twice, a day apart. Until then it was an hourly job with a later
-  start, but Vast ran each of those at the first full hour after it was
-  made, whatever its start:
+  start, but those ran at the first full hour after they were made,
+  whatever their start:
 
   | made | start asked for | ran at |
   |---|---|---|
@@ -455,7 +455,8 @@ Choices made during implementation, beyond the design text:
   app and Vast's first try all failed.
 - **Audit log**: Vast moved it to `/api/v1/audit_logs/` by 2026-12-29; the
   old address answers 410. Until the new address is deployed, a claim
-  without an instance id ("Unknown creates", below) stays open.
+  without an instance id ("Unknown creates", below) stays open. The log is
+  read back to the claim, page by page; an odd answer leaves the claim open.
 - **Unknown creates**: a claim without an instance id is looked up by its
   label every pass; after 10 min (any request sent before a crash has
   landed by then) the account audit log decides: an `api.ask_PUT` after

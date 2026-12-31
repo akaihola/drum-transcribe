@@ -389,7 +389,8 @@ until Vast's scheduled DELETE, at most about an hour past the deadline:
 ~28 ¢. If that DELETE fails too, the next comes a day later: up to $4.32
 more.
 A day of nothing but such failures could reach 30 × 28 ¢ ≈ $8 in
-theory; realistic failure days stay around a dollar. Measured on
+theory, if Vast's first DELETE works each time; realistic failure days stay
+around a dollar. Measured on
 2026-10-03: 2.2 ¢ for a 4.6-min song on one host, 3.3 ¢ for a song whose
 first two hosts were killed on purpose.
 
