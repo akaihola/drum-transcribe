@@ -32,9 +32,6 @@ provide background; their historical plans do not set task status.
 
 ## In Progress
 
-- [~] [22] Stop the deletion guard deleting rentals an hour early
-      <!-- hai:{"id":"simple-fc10f727-9e53-42af-af3b-e84d77d2ef85","createdAt":"2026-10-15T20:35:43.177Z","updatedAt":"2026-12-28T04:19:57.918Z","labels":["needs-antti"]} -->
-
 - [~] [25] Make the drumless track in about two minutes, notation on request
       <!-- hai:{"updatedAt":"2026-11-29T19:08:12.573Z"} -->
 
@@ -45,6 +42,9 @@ provide background; their historical plans do not set task status.
       <!-- hai:{"id":"simple-e210c992-256f-45a6-b58a-76655d0b9d26","createdAt":"2026-11-08T16:49:44.844Z","updatedAt":"2026-11-08T17:28:15.809Z"} -->
 
 ## Completed / Accepted
+
+- [ ] [22] Stop the deletion guard deleting rentals an hour early
+      <!-- hai:{"id":"simple-fc10f727-9e53-42af-af3b-e84d77d2ef85","createdAt":"2026-10-15T20:35:43.177Z","updatedAt":"2026-12-31T23:43:08.072Z","labels":["needs-antti"]} -->
 
 - [ ] [26] Remove newcomers' dead ends on the cloud site
       <!-- hai:{"labels":["needs-antti"],"updatedAt":"2026-11-29T19:08:12.777Z"} -->

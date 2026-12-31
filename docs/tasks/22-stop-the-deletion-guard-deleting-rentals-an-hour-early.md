@@ -39,10 +39,10 @@ backups describes daily jobs this way.
 has the record and the price: if Vast's first DELETE fails too, the next
 comes a day later (up to $4.32).
 
-The fix also reads the log at its new address. The live site needs that
+The fix also reads the log at its new address. The live site needed that
 as well: when Vast gives no clear answer to a rental request, the log
-decides whether there is a machine. Until this is deployed such a song
-stays at "Checking what became of the previous rental".
+decides whether there is a machine. With the old address such a song
+stayed at "Checking what became of the previous rental".
 
 Checked offline: `checks/gpu-jobs.py` tries deadlines around midnight, and
 guards made late.
@@ -64,5 +64,9 @@ deadline of 22:10. Its daily guard let 22:00 pass and deleted the machine at
 23:00:08, as Vast's log shows. The check then found no machine and no guard
 left. The 80 minutes cost about 6 cents.
 
-Antti approved the merge and the deployment on 2027-01-01. Left to do: deploy the
-website (Antti starts it), then check it.
+## In use since 2027-01-01
+
+Antti approved the merge and started the deployment. The website runs
+`3a3f756`; its pages open and every kind of sound plays. The first real
+rental with the new guard comes with the next song whose notation is made.
+Next: Antti accepts the task.

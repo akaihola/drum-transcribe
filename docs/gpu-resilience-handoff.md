@@ -454,10 +454,11 @@ Choices made during implementation, beyond the design text:
   later. That is up to $4.32 at $0.18/h, and only when the worker, the web
   app and Vast's first try all failed.
 - **Audit log**: Vast moved it to `/api/v1/audit_logs/` by 2026-12-29; the
-  old address answers 410. Until the new address is deployed, a claim
-  without an instance id ("Unknown creates", below) stays open. The log is
-  read back to the claim, page by page; an odd answer leaves the claim open.
-  Entries made by a guard have `key_type` `scheduled_job`.
+  old address answers 410. The website reads the new one since 2027-01-01;
+  before that, a claim without an instance id ("Unknown creates", below)
+  stayed open. The log is read back to the claim, page by page; an odd
+  answer leaves the claim open. Entries made by a guard have `key_type`
+  `scheduled_job`.
 - **Unknown creates**: a claim without an instance id is looked up by its
   label every pass; after 10 min (any request sent before a crash has
   landed by then) the account audit log decides: an `api.ask_PUT` after
