@@ -447,8 +447,8 @@ Choices made during implementation, beyond the design text:
   | 2026-12-29, 21:40 (`checks/guard-rental.py`) | 00:00:01, over two hours later | 22:00:09 |
 
   Vast's guide to scheduled backups describes daily jobs as running at
-  their hour, in UTC. Not yet confirmed on a real rental:
-  `checks/guard-rental.py` does that.
+  their hour, in UTC. `checks/guard-rental.py` confirmed it on 2026-12-31:
+  a guard made at 21:40 for 23:00 let 22:00 pass and ran at 23:00:08.
 
   The price: a DELETE that fails is tried again a day later, not an hour
   later. That is up to $4.32 at $0.18/h, and only when the worker, the web

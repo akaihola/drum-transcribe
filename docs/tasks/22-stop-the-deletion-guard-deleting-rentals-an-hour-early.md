@@ -55,26 +55,13 @@ are sent now. On the live site a refused guard would have ended every rental.
 A free test the same evening aimed the guard at a machine that no longer
 exists. Vast accepted it, but it was gone from Vast's list at 20:58 UTC, before
 its hour. The web app's own sweep removes guards of machines that Vast no
-longer lists, which may be why. So the timing needs a real machine.
+longer lists, which may be why. So the timing needed a real machine.
 
-## The real check (costs money: ask Antti first)
+## Confirmed on a real rental (2026-12-31)
 
-One cheap rental for about 1.5 hours at no more than $0.10/h: roughly
-$0.15 if all goes well. It costs more if the script can't delete the machine
-(killed, atom asleep, Vast not answering): up to $2.40 a day until the guard
-or someone does. So keep atom awake. The whole run takes 1.5 to 2.6 hours. On
-atom, in a checkout of this branch:
+`checks/guard-rental.py` rented machine 69263106 at 21:40 UTC with a
+deadline of 22:10. Its daily guard let 22:00 pass and deleted the machine at
+23:00:08, as Vast's log shows. The check then found no machine and no guard
+left. The 80 minutes cost about 6 cents.
 
-```bash
-PYTHONPATH=src python3 checks/guard-rental.py
-```
-
-It rents at 40 minutes past the hour, sets the guard, only watches, and
-deletes whatever is left. Afterwards `uv run vastai show instances` and
-`uv run vastai show scheduled-jobs` must list nothing of it.
-
-- `RESULT: GOOD`, and `nor is its guard` after it: merge the branch, then
-  deploy.
-- `TOO EARLY` or `TOO LATE`: don't merge. Vast's daily jobs don't keep to
-  their hour either.
-- `UNCLEAR`, or an error: nothing is proved; read the output first.
+Left to do: merge the branch, then deploy it (ask Antti first).

@@ -253,11 +253,10 @@ Rules, each paid for by a real failure:
   a day later. That covers a stuck image pull, a dead worker and a sleeping
   web app alike. An hourly job won't do: Vast ran those at the first full
   hour after they were made, also before their start, and so deleted healthy
-  rentals. That daily jobs wait is what Vast's guide says, not yet confirmed
-  on a real rental: `checks/guard-rental.py` does that
-  (gpu-resilience-handoff.md, "Guard
-  timing"). Don't touch `min_of_the_hour`: a job whose minute was changed
-  afterwards never ran. The guard is removed only once Vast no longer
+  rentals. A daily job waits for its hour, as a real rental confirmed on
+  2026-12-31 (gpu-resilience-handoff.md, "Guard timing"). Don't touch
+  `min_of_the_hour`: a job whose minute was changed afterwards never ran.
+  The guard is removed only once Vast no longer
   lists the instance.
 - **Read Vast's answers by the rule in research B §2**: no answer or an
   HTTP error is "unknown", never "gone"; an instance is gone only when
