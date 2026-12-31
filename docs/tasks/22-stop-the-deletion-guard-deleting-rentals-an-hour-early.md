@@ -23,14 +23,12 @@ before half past were never hit.
 
 Still an hourly job, but starting an hour later. The paid check on
 2026-12-29 rented machine 68835480 at 21:40 UTC with a deadline of 22:10
-and a guard starting at 00:00:01. Vast stopped listing the machine between
-21:59:53 and about 22:00:25. That fits October's cases: Vast seems to ignore
-the start of an hourly job and run it at the next full hour.
+and a guard starting at 00:00:01. Vast's log shows that the guard deleted
+the machine at 22:00:09. As in October, Vast ignored the start of an hourly
+job and ran it at the next full hour. The rental cost about 2 cents.
 
-Not confirmed: who deleted the machine. Vast's log would show it, but its
-address had changed (`/api/v0/audit_logs/` answers 410, use
-`/api/v1/audit_logs/`). The next check reads it first. The rental cost about
-2 cents.
+The log's address had changed (`/api/v0/audit_logs/` answers 410, use
+`/api/v1/audit_logs/`), so this was only confirmed on 2026-12-31.
 
 ## Second fix (2026-12-31, on branch `task/22-rental-guard`, not merged)
 
@@ -48,6 +46,11 @@ stays at "Checking what became of the previous rental".
 
 Checked offline: `checks/gpu-jobs.py` tries deadlines around midnight, and
 guards made late.
+
+The first paid check of it, 2026-12-31 at 19:40 UTC, never got to the timing:
+Vast refused the guard, because its start time had fractions of a second. The
+check deleted the machine (69245445) at once, for under a cent. Whole seconds
+are sent now. On the live site a refused guard would have ended every rental.
 
 ## The real check (costs money: ask Antti first)
 

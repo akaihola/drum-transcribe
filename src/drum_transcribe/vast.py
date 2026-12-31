@@ -97,12 +97,12 @@ def add_guard(instance_id: int, at: float) -> int:
     from ``at`` on, and once more a day later, with or without the web app;
     the guard's id.
 
-    A DAILY job names its hour (UTC). An HOURLY one seems unable to wait: ours
-    ran at the first full hour after they were made, whatever their start
+    A DAILY job names its hour (UTC). An HOURLY one can't wait: ours ran at
+    the first full hour after they were made, whatever their start
     (gpu-resilience-handoff.md, "Guard timing"). Setting min_of_the_hour
     afterwards stopped a job from running at all.
     """
-    now = time.time()
+    now = int(time.time())  # Vast refuses fractions of a second (HTTP 400)
     full_hour = math.ceil(max(at, now + 60) / 3600) * 3600  # an hour gone by is a day away
     return int(call("POST", "/api/v0/commands/schedule_job/", {
         "start_time": now, "end_time": full_hour + 25 * 3600,

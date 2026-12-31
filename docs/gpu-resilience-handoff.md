@@ -444,7 +444,7 @@ Choices made during implementation, beyond the design text:
   | 2026-10-03, 12:52 | 13:22 | 13:00:29 |
   | 2026-10-15 | 17:00:01 | 16:00:12 |
   | 2026-10-16, 16:53–16:55, three guards | 18:00:01 | 17:00:08–09 |
-  | 2026-12-29, 21:40 (`checks/guard-rental.py`) | 00:00:01, over two hours later | 22:00, as far as Vast's list of machines shows |
+  | 2026-12-29, 21:40 (`checks/guard-rental.py`) | 00:00:01, over two hours later | 22:00:09 |
 
   Vast's guide to scheduled backups describes daily jobs as running at
   their hour, in UTC. Not yet confirmed on a real rental:
@@ -457,6 +457,7 @@ Choices made during implementation, beyond the design text:
   old address answers 410. Until the new address is deployed, a claim
   without an instance id ("Unknown creates", below) stays open. The log is
   read back to the claim, page by page; an odd answer leaves the claim open.
+  Entries made by a guard have `key_type` `scheduled_job`.
 - **Unknown creates**: a claim without an instance id is looked up by its
   label every pass; after 10 min (any request sent before a crash has
   landed by then) the account audit log decides: an `api.ask_PUT` after

@@ -25,7 +25,6 @@ from pathlib import Path
 from drum_transcribe import vast
 
 MAX_HOURLY = 0.10  # $/h with the disk
-SCHEDULER = "13.216.37.47"  # Vast's scheduler in the logs of October 2026
 LABEL = f"guard-timing/{int(time.time())}"  # the web app sweeps only its own labels
 QUERY = {"type": "on-demand", "verified": {"eq": True}, "external": {"eq": False},
          "rentable": {"eq": True}, "rented": {"eq": False}, "num_gpus": {"eq": 1},
@@ -71,13 +70,12 @@ def result(machine: int, claimed: float, deadline: float, second_hour: float,
                if e.get("api_route") == "api.instance_DELETE" and e["created_at"] >= claimed
                and re.search(rf"\b{machine}\b", json.dumps(e.get("args")))]
     for e in deletes:
-        say(f"Vast's log: DELETE at {clock(e['created_at'])} from "
-            f"{[v for k, v in e.items() if 'ip' in k.split('_')]}")
-    ours = [e["created_at"] for e in deletes if SCHEDULER in json.dumps(e)]
+        say(f"Vast's log: DELETE at {clock(e['created_at'])} by {e.get('key_type')}")
+    ours = [e["created_at"] for e in deletes if e.get("key_type") == "scheduled_job"]
     if ours and min(ours) < deadline:
         return "TOO EARLY, Vast's scheduler deleted it before the deadline"
     if len(ours) < len(deletes):
-        return f"UNCLEAR, a DELETE came from elsewhere than {SCHEDULER}"
+        return "UNCLEAR, a DELETE came from elsewhere than Vast's scheduler"
     if ours and not gone:
         return "UNCLEAR, Vast's scheduler tried, but the machine was not seen to go"
     if ours and min(ours) < second_hour + 300 and seen > second_hour - 300:
@@ -91,6 +89,7 @@ def clean_up(machine: int | None) -> None:
     """Delete the machine until Vast has not listed it for 10 minutes (a
     rental without a clear answer may still appear), then its guard."""
     machines = {machine} if machine else set()
+    say("deleting what is left, then making sure for 10 minutes")
     seen = time.time()
     while True:
         ids = listed(machine)
@@ -145,6 +144,9 @@ def main() -> None:
         seen, gone = watch(machine, second_hour + 300)
         say(f"Vast last listed it at {clock(seen)}")
         say("RESULT: " + result(machine, claimed, deadline, second_hour, seen, gone))
+    except (vast.Uncertain, vast.Rejected) as e:
+        say(f"FAILED: {e}")  # now: cleaning up takes a while
+        raise
     finally:
         clean_up(machine)
 

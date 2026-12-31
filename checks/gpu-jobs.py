@@ -495,6 +495,7 @@ def check_guard_waits_for_the_deadline():
                 assert add_guard(1, deadline) == 7
             job = call.call_args.args[2]
             assert job["frequency"] == "DAILY" and job["day_of_the_week"] is None
+            assert all(type(job[k]) is int for k in ("start_time", "end_time", "hour_of_the_day"))
             for late in (2, 8, 29):  # seconds past the full hour; 8 to 29 seen
                 runs = [t for t in range(int(made // hour) * hour + late, int(made) + 72 * hour, hour)
                         if t > made and job["start_time"] <= t <= job["end_time"]
