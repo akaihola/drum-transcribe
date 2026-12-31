@@ -52,9 +52,12 @@ def listed(machine: int | None) -> list[int] | None:
 def watch(machine: int, until: float) -> tuple[float, bool]:
     """Wait for the machine to go; when Vast last listed it, and whether
     Vast then answered without it."""
-    seen = time.time()
+    seen = spoke = time.time()
     while time.time() < until:
         time.sleep(30)
+        if time.time() > spoke + 600:
+            spoke = time.time()
+            say(f"still watching; Vast last listed it at {clock(seen)}")
         ids = listed(machine)
         if ids:
             seen = time.time()
@@ -140,7 +143,8 @@ def main() -> None:
             return
         say(f"rented machine {machine} at ${offer['dph_total']:.3f}/h")
         vast.add_guard(machine, deadline)
-        say(f"guard set; deadline {clock(deadline)}")
+        say(f"guard set; deadline {clock(deadline)}, so Vast should delete it just "
+            f"after {clock(second_hour)}")
         seen, gone = watch(machine, second_hour + 300)
         say(f"Vast last listed it at {clock(seen)}")
         say("RESULT: " + result(machine, claimed, deadline, second_hour, seen, gone))

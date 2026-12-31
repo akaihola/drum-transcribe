@@ -52,6 +52,11 @@ Vast refused the guard, because its start time had fractions of a second. The
 check deleted the machine (69245445) at once, for under a cent. Whole seconds
 are sent now. On the live site a refused guard would have ended every rental.
 
+A free test the same evening aimed the guard at a machine that no longer
+exists. Vast accepted it, but it was gone from Vast's list at 20:58 UTC, before
+its hour. The web app's own sweep removes guards of machines that Vast no
+longer lists, which may be why. So the timing needs a real machine.
+
 ## The real check (costs money: ask Antti first)
 
 One cheap rental for about 1.5 hours at no more than $0.10/h: roughly
