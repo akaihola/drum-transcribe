@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qsl, urlparse
 
 from botocore.exceptions import ClientError  # ty: ignore[unresolved-import]
@@ -47,6 +48,8 @@ from drum_transcribe import (
     vast,
 )
 
+add_guard = vast.add_guard  # the real one; the checks' fake Vast replaces it
+audit_log = vast.audit_log
 SONG = "song"
 T0 = 1_800_000_000.0
 
@@ -182,7 +185,7 @@ class Vast:
     def remove_guard(self, gid):
         self.guard_jobs.pop(gid, None)
 
-    def audit_log(self):
+    def audit_log(self, since):
         return list(self.log)
 
     def fire_guards(self):
@@ -443,6 +446,27 @@ def check_claim_without_create_waits_for_audit_log():
     assert rec["attempts"][1]["try"] == 2  # the unresolved claim counted
 
 
+def check_audit_log_is_read_back_to_the_claim():
+    """A claim closed on half a log would leave its rental unknown."""
+    def page(*times, **more):
+        return {"audit_logs": [{"created_at": t} for t in times], **more}
+
+    for pages, since, found in (
+            ([page(9, 8, next_token="a"), page(7, 6, next_token="b"), page(5)], 7, 4),
+            ([page(9, 8, next_token="a"), page(7)], 1, 3),  # the whole log is newer
+            ([page()], 1, 0)):
+        with mock.patch.object(vast, "call", side_effect=pages) as call:
+            assert len(audit_log(since)) == found, (pages, since)
+        assert "after_token" in call.call_args.kwargs["query"] or len(pages) == 1
+    for odd in ({}, {"audit_logs": None}):
+        with mock.patch.object(vast, "call", side_effect=[page(9, next_token="a"), odd]):
+            try:
+                audit_log(1)
+            except vast.Uncertain:
+                continue
+            raise AssertionError(f"took {odd} for a log")
+
+
 def check_guard_answers_lost():
     for mode, guards in (("lost", 1), ("lost-none", 1)):
         w = World()
@@ -453,6 +477,33 @@ def check_guard_answers_lost():
         w.tick(passes=3)
         assert len(w.vast.guard_jobs) == guards, (mode, w.vast.guard_jobs)
         assert len(w.vast.created) == 1
+
+
+def check_guard_waits_for_the_deadline():
+    """The daily job add_guard asks for, run as Vast documents daily jobs: at
+    its hour (UTC), a few seconds past. checks/guard-rental.py asks Vast."""
+    hour = 3600
+    midnight = int(datetime(2026, 10, 16, tzinfo=UTC).timestamp())
+    # every deadline in two hours around midnight; guards made right after renting,
+    # after a lost answer, just before the deadline and after it
+    for deadline in (*range(midnight - hour, midnight + hour + 1, 60), midnight + .5):
+        for made in (coordinator.ATTEMPT, 1200, 30, -90, -hour):
+            made = deadline - made
+            clock = types.SimpleNamespace(time=lambda made=made: made)
+            with (mock.patch.object(vast, "time", clock),
+                  mock.patch.object(vast, "call", return_value={"scheduled_job_id": 7}) as call):
+                assert add_guard(1, deadline) == 7
+            job = call.call_args.args[2]
+            assert job["frequency"] == "DAILY" and job["day_of_the_week"] is None
+            assert all(type(job[k]) is int for k in ("start_time", "end_time", "hour_of_the_day"))
+            for late in (2, 8, 29):  # seconds past the full hour; 8 to 29 seen
+                runs = [t for t in range(int(made // hour) * hour + late, int(made) + 72 * hour, hour)
+                        if t > made and job["start_time"] <= t <= job["end_time"]
+                        and time.gmtime(t).tm_hour == job["hour_of_the_day"]]
+                assert len(runs) == 2, (deadline - midnight, made - deadline, runs)
+                wait = runs[0] - max(deadline, made)
+                assert 0 <= wait <= coordinator.GUARD_DELAY + 60 + late, (
+                    deadline - midnight, made - deadline, wait)
 
 
 def check_guard_refused_destroys():

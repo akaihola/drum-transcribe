@@ -9,7 +9,9 @@ exits 0 even on HTTP errors and prints nothing on stdout then
 from __future__ import annotations
 
 import json
+import math
 import os
+import time
 import urllib.error
 import urllib.request
 from urllib.parse import quote_plus
@@ -91,29 +93,41 @@ def guard_target(guard: dict) -> int | None:
 
 
 def add_guard(instance_id: int, at: float) -> int:
-    """Have Vast's own servers DELETE the instance from the first full hour
-    after ``at`` on, hourly until it is gone, with or without the web app;
+    """Have Vast's own servers DELETE the instance at the first full hour
+    from ``at`` on, and once more a day later, with or without the web app;
     the guard's id.
 
-    Vast runs an HOURLY job at minute 0 of every hour from the hour that
-    *contains* start_time (probes 2026-10-03: start 13:22 ran at 13:00),
-    so the start goes just past the next full hour. Setting
-    min_of_the_hour afterwards stopped a job from running at all.
+    A DAILY job names its hour (UTC). An HOURLY one can't wait: ours ran at
+    the first full hour after they were made, whatever their start
+    (gpu-resilience-handoff.md, "Guard timing"). Setting min_of_the_hour
+    afterwards stopped a job from running at all.
     """
-    start = -(-int(at) // 3600) * 3600 + 1
+    now = int(time.time())  # Vast refuses fractions of a second (HTTP 400)
+    full_hour = math.ceil(max(at, now + 60) / 3600) * 3600  # an hour gone by is a day away
     return int(call("POST", "/api/v0/commands/schedule_job/", {
-        "start_time": start, "end_time": start + 24 * 3600,
+        "start_time": now, "end_time": full_hour + 25 * 3600,
         "api_endpoint": f"/api/v0/instances/{instance_id}/", "request_method": "DELETE",
-        "request_body": {}, "day_of_the_week": None, "hour_of_the_day": None,
-        "frequency": "HOURLY", "instance_id": instance_id})["scheduled_job_id"])
+        "request_body": {}, "day_of_the_week": None, "hour_of_the_day": full_hour // 3600 % 24,
+        "frequency": "DAILY", "instance_id": instance_id})["scheduled_job_id"])
 
 
 def remove_guard(guard_id: int) -> None:
     call("DELETE", f"/api/v0/commands/schedule_job/{guard_id}/")
 
 
-def audit_log() -> list[dict]:
-    return call("GET", "/api/v0/audit_logs/")
+def audit_log(since: float) -> list[dict]:
+    """The account's logged calls from ``since`` on (and some older ones),
+    newest first. Raises rather than return a partial list: a missing
+    call is read as "never made"."""
+    log, query = [], {"order_by": [{"col": "id", "dir": "desc"}], "limit": 1000}
+    while True:
+        page = call("GET", "/api/v1/audit_logs/", query=query)
+        if not isinstance(page.get("audit_logs"), list):
+            raise Uncertain(f"odd audit log: {str(page)[:200]}")
+        log += page["audit_logs"]
+        if not page.get("next_token") or log and log[-1]["created_at"] < since:
+            return log
+        query["after_token"] = page["next_token"]
 
 
 def failure(row: dict) -> str | None:

@@ -429,12 +429,35 @@ Choices made during implementation, beyond the design text:
   scheduler probes below): offers up to $0.18/h with disk, 15 min to
   reach `running`, 30 min attempt deadline, 30 rentals a day. The
   3-cent worst case per rental is not reachable with RTX 3090s: the worst
-  case (worker can't delete itself, site asleep) lasts until the hourly
-  guard, ≤ ~28 ¢. Image pulls bill no bandwidth (all 2026-10-01 invoices
+  case (worker can't delete itself, site asleep) lasts until Vast's
+  guard, ~28 ¢ if that runs on time. Image pulls bill no bandwidth (all 2026-10-01 invoices
   show $0), so only our own ~0.2 GB counts as network cost.
-- **Guard timing**: the guard starts just past the first full hour after
-  the deadline (see Verification results: Vast runs hourly jobs from the
-  hour containing the start time).
+- **Guard timing** (changed 2026-12-31, [task 22]): the guard is a daily
+  job at the hour (UTC) of the first full hour after the deadline. It runs
+  at most twice, a day apart. Until then it was an hourly job with a later
+  start, but those ran at the first full hour after they were made,
+  whatever their start:
+
+  | made | start asked for | ran at |
+  |---|---|---|
+  | 2026-10-03, 12:15 | 12:15 and 12:35 | 13:00:29 |
+  | 2026-10-03, 12:52 | 13:22 | 13:00:29 |
+  | 2026-10-15 | 17:00:01 | 16:00:12 |
+  | 2026-10-16, 16:53–16:55, three guards | 18:00:01 | 17:00:08–09 |
+  | 2026-12-29, 21:40 (`checks/guard-rental.py`) | 00:00:01, over two hours later | 22:00:09 |
+
+  Vast's guide to scheduled backups describes daily jobs as running at
+  their hour, in UTC. `checks/guard-rental.py` confirmed it on 2026-12-31:
+  a guard made at 21:40 for 23:00 let 22:00 pass and ran at 23:00:08.
+
+  The price: a DELETE that fails is tried again a day later, not an hour
+  later. That is up to $4.32 at $0.18/h, and only when the worker, the web
+  app and Vast's first try all failed.
+- **Audit log**: Vast moved it to `/api/v1/audit_logs/` by 2026-12-29; the
+  old address answers 410. Until the new address is deployed, a claim
+  without an instance id ("Unknown creates", below) stays open. The log is
+  read back to the claim, page by page; an odd answer leaves the claim open.
+  Entries made by a guard have `key_type` `scheduled_job`.
 - **Unknown creates**: a claim without an instance id is looked up by its
   label every pass; after 10 min (any request sent before a crash has
   landed by then) the account audit log decides: an `api.ask_PUT` after
@@ -588,10 +611,12 @@ Scheduler probes (cheapest GPUs, tiny image):
 | probe 2 B | 12:15 | 12:35 | 13:00:29 |
 | live rental (old code) | 12:52 | 13:22 (its deadline) | 13:00:29, too early: killed a healthy rental |
 
-So Vast runs an hourly job at minute 0 of every hour from the hour that
-contains `start_time`, from its own servers (audit log: a separate key
+We concluded that Vast runs an hourly job at minute 0 of every hour from
+the hour that contains `start_time`, and started guards just past the
+first full hour after the deadline. That was wrong: see "Guard timing"
+above. The jobs come from Vast's own servers (audit log: a separate key
 id, IP 13.216.37.47), and changing `min_of_the_hour` afterwards breaks
-it. Guards now start just past the first full hour after the deadline.
+them.
 
 Live, on the deployed web app (test project `gpu-resilience-test`,
 1.9-min song):
@@ -603,7 +628,7 @@ Live, on the deployed web app (test project `gpu-resilience-test`,
 | t1: replacement destroyed mid-pull | third rental on a host with the image cached, running in 65 s |
 | t1: meter changed after completion; changed again while busy | generation 2 on a GPU; the second change got 400. New `beats.json` = raw grid, all three variants rewritten with `done` = 2, bar counts match the grid |
 | t1 generation 2: two hosts outbid while loading (`intended_status=stopped`) | each ended at once and replaced |
-| t1 generation 2: guard started at the 13:22 deadline | fired at 13:00 and deleted that rental (the bug fixed above); the next try finished |
+| t1 generation 2: guard started at the 13:22 deadline | fired at 13:00 and deleted that rental (too early); the next try finished |
 | t2: link answering 404 | failed with "could not get the recording", its parallel rental destroyed, "Try again" shown once settled; a retry repeated it (generation 2), a second retry while busy got 400 |
 | t3: YouTube link, container redeployed 4 s after submitting | the new container fetched the recording again from the saved link; first offer refused (410, not counted); 4.6-min song done 8.5 min after submitting, one rental, 2.2 ¢ |
 | delete t1–t3 | records, results and `sources/<job>/` gone; no instances or guards left at Vast |
@@ -655,8 +680,9 @@ Found on the way:
 - **The guard fires an hour early** ([task 22]). Vast deleted three of
   the rentals above at 17:00:08 UTC, from 13.216.37.47 under its own key
   id: their guards started 18:00:01, their deadlines were 17:22–17:25.
-  Same as the live site's rental 56118859 on 2026-10-15. Any rental
-  claimed in the second half of an hour is deleted at the next full hour.
+  Same as the live site's rental 56118859 on 2026-10-15. Every rental
+  whose 30 minutes crossed a full hour was at risk. The new start time is
+  under "Guard timing" above.
 - **Bids lose**: 10 of the 13 bid rentals of 2026-10-14…16 (live site
   and these checks) were outbid while loading; of the other three, the
   early guard deleted one, one ended with its job, one worked.

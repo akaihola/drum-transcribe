@@ -138,7 +138,7 @@ class _Pass:
     """What one pass knows: the records, and Vast's instances and guards."""
 
     def __init__(self, root: Path, recs: list[tuple[dict, str]]):
-        self.root, self.recs, self._audit = root, recs, None
+        self.root, self.recs = root, recs
         try:
             rows, self.guards = vast.instances(), vast.guards()
             self.vast_ok = True
@@ -147,11 +147,6 @@ class _Pass:
             rows, self.guards, self.vast_ok = [], [], False
         self.rows = {r["id"]: r for r in rows}
         self.by_label = {r["label"]: r for r in rows if (r.get("label") or "").startswith(LABEL)}
-
-    def audit(self) -> list[dict]:
-        if self._audit is None:
-            self._audit = vast.audit_log()
-        return self._audit
 
     def sweep(self) -> None:
         """Destroy our labelled instances that no open rental accounts for
@@ -424,7 +419,7 @@ class _Job:
         if time.time() - a["claimed"] < 600:
             return False  # a create sent just before a crash may still land
         try:
-            log = self.p.audit()
+            log = vast.audit_log(a["claimed"] - 60)
         except (vast.Uncertain, vast.Rejected) as e:
             self.log(f"   cannot read Vast's audit log yet ({e})")
             return False
