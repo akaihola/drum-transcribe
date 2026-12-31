@@ -432,7 +432,7 @@ Choices made during implementation, beyond the design text:
   case (worker can't delete itself, site asleep) lasts until Vast's
   guard, ~28 ¢ if that runs on time. Image pulls bill no bandwidth (all 2026-10-01 invoices
   show $0), so only our own ~0.2 GB counts as network cost.
-- **Guard timing** (changed 2026-12-31, [task 22]): the guard is a daily
+- **Guard timing** (changed 2026-12-31, task 22): the guard is a daily
   job at the hour (UTC) of the first full hour after the deadline. It runs
   at most twice, a day apart. Until then it was an hourly job with a later
   start, but those ran at the first full hour after they were made,
@@ -678,7 +678,7 @@ the runs used `--max-hourly=0.25`, and after the first job `--fixed`
 
 Found on the way:
 
-- **The guard fires an hour early** ([task 22]). Vast deleted three of
+- **The guard fires an hour early** (task 22). Vast deleted three of
   the rentals above at 17:00:08 UTC, from 13.216.37.47 under its own key
   id: their guards started 18:00:01, their deadlines were 17:22–17:25.
   Same as the live site's rental 56118859 on 2026-10-15. Every rental
@@ -700,5 +700,3 @@ Seven jobs, 18 rentals: six jobs finished, the first failed after its
 five tries as designed. Nothing was left at Vast (no instance, guard or
 scheduled job), the two buckets were deleted, and the live job records
 were untouched. Vast charged about $0.20 for the evening.
-
-[task 22]: tasks/22-stop-the-deletion-guard-deleting-rentals-an-hour-early.md?f

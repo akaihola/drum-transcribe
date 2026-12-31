@@ -43,9 +43,6 @@ provide background; their historical plans do not set task status.
 
 ## Completed / Accepted
 
-- [ ] [22] Stop the deletion guard deleting rentals an hour early
-      <!-- hai:{"id":"simple-fc10f727-9e53-42af-af3b-e84d77d2ef85","createdAt":"2026-10-15T20:35:43.177Z","updatedAt":"2026-12-31T23:43:08.072Z","labels":["needs-antti"]} -->
-
 - [ ] [26] Remove newcomers' dead ends on the cloud site
       <!-- hai:{"labels":["needs-antti"],"updatedAt":"2026-11-29T19:08:12.777Z"} -->
 
@@ -64,8 +61,6 @@ provide background; their historical plans do not set task status.
 [6]: docs/tasks/6-measure-recording-alignment.md
 
 [7]: docs/tasks/7-verify-recording.md
-
-[22]: docs/tasks/22-stop-the-deletion-guard-deleting-rentals-an-hour-early.md
 
 [25]: docs/tasks/25-make-the-drumless-track-in-about-two-minutes.md
 
