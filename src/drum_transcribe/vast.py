@@ -117,7 +117,12 @@ def remove_guard(guard_id: int) -> None:
 
 
 def audit_log() -> list[dict]:
-    return call("GET", "/api/v0/audit_logs/")
+    """The account's newest 1000 logged calls, newest first."""
+    page = call("GET", "/api/v1/audit_logs/", query={
+        "order_by": [{"col": "id", "dir": "desc"}], "limit": 1000})
+    if "audit_logs" not in page:
+        raise Uncertain(f"odd audit log: {str(page)[:200]}")
+    return page["audit_logs"] or []
 
 
 def failure(row: dict) -> str | None:

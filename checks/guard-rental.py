@@ -113,6 +113,7 @@ def main() -> None:
     wait = (40 * 60 - time.time()) % 3600
     say(f"renting in {wait / 60:.0f} minutes; keep this computer awake")
     time.sleep(wait)
+    vast.audit_log()  # without it there would be no result: fail before renting
     offers = [o for o in vast.offers(QUERY) if o["dph_total"] <= MAX_HOURLY][:5]
     claimed = time.time()
     if not 40 <= claimed % 3600 / 60 < 45:
