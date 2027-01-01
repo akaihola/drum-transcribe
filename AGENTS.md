@@ -17,6 +17,9 @@ progress, completion and user acceptance.
 - Any step where the user listens, looks, or corrects results must be a web
   server bound to 0.0.0.0, reachable from other machines.
 - Commit frequently, in small logical parts.
+- This repository is public. Track unfixed security holes in the `TASKS.md` of
+  Antti's private vault until the fix is live, and keep them out of this
+  repository's files and commit messages.
 - Results from different pipeline variants and different songs stay in
   separate directories: `output/<song>/<variant>/`.
 - If Antti reports a failed YouTube download in YTDLnis, remind them (their
