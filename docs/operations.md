@@ -123,7 +123,9 @@ viewed from anywhere without the laptop being on:
   with the main token), not in `wrangler.toml`: wrangler re-creates the
   routes listed there on every deploy, with fail open off (seen
   2026-10-06). Deploy after editing — that file's token can only upload
-  Workers (Account → Workers Scripts → Edit):
+  Workers (Account → Workers Scripts → Edit). Run this on tinni, which has
+  the file. On atom, Cloudflare gave no answer on 2026-12-31, and it isn't
+  known if the file is there:
   `cd deploy/cloudflare && set -a && . ../../.secrets.cloudflare-worker.env && set +a && npx wrangler@4 deploy`.
   **Off switch:** set the `plokkaus`
   DNS record back to "DNS only"; the site then works exactly as before,
