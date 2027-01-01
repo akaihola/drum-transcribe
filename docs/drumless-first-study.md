@@ -366,8 +366,7 @@ These still run, but only when someone presses "Make notation":
 
 - **Audience:** "Currently a tool for my circle." Drumless is not a Moises
   rival for now.
-- Its only users are Antti's family and friends. Upload privacy, tasks 19
-  and 18, is therefore not urgent; both stay open.
+- Its only users are Antti's family and friends.
 - Phase 0 has waited since 2026-11-03. It no longer decides the audience.
 
 **Answered 2026-11-04:**
